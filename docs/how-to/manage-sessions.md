@@ -49,10 +49,14 @@ neoj login shareoj --method password
    login.
 3. `neoj` checks the session against `/auth/me` before saving the access and
    refresh tokens.
+4. It reads `/my/profile` to show your handle. An account without a profile
+   still logs in, but `neoj` warns that you must create one at
+   <https://www.share-oj.net/my/settings> before submitting.
 
 Accounts created through Google must set a password on the ShareOJ website
 first; there is no Google flow in the CLI. A saved access token is refreshed
-automatically while the refresh token (about 30 days) stays valid.
+automatically while the refresh token (about 30 days) stays valid. If ShareOJ
+rate-limits login attempts, `neoj` asks you to wait a few minutes.
 
 ## Log in to yukicoder
 
@@ -84,9 +88,10 @@ the CLI token, so treat it like a password.
 
 After a successful login, `neoj` prints the account name it read from the
 platform, for example `Logged in to AtCoder as e6nlaq.` Reading the name is best
-effort: an account without a ShareOJ profile, or a page that cannot be parsed,
-still logs in, and `neoj` warns that the name was unavailable. The name is only
-displayed, never saved with the credentials.
+effort: an account without a ShareOJ profile still logs in, and `neoj` warns
+that a profile is needed before submitting. When the profile cannot be read at
+all, it warns that the name was unavailable instead. The name is only displayed,
+never saved with the credentials.
 
 If you are already logged in to that platform, `neoj` asks for confirmation
 before replacing the saved credentials. yukicoder tokens that have already

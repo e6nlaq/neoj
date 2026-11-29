@@ -130,7 +130,11 @@ describe("loginToShareOj", () => {
             throw new Error(`Unexpected request: ${url}`);
         });
 
-        await expect(loginToShareOj()).resolves.toEqual({ username: undefined });
+        await expect(loginToShareOj()).resolves.toEqual({
+            username: undefined,
+            warning:
+                "This ShareOJ account has no profile yet. Create one at https://www.share-oj.net/my/settings before submitting.",
+        });
         expect(getShareOjAuth((await readAuth()).shareoj)?.accessToken).toBe("tok");
     });
 
@@ -296,5 +300,14 @@ describe("loginToShareOj", () => {
         setFetch(async () => jsonResponse({ error: "not_authorized" }, 401));
 
         await expect(loginToShareOj()).rejects.toThrow(/not_authorized/u);
+    });
+
+    it("asks the user to wait when login attempts are rate limited", async () => {
+        await setupDirectories();
+        setFetch(async () => jsonResponse({ error: "too_many_requests" }, 429));
+
+        await expect(loginToShareOj()).rejects.toThrow(
+            "ShareOJ is limiting login attempts. Wait a few minutes and try again.",
+        );
     });
 });

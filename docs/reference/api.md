@@ -235,16 +235,17 @@ should be treated like a password; the package accepts either as the
 `ShareOjClient` uses the official ShareOJ API for problems, authentication,
 runtimes, and submissions. Tokens are passed to each call and never stored.
 
-| Member                                              | Returns                                      | Description                                                               |
-| --------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------- |
-| `getProblem(url)`                                   | `Promise<ShareOjProblem>`                    | Fetches a direct or contest problem with its samples and `key`.           |
-| `login(username, password)`                         | `Promise<ShareOjTokens \| ShareOjChallenge>` | Starts an email + password login.                                         |
-| `continueChallenge(username, challenge, responses)` | `Promise<ShareOjTokens \| ShareOjChallenge>` | Answers an MFA or new-password challenge.                                 |
-| `refresh(refreshToken)`                             | `Promise<ShareOjTokens>`                     | Exchanges a refresh token for new tokens.                                 |
-| `getMe(token)`                                      | `Promise<string \| undefined>`               | Checks an access token against `/auth/me` and returns the user ID.        |
-| `getMyProfile(token)`                               | `Promise<ShareOjProfile \| undefined>`       | Reads the public profile; `undefined` means no profile is registered yet. |
-| `getRuntimes()`                                     | `Promise<ShareOjRuntime[]>`                  | The runtimes accepted for submissions.                                    |
-| `submit(token, request)`                            | `Promise<ShareOjSubmission>`                 | Submits source; the server accepts it with HTTP 202.                      |
+| Member                                              | Returns                                        | Description                                                                                   |
+| --------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `getProblem(url)`                                   | `Promise<ShareOjProblem>`                      | Fetches a direct or contest problem with its samples and `key`.                               |
+| `login(username, password)`                         | `Promise<ShareOjTokens \| ShareOjChallenge>`   | Starts an email + password login.                                                             |
+| `continueChallenge(username, challenge, responses)` | `Promise<ShareOjTokens \| ShareOjChallenge>`   | Answers an MFA or new-password challenge.                                                     |
+| `refresh(refreshToken)`                             | `Promise<ShareOjTokens>`                       | Exchanges a refresh token for new tokens.                                                     |
+| `getMe(token)`                                      | `Promise<string \| undefined>`                 | Checks an access token against `/auth/me` and returns the user ID.                            |
+| `getMyProfile(token)`                               | `Promise<ShareOjProfile \| null \| undefined>` | Reads the public profile; `null` means no profile exists, `undefined` an unreadable response. |
+| `getRuntimeStatus()`                                | `Promise<ShareOjRuntimeStatus>`                | The runtimes and whether the judge is in maintenance.                                         |
+| `getRuntimes()`                                     | `Promise<ShareOjRuntime[]>`                    | The runtimes accepted for submissions.                                                        |
+| `submit(token, request)`                            | `Promise<ShareOjSubmission>`                   | Submits source; the server accepts it with HTTP 202.                                          |
 
 ```ts
 import { decodeShareOjShortId, ShareOjClient } from "@neoj/api/shareoj";
@@ -274,7 +275,8 @@ Samples are either inline text or file references. A file must use HTTPS, and
 the downloaded bytes are checked against the reported `size` and `sha256`
 before they are decoded. Failures use `ShareOjSampleDownloadError`; API
 responses use `ShareOjApiError`, which exposes the server's error code when the
-body contains one. The public sample endpoint only serves published problems.
+body contains one and `retryAfterSeconds` when a rate limit sends
+`Retry-After`. The public sample endpoint only serves published problems.
 When a contest problem is still unpublished and the endpoint returns 404,
 `getProblem()` reads the samples from the contest statement markdown instead.
 A statement without sample headings yields an empty `samples` array.
@@ -286,7 +288,7 @@ A statement without sample headings yields an empty `samples` array.
 | `parseShareOjProblemUrl(value)`                              | Validates `https://www.share-oj.net/problems/<shortId>`.     |
 | `parseShareOjContestProblemUrl(value)`                       | Returns `{ contestShortId, label }`.                         |
 | `parseShareOjProblemId(value)`                               | Normalizes a problem URL, UUID, or short ID to the API UUID. |
-| `parseShareOjUuid(value)`                                    | Trims and validates a UUID.                                  |
+| `parseShareOjUuid(value)`                                    | Trims, lowercases, and validates a UUID.                     |
 | `decodeShareOjShortId(shortId)`                              | Converts a 22-character short ID to a UUID.                  |
 | `encodeShareOjShortId(uuid)`                                 | Converts a UUID to a 22-character short ID.                  |
 | `parseShareOjProblemLabel(label)`                            | Converts `A`, `B`, ..., `AA` to a zero-based index.          |
