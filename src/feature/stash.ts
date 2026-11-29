@@ -1,11 +1,14 @@
 import { Command } from "@commander-js/extra-typings";
-import { deriveProblemKey } from "@neoj/api";
 import type { ProblemKey } from "@neoj/api/problem";
 import { consola } from "consola";
 
 import type { Config } from "@/lib/project/config";
 import { loadConfig } from "@/lib/project/config";
-import { noRecordedProblemMessage, readProblemMetadata } from "@/lib/project/problem-metadata";
+import {
+    getProblemKey,
+    noRecordedProblemMessage,
+    readProblemMetadata,
+} from "@/lib/project/problem-metadata";
 import { requireInitializedProject } from "@/lib/project/project";
 import {
     applyStash,
@@ -25,7 +28,7 @@ interface CurrentProblem {
     projectRoot: string;
     config: Config;
     key: ProblemKey;
-    url: string;
+    url?: string;
 }
 
 export interface StashListResult {
@@ -55,7 +58,7 @@ export async function loadCurrentProblem(): Promise<CurrentProblem> {
     return {
         projectRoot,
         config,
-        key: metadata.key ?? deriveProblemKey(metadata.url),
+        key: getProblemKey(metadata),
         url: metadata.url,
     };
 }
@@ -131,7 +134,7 @@ export async function listProblemStashes(): Promise<StashListResult> {
     let current: ProblemKey | undefined;
     if (metadata !== undefined) {
         try {
-            current = metadata.key ?? deriveProblemKey(metadata.url);
+            current = getProblemKey(metadata);
         } catch {
             current = undefined;
         }

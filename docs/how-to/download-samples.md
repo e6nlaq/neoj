@@ -7,8 +7,8 @@ neoj d <url>          # alias
 
 The command accepts an AtCoder, yukicoder, Aizu Online Judge, Codeforces, or
 ShareOJ problem URL and replaces the configured test-case directory with the
-problem's samples. It also accepts the reserved argument `blank`, which starts
-an empty workspace without contacting a platform.
+problem's samples. It also accepts `blank` and `blank/<id>`, which start an
+empty workspace without contacting a platform.
 
 ```bash
 neoj d https://atcoder.jp/contests/abc300/tasks/abc300_a
@@ -62,19 +62,30 @@ hides its ID from anonymous viewers.
 
 ```bash
 neoj d blank
+neoj d blank/scratch
 ```
 
-`blank` is a reserved argument. It skips the network request, recreates the
-test-case directory (`test/` by default) as an empty directory, applies the
-template like a normal download, and removes `.neoj/problem.json`. The project
-then has no recorded problem URL, so `neoj open`, `neoj submit`,
-`neoj reset --testcase`, and `neoj stash` report that no problem URL is
-recorded. Use it to start from a clean workspace before adding handmade tests,
-or when you do not have a problem to download yet.
+`blank` skips the network request, recreates the test-case directory (`test/`
+by default) as an empty directory, applies the template like a normal download,
+and removes `.neoj/problem.json`. The project then has no recorded problem URL,
+so `neoj open` and `neoj reset --testcase` report that no problem URL is
+recorded. `neoj submit` still works: it copies the source to the clipboard for a
+manual submission. Use it to start from a clean workspace before adding handmade
+tests, or when you do not have a problem to download yet.
+
+`blank/<id>` does the same but records the blank workspace as
+`{ "platform": "blank", "slug": "<id>" }` instead of removing the metadata. The
+workspace then has a stash id, so `neoj stash save` stores its files under
+`.neoj/stash/blank/<id>/`, and `neoj stash list`, `apply`, `pop`, and `drop`
+work as usual. `<id>` must contain only letters, digits, `.`, `_`, or `-`, and
+must start with a letter or digit. The workspace still has no problem URL, so
+`neoj open` and `neoj reset --testcase` refuse to run, while `neoj submit`
+copies the source to the clipboard.
 
 With `stash.auto_stash = true`, the previous problem's working files are saved
-before the test-case directory is cleared. `stash.auto_apply` has no effect on a
-blank workspace because there is no problem key to match.
+before the test-case directory is cleared. For `blank/<id>`, `stash.auto_apply`
+restores that workspace's stash when the previous problem was different, so
+`neoj d blank/scratch` brings the scratch work back.
 
 ## Before you run it
 
@@ -99,7 +110,8 @@ repository root, so you can run it from a subdirectory of the project.
    window is recorded as well; yukicoder problems store only the URL.
 
 `neoj d blank` skips the fetch and the stash restore, and removes
-`.neoj/problem.json` after the template has been applied.
+`.neoj/problem.json` after the template has been applied. `neoj d blank/<id>`
+keeps a blank problem key instead, so the workspace can own a stash.
 
 Re-downloading the same problem refreshes the test-case folder and reapplies the
 template, so files that exist in both `template.folder` and `source.folder` are

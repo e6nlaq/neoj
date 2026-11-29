@@ -95,9 +95,10 @@ export type SubmitAfterTestFunction = (
  * Submit the tested source when `--submit` is requested.
  *
  * A failed run skips the submission and reports it through `info`. A passing run
- * submits with the default `neoj submit` behavior, so the confirmation prompt,
- * the presubmit command, and `submit.*` settings all still apply. Submission
- * errors propagate to the caller.
+ * submits with the default `neoj submit` behavior (or copies the source in a
+ * blank workspace), so the confirmation prompt, the presubmit command, and
+ * `submit.*` settings all still apply. Submission errors propagate to the
+ * caller.
  */
 export async function maybeSubmitAfterTests(
     result: { exitCode: number },

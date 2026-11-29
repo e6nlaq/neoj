@@ -5,7 +5,7 @@
 | Command                                                    | Description                                                                                                                             |
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `neoj init [--force]`                                      | Copy the bundled templates into the current project.                                                                                    |
-| `neoj download <url\|blank>` (alias: `neoj d`)             | Download a problem's sample tests, or create an empty workspace with `blank`.                                                           |
+| `neoj download <url\|blank[/id]>` (alias: `neoj d`)        | Download a problem's sample tests, or create an empty workspace with `blank` or `blank/<id>`.                                           |
 | `neoj open [options]` (alias: `neoj o`)                    | Open the current problem in the browser.                                                                                                |
 | `neoj handmade` (alias: `neoj h`)                          | Create a handmade test case from interactive input.                                                                                     |
 | `neoj generate` (alias: `neoj g`)                          | Create random test cases with a generator and a naive solution.                                                                         |
@@ -16,7 +16,7 @@
 | `neoj reset [-a\|-t]`                                      | Restore `source.folder` from the template, and optionally re-download the test cases.                                                   |
 | `neoj test [source]` (alias: `neoj t`)                     | Build the solution and run it against the sample tests.                                                                                 |
 | `neoj run [source] [args...]` (alias: `neoj r`)            | Build the solution and run it without tests, forwarding `args`.                                                                         |
-| `neoj submit [source]` (aliases: `neoj s`, `neoj submits`) | Submit the solution for the current problem.                                                                                            |
+| `neoj submit [source]` (aliases: `neoj s`, `neoj submits`) | Submit the solution, or copy it to the clipboard in a blank workspace.                                                                  |
 | `neoj languages [platform]` (alias: `neoj langs`)          | List the language IDs a platform accepts.                                                                                               |
 | `neoj prune [--dry-run]`                                   | Remove every cached build under `.neoj/build/`.                                                                                         |
 | `neoj completions <shell>` (alias: `neoj completion`)      | Print a completion script for bash, zsh, fish, or PowerShell.                                                                           |
@@ -32,9 +32,9 @@ directory when none is found. The search stops at the repository root.
 
 ### `download`
 
-| Argument       | Description                                                                                                                                                                                   |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<url\|blank>` | An AtCoder, yukicoder, Aizu Online Judge, Codeforces, or ShareOJ problem URL (ShareOJ also accepts its contest problem URLs), or `blank` for an empty workspace with no recorded problem URL. |
+| Argument            | Description                                                                                                                                                                                                        |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `<url\|blank[/id]>` | An AtCoder, yukicoder, Aizu Online Judge, Codeforces, or ShareOJ problem URL (ShareOJ also accepts its contest problem URLs), or `blank` for an empty workspace. `blank/<id>` records a stashable blank workspace. |
 
 Requires an initialized project. See
 [Download sample tests](../how-to/download-samples.md).
@@ -316,6 +316,12 @@ AtCoder, yukicoder, and ShareOJ accept automated submissions. Codeforces does no
 the command prints the submission page and asks you to submit in the browser
 (`--dry-run` still shows the preview).
 
+A workspace created by `neoj d blank` or `neoj d blank/<id>` has no problem URL.
+There, `neoj submit` runs the presubmit command, prints the preview, and copies
+the text to the clipboard instead of submitting. `submit.clip` does not apply, a
+failed copy exits with `1`, and `--platform-language` is rejected. `--wait`,
+`--no-wait`, `--open`, `--no-open`, and `--yes` are ignored.
+
 | Option                           | Description                                                  |
 | -------------------------------- | ------------------------------------------------------------ |
 | `-l`, `--language <key>`         | Use this `[languages.<key>]` entry instead of detecting one. |
@@ -369,12 +375,14 @@ opens the submission page in the browser unless `--no-open` or
 warning, and the command still exits with `0`. `submit.clip` copies the submitted
 text to the clipboard: `"never"` (default), `"always"` (before submitting, while
 still submitting), or `"fail"` (only when submitting fails, which still exits
-with `1`).
+with `1`). In a blank workspace the copy is the whole operation, so it always
+happens regardless of `submit.clip`.
 
 `--dry-run` performs no network request, login, language-ID lookup, or clipboard
 copy; it runs the presubmit command and prints the preview and size. It cannot be
 combined with `--platform-language`, and it ignores `--wait`, `--no-wait`,
-`--open`, `--no-open`, and `--yes`.
+`--open`, `--no-open`, and `--yes`. In a blank workspace it prints the `Copying`
+preview and leaves the clipboard unchanged.
 
 Submission automation depends on the platform. AtCoder keeps the submit form
 behind Cloudflare outside contest windows: by default
@@ -456,14 +464,14 @@ examples. PowerShell completion requires `pwsh` 7.2 or later.
 
 ## Files
 
-| Path                 | Description                                                                                                                            |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `<testcase.folder>/` | Sample and handmade inputs and outputs; `test/` by default.                                                                            |
-| `.neoj/build/`       | Compiled programs, one directory per cache key when `test.cache` is enabled; shared by `test` and `run`. Delete with `neoj prune`.     |
-| `.neoj/problem.json` | URL of the last successful download. AtCoder also stores its contest window; yukicoder stores only the URL. `neoj d blank` removes it. |
-| `.neoj/stash/`       | Per-problem snapshots of `source.folder` and the test-case directory.                                                                  |
-| `neoj.toml`          | Project configuration.                                                                                                                 |
-| `~/.neoj.toml`       | Global configuration.                                                                                                                  |
+| Path                 | Description                                                                                                                                                                                        |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<testcase.folder>/` | Sample and handmade inputs and outputs; `test/` by default.                                                                                                                                        |
+| `.neoj/build/`       | Compiled programs, one directory per cache key when `test.cache` is enabled; shared by `test` and `run`. Delete with `neoj prune`.                                                                 |
+| `.neoj/problem.json` | URL of the last successful download. AtCoder also stores its contest window; yukicoder stores only the URL. `neoj d blank` removes it, while `neoj d blank/<id>` stores a blank key without a URL. |
+| `.neoj/stash/`       | Per-problem snapshots of `source.folder` and the test-case directory.                                                                                                                              |
+| `neoj.toml`          | Project configuration.                                                                                                                                                                             |
+| `~/.neoj.toml`       | Global configuration.                                                                                                                                                                              |
 
 `neoj` does not download or update `neoj.toml`; it only reads it. See the
 [configuration reference](configuration.md) for keys and defaults.
@@ -487,8 +495,9 @@ configuration, or environment error, and `2` when at least one case failed
 start error sets `1`, and a program killed by a signal also sets `1` after a
 one-line notice (hidden by `--silent`).
 
-`neoj submit` exits with `0` after a successful submission and when the
-confirmation or the login is cancelled. Configuration, presubmit, network, and
+`neoj submit` exits with `0` after a successful submission, after copying the
+source in a blank workspace, and when the confirmation or the login is cancelled.
+Configuration, presubmit, network, and
 platform errors set `1`.
 
 `neoj languages` exits with `0` after printing the list and when the login is

@@ -36,6 +36,23 @@ Every command except `list` and `clear` works on the problem recorded in
 `.neoj/problem.json`, so run `neoj download <url>` first. `neoj stash` reports
 an error when no problem is recorded or when the current problem has no stash.
 
+## Blank workspaces
+
+`neoj d blank/<id>` creates an empty workspace with the stash id `blank/<id>`, so
+you can keep scratch work that does not belong to a downloaded problem:
+
+```bash
+neoj d blank/scratch
+# edit source.folder and add handmade tests
+neoj stash save                 # saved as "blank/scratch"
+neoj d blank/other
+neoj d blank/scratch            # restores the stash when stash.auto_apply = true
+```
+
+Plain `neoj d blank` removes `.neoj/problem.json`, so it cannot be stashed. The
+id must contain only letters, digits, `.`, `_`, or `-`, and must start with a
+letter or digit.
+
 `save` replaces an existing stash of the same problem. That is allowed by default
 and can be disabled with `stash.force = false`, which makes `save` fail until you
 pass `--force`.
@@ -79,8 +96,8 @@ directories are stored with fixed names inside the stash:
     └── sample-1.out
 ```
 
-`meta.json` records the problem URL, the platform and slug, the save time, and
-the configured folder names at save time. The slug comes from the problem URL
+`meta.json` records the problem URL (omitted for blank workspaces), the platform
+and slug, the save time, and the configured folder names at save time. The slug comes from the problem URL
 (`abc300_a` for AtCoder, `no480` for yukicoder's `/problems/no/480` and
 `id1480` for `/problems/1480`), so the directory is readable.
 

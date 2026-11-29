@@ -6,6 +6,10 @@ import { join } from "node:path";
 import type { AtCoderProblem } from "@neoj/api/atcoder";
 
 import {
+    describeNoProblemUrl,
+    getProblemKey,
+    noRecordedProblemMessage,
+    parseBlankWorkspaceArgument,
     parseProblemMetadata,
     readProblemMetadata,
     removeProblemMetadata,
@@ -171,5 +175,86 @@ describe("removeProblemMetadata", () => {
         await mkdir(metadataPath, { recursive: true });
 
         await expect(removeProblemMetadata(projectRoot)).rejects.toThrow("is not a regular file");
+    });
+});
+
+describe("blank workspaces", () => {
+    it("parses blank/<id> into a blank problem key", () => {
+        expect(parseBlankWorkspaceArgument("blank/scratch")).toEqual({
+            platform: "blank",
+            slug: "scratch",
+        });
+        expect(parseBlankWorkspaceArgument("blank/abc.def_ghi-1")).toEqual({
+            platform: "blank",
+            slug: "abc.def_ghi-1",
+        });
+    });
+
+    it("rejects an id the stash layout cannot store", () => {
+        for (const value of ["blank/", "blank/foo/bar", "blank/あ", "blank/-leading"]) {
+            expect(() => parseBlankWorkspaceArgument(value)).toThrow("Invalid blank workspace id");
+        }
+    });
+
+    it("writes and reads back a blank key without a URL", async () => {
+        const projectRoot = await createProject();
+
+        await saveProblemMetadata(projectRoot, {
+            key: { platform: "blank", slug: "scratch" },
+        });
+
+        await expect(Bun.file(join(projectRoot, ".neoj", "problem.json")).json()).resolves.toEqual({
+            key: { platform: "blank", slug: "scratch" },
+        });
+        await expect(readProblemMetadata(projectRoot)).resolves.toEqual({
+            key: { platform: "blank", slug: "scratch" },
+        });
+    });
+
+    it("requires a URL for a key from a real platform", async () => {
+        const projectRoot = await createProject();
+
+        await expect(
+            saveProblemMetadata(projectRoot, {
+                key: { platform: "atcoder", slug: "abc300_a" },
+            }),
+        ).rejects.toThrow("requires a URL");
+        expect(() =>
+            parseProblemMetadata(
+                { key: { platform: "atcoder", slug: "abc300_a" } },
+                "problem.json",
+            ),
+        ).toThrow("must contain a problem URL");
+    });
+
+    it("rejects a contest range without a URL", () => {
+        expect(() =>
+            parseProblemMetadata(
+                {
+                    key: { platform: "blank", slug: "scratch" },
+                    contestrange: { start: "2026-01-01T00:00:00Z", end: "2026-01-01T01:00:00Z" },
+                },
+                "problem.json",
+            ),
+        ).toThrow("cannot record a contest range without a problem URL");
+    });
+
+    it("returns the recorded key or derives one from the URL", () => {
+        expect(getProblemKey({ key: { platform: "blank", slug: "scratch" } })).toEqual({
+            platform: "blank",
+            slug: "scratch",
+        });
+        expect(getProblemKey(createProblem())).toEqual({
+            platform: "atcoder",
+            slug: "abc300_a",
+        });
+        expect(() => getProblemKey({})).toThrow("neither a URL nor a key");
+    });
+
+    it("explains that a blank workspace has no problem URL", () => {
+        expect(describeNoProblemUrl({ key: { platform: "blank", slug: "scratch" } })).toBe(
+            '"blank/scratch" is a blank workspace with no problem URL. Run "neoj download <url>" to work on a problem.',
+        );
+        expect(describeNoProblemUrl(createProblem())).toBe(noRecordedProblemMessage);
     });
 });
