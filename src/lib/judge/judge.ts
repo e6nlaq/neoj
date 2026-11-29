@@ -1,7 +1,7 @@
 import type { AnsiStyles } from "@/lib/util/ansi";
 import { maxValue } from "@/lib/util/numbers";
 
-export const caseVerdicts = ["AC", "WA", "TLE", "MLE", "RE", "UNJUDGED"] as const;
+export const caseVerdicts = ["AC", "WA", "TLE", "MLE", "OLE", "IE", "RE", "UNJUDGED"] as const;
 
 export type CaseVerdict = (typeof caseVerdicts)[number];
 

@@ -72,8 +72,9 @@ atomically. This means:
 - Ctrl-C kills the running programs and removes the cases that were still being
   written; cases already finished stay on disk.
 - A tool that exits with a non-zero status, times out after `generate.timeout`
-  seconds, or writes more than the output cap stops the whole run with an error
-  that names the case and shows the tool's stderr. Completed cases stay on disk.
+  seconds, or writes more than `generate.output_limit` stops the whole run with
+  an error that names the case and shows the tool's stderr. Completed cases stay
+  on disk.
 
 A timeout usually means the naive solution is too slow for the inputs the
 generator produces — either tune the generator's constraints or raise

@@ -13,7 +13,7 @@ import {
 import type { Config } from "@/lib/project/config";
 import { collectExistingCaseNames } from "@/lib/project/handmade";
 import { resolveTestcaseDirectory } from "@/lib/project/testcase";
-import { defaultOutputLimitBytes, runCommand, type CommandResult } from "@/lib/util/command-runner";
+import { runCommand, type CommandResult } from "@/lib/util/command-runner";
 import { createProgressBar } from "@/lib/util/progress";
 import { createSpinnerSequence } from "@/lib/util/spinner";
 
@@ -324,7 +324,7 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
             genArgv,
             naiveArgv,
             timeoutSeconds: options.config.generate.timeout,
-            outputLimitBytes: defaultOutputLimitBytes,
+            outputLimitBytes: options.config.generate.output_limit * 1024 * 1024,
             signal: options.signal,
             pendingFiles: new Set(),
         };

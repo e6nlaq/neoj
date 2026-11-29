@@ -278,6 +278,17 @@ export const configSchema = v.pipe(
                         ),
                         10,
                     ),
+                    output_limit: v.optional(
+                        v.pipe(
+                            v.number(),
+                            v.integer(),
+                            v.minValue(1),
+                            v.description(
+                                "Cap in MiB for the generator's and the naive solution's standard output and standard error; a case that exceeds it stops the run.",
+                            ),
+                        ),
+                        64,
+                    ),
                     parallel: v.optional(
                         v.pipe(v.boolean(), v.description("Generate test cases in parallel.")),
                         true,
@@ -285,7 +296,7 @@ export const configSchema = v.pipe(
                 }),
                 v.description("How neoj generate creates random test cases."),
             ),
-            { filename: "random-{}", count: 1, timeout: 10, parallel: true },
+            { filename: "random-{}", count: 1, timeout: 10, output_limit: 64, parallel: true },
         ),
         test: v.optional(
             v.pipe(
@@ -391,6 +402,17 @@ export const configSchema = v.pipe(
                         ),
                         1024,
                     ),
+                    output_limit: v.optional(
+                        v.pipe(
+                            v.number(),
+                            v.integer(),
+                            v.minValue(1),
+                            v.description(
+                                "Cap in MiB for the solution's, interactor's, and checker's standard output and standard error. A case whose expected output is larger raises the cap to fit it.",
+                            ),
+                        ),
+                        64,
+                    ),
                     parallel: v.optional(
                         v.pipe(v.boolean(), v.description("Run test cases in parallel.")),
                         true,
@@ -478,6 +500,7 @@ export const configSchema = v.pipe(
             {
                 timeout: 10,
                 memory: 1024,
+                output_limit: 64,
                 parallel: true,
                 cache: false,
                 ignore_trailing_space: false,
@@ -573,6 +596,17 @@ export const configSchema = v.pipe(
                         ),
                         30,
                     ),
+                    presubmit_output_limit: v.optional(
+                        v.pipe(
+                            v.number(),
+                            v.integer(),
+                            v.minValue(1),
+                            v.description(
+                                "Cap in MiB for the presubmit command's standard output and standard error.",
+                            ),
+                        ),
+                        8,
+                    ),
                     check_limit: v.optional(
                         v.pipe(
                             v.boolean(),
@@ -601,6 +635,7 @@ export const configSchema = v.pipe(
                 clip: "never",
                 preview_lines: 5,
                 presubmit_timeout: 30,
+                presubmit_output_limit: 8,
                 check_limit: true,
                 atcoder_fallback: true,
             },

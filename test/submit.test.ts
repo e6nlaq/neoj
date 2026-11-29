@@ -76,6 +76,7 @@ function createConfig(overrides: Partial<Config["submit"]> = {}): Config {
             clip: "never",
             preview_lines: 5,
             presubmit_timeout: 30,
+            presubmit_output_limit: 8,
             check_limit: true,
             atcoder_fallback: true,
             ...overrides,
@@ -88,12 +89,14 @@ function createConfig(overrides: Partial<Config["submit"]> = {}): Config {
             filename: "random-{}",
             count: 1,
             timeout: 10,
+            output_limit: 64,
             parallel: true,
         },
         run: { silent: false },
         test: {
             timeout: 10,
             memory: 1024,
+            output_limit: 64,
             parallel: true,
             cache: false,
             error: 6,
@@ -416,6 +419,29 @@ describe("prepareSubmissionSource", () => {
                 problemUrl: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
             }),
         ).rejects.toThrow("The presubmit command failed (exit code 3).\ncompile error");
+    });
+
+    it("stops a presubmit command that floods its output", async () => {
+        const root = await createProject();
+        const script = join(root, "presubmit.mjs");
+        await Bun.write(script, 'process.stdout.write("x".repeat(2 * 1024 * 1024));');
+
+        await expect(
+            prepareSubmissionSource({
+                projectRoot: root,
+                source: {
+                    absolutePath: join(root, "src", "main.cpp"),
+                    relativePath: "src/main.cpp",
+                },
+                language: createLanguage({
+                    presubmit: [process.execPath, script],
+                }),
+                timeoutSeconds: 5,
+                outputLimitBytes: 1024 * 1024,
+                platform: "atcoder",
+                problemUrl: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            }),
+        ).rejects.toThrow("The presubmit command produced too much output.");
     });
 
     it("rejects an empty result", async () => {

@@ -62,6 +62,7 @@ function createConfig(options: {
             clip: "never",
             preview_lines: 5,
             presubmit_timeout: 30,
+            presubmit_output_limit: 8,
             check_limit: true,
             atcoder_fallback: true,
         },
@@ -73,12 +74,14 @@ function createConfig(options: {
             filename: "random-{}",
             count: 1,
             timeout: 10,
+            output_limit: 64,
             parallel: true,
         },
         run: { silent: false, ...options.run },
         test: {
             timeout: 10,
             memory: 1024,
+            output_limit: 64,
             parallel: true,
             cache: false,
             error: 6,
@@ -582,7 +585,7 @@ describe("judgeCommandResult", () => {
         expect(
             judgeCommandResult({ ...base, maxRssBytes: 2 * 1024 * 1024, memoryMiB: 1 }).verdict,
         ).toBe("MLE");
-        expect(judgeCommandResult({ ...base, outputLimitExceeded: true }).verdict).toBe("RE");
+        expect(judgeCommandResult({ ...base, outputLimitExceeded: true }).verdict).toBe("OLE");
     });
 
     it("reports the exit status of a crashed program", () => {
@@ -679,6 +682,32 @@ describe("buildSolution", () => {
         expect(phases).toEqual(["start", "end"]);
     });
 
+    it("stops a compiler that floods its diagnostics", async () => {
+        const projectRoot = await createProject();
+        await writeFile(join(projectRoot, "main.ts"), "0");
+        await writeFile(
+            join(projectRoot, "compile.mjs"),
+            'process.stdout.write("e".repeat(33 * 1024 * 1024));\n',
+        );
+
+        await expect(
+            buildSolution({
+                projectRoot,
+                command: "run",
+                config: createConfig({
+                    source: "main.ts",
+                    languages: {
+                        ts: {
+                            source: "main.ts",
+                            compile: [process.execPath, "compile.mjs", "{outfile}"],
+                            run: [process.execPath, "{outfile}"],
+                        },
+                    },
+                }),
+            }),
+        ).rejects.toThrow("the compiler printed more than 32 MiB");
+    });
+
     it("reports the compile start and end around the compiler", async () => {
         const projectRoot = await createProject();
         await writeFile(join(projectRoot, "main.ts"), "0");
@@ -763,6 +792,52 @@ describe("runTests", () => {
         expect(out.text()).toContain("4 case(s): 1 passed, 2 failed, 1 unjudged");
         expect(out.text()).toContain("WA (line 1)");
         expect(out.text()).toContain("UNJUDGED (expected output missing)");
+    });
+
+    it("reports a solution that floods its output as OLE", async () => {
+        const projectRoot = await createProject();
+        await writeFile(
+            join(projectRoot, "main.ts"),
+            'process.stdout.write("a".repeat(3 * 1024 * 1024));\n',
+        );
+        await writeCase(join(projectRoot, "test"), "sample-1", "x\n", "a\n");
+        const out = createCapture();
+
+        const result = await runTests({
+            projectRoot,
+            config: runnerConfig({ test: { output_limit: 1 } }),
+            stdout: out.stream,
+            stderr: createCapture().stream,
+        });
+
+        expect(result.results[0]?.verdict).toBe("OLE");
+        expect(result.results[0]?.outputLimitBytes).toBe(1024 * 1024);
+        expect(out.text()).toContain("OLE (> 1 MiB)");
+        expect(result.exitCode).toBe(2);
+    });
+
+    it("raises the cap to fit a large expected output and reports it once", async () => {
+        const expected = "a\n".repeat(1024 * 1024);
+        const projectRoot = await createProject();
+        await writeFile(
+            join(projectRoot, "main.ts"),
+            'process.stdout.write("a\\n".repeat(1024 * 1024));\n',
+        );
+        await writeCase(join(projectRoot, "test"), "sample-1", "x\n", expected);
+        await writeCase(join(projectRoot, "test"), "sample-2", "x\n", expected);
+        const err = createCapture();
+
+        const result = await runTests({
+            projectRoot,
+            config: runnerConfig({ test: { output_limit: 1 } }),
+            stdout: createCapture().stream,
+            stderr: err.stream,
+        });
+
+        expect(result.results.map((item) => item.verdict)).toEqual(["AC", "AC"]);
+        expect(result.results[0]?.outputLimitBytes).toBe(2 * 1024 * 1024);
+        expect(err.text().match(/Raised the output limit/gu)).toHaveLength(1);
+        expect(result.exitCode).toBe(0);
     });
 
     it("prints the peak memory of each case and the maximums in the summary", async () => {
@@ -1445,6 +1520,26 @@ describe("interactive judging", () => {
             detail: "interactor killed by SIGSEGV",
             comparison: undefined,
         });
+        expect(
+            judgeInteractiveResult({
+                ...base,
+                solution: { ...base.solution, outputLimitExceeded: true },
+            }),
+        ).toEqual({
+            verdict: "OLE",
+            detail: "output limit exceeded",
+            comparison: undefined,
+        });
+        expect(
+            judgeInteractiveResult({
+                ...base,
+                interactor: { ...base.interactor, outputLimitExceeded: true },
+            }),
+        ).toEqual({
+            verdict: "IE",
+            detail: "interactor output limit exceeded",
+            comparison: undefined,
+        });
     });
 
     it("judges with an interactor and shows the transcript for a failure", async () => {
@@ -1775,10 +1870,44 @@ describe("checker judging", () => {
                 judge: { ...base.judge, outputLimitExceeded: true },
             }),
         ).toEqual({
-            verdict: "RE",
+            verdict: "IE",
             detail: "judge output limit exceeded",
             comparison: undefined,
         });
+        expect(
+            judgeCheckerResult({
+                ...base,
+                solution: { ...base.solution, outputLimitExceeded: true },
+            }),
+        ).toEqual({
+            verdict: "OLE",
+            detail: "output limit exceeded",
+            comparison: undefined,
+        });
+    });
+
+    it("reports a checker that floods its output as IE", async () => {
+        const projectRoot = await createJudgeProject();
+        await writeFile(
+            join(projectRoot, "src", "checker.ts"),
+            'await Bun.stdin.text();\nprocess.stdout.write("x".repeat(2 * 1024 * 1024));\n',
+        );
+        const config = judgeConfig();
+        config.test.output_limit = 1;
+        const out = createCapture();
+
+        const result = await runTests({
+            projectRoot,
+            config,
+            judge: true,
+            filters: ["sample-1"],
+            stdout: out.stream,
+            stderr: createCapture().stream,
+        });
+
+        expect(result.results[0]?.verdict).toBe("IE");
+        expect(out.text()).toContain("IE (judge output limit exceeded, > 1 MiB)");
+        expect(result.exitCode).toBe(2);
     });
 
     it("accepts any valid answer and ignores *.out", async () => {

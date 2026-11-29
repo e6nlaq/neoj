@@ -32,6 +32,8 @@ import { createSpinnerSequence } from "@/lib/util/spinner";
 
 const executableBaseName = "a";
 const compileTimeoutMs = 10 * 60 * 1000;
+/** Cap for the compiler's own output; diagnostics beyond this are never useful. */
+const compileOutputLimitBytes = 32 * 1024 * 1024;
 
 export const placeholderNames = ["source", "outfile", "outdir", "dir", "testdir"] as const;
 
@@ -74,6 +76,8 @@ export interface TestCaseResult {
     exitCode: number | null;
     signal: string | null;
     maxRssBytes: number | undefined;
+    /** The cap that applied to this case's output streams, in bytes. */
+    outputLimitBytes: number;
     comparison: ComparisonResult | undefined;
     detail: string | undefined;
     /** Filled in only when the case was judged by an interactor. */
@@ -726,6 +730,14 @@ interface CaseContext {
     sessionTimeoutSeconds: number;
     /** Wall-clock limit for one checker run. */
     judgeTimeoutSeconds: number;
+    /** Cap for each program's standard output and standard error, in bytes. */
+    outputLimitBytes: number;
+    /** Reports a case whose limit was raised to fit its expected output. */
+    onOutputLimitRaised?: (input: {
+        name: string;
+        expectedBytes: number;
+        limitBytes: number;
+    }) => void;
 }
 
 export interface JudgeInput {
@@ -750,7 +762,7 @@ export interface JudgeResult {
 /** Turn one finished run into a verdict; memory is checked after the fact. */
 export function judgeCommandResult(input: JudgeInput): JudgeResult {
     if (input.outputLimitExceeded) {
-        return { verdict: "RE", detail: "output limit exceeded", comparison: undefined };
+        return { verdict: "OLE", detail: "output limit exceeded", comparison: undefined };
     }
     if (input.timedOut) {
         return { verdict: "TLE", detail: undefined, comparison: undefined };
@@ -828,7 +840,7 @@ function interactorReason(stderr: string, exitCode: number | null): string {
  */
 export function judgeInteractiveResult(input: InteractiveJudgeInput): JudgeResult {
     if (input.solution.outputLimitExceeded) {
-        return { verdict: "RE", detail: "output limit exceeded", comparison: undefined };
+        return { verdict: "OLE", detail: "output limit exceeded", comparison: undefined };
     }
     if (input.solution.timedOut) {
         return { verdict: "TLE", detail: undefined, comparison: undefined };
@@ -858,7 +870,7 @@ export function judgeInteractiveResult(input: InteractiveJudgeInput): JudgeResul
         };
     }
     if (input.interactor.outputLimitExceeded) {
-        return { verdict: "RE", detail: "interactor output limit exceeded", comparison: undefined };
+        return { verdict: "IE", detail: "interactor output limit exceeded", comparison: undefined };
     }
     if (input.sessionTimedOut) {
         return { verdict: "TLE", detail: "interactive session", comparison: undefined };
@@ -908,7 +920,7 @@ export interface CheckerJudgeInput {
  */
 export function judgeCheckerResult(input: CheckerJudgeInput): JudgeResult {
     if (input.solution.outputLimitExceeded) {
-        return { verdict: "RE", detail: "output limit exceeded", comparison: undefined };
+        return { verdict: "OLE", detail: "output limit exceeded", comparison: undefined };
     }
     if (input.solution.timedOut) {
         return { verdict: "TLE", detail: undefined, comparison: undefined };
@@ -930,7 +942,7 @@ export function judgeCheckerResult(input: CheckerJudgeInput): JudgeResult {
         };
     }
     if (input.judge.outputLimitExceeded) {
-        return { verdict: "RE", detail: "judge output limit exceeded", comparison: undefined };
+        return { verdict: "IE", detail: "judge output limit exceeded", comparison: undefined };
     }
     if (input.judge.timedOut) {
         return { verdict: "TLE", detail: "judge timeout", comparison: undefined };
@@ -953,6 +965,38 @@ export function judgeCheckerResult(input: CheckerJudgeInput): JudgeResult {
     return { verdict: "AC", detail: undefined, comparison: undefined };
 }
 
+/** Size of one test-case file in bytes; a missing file counts as zero. */
+async function fileByteSize(path: string): Promise<number> {
+    try {
+        return (await stat(path)).size;
+    } catch {
+        return 0;
+    }
+}
+
+/**
+ * The cap for one case: `test.output_limit`, raised to the expected output's
+ * size so a downloaded `.out` larger than the cap never fails a correct
+ * solution.
+ */
+async function resolveOutputLimit(testCase: TestCase, context: CaseContext): Promise<number> {
+    if (testCase.expectedOutputPath === undefined) {
+        return context.outputLimitBytes;
+    }
+
+    const expectedBytes = await fileByteSize(testCase.expectedOutputPath);
+    if (expectedBytes <= context.outputLimitBytes) {
+        return context.outputLimitBytes;
+    }
+
+    context.onOutputLimitRaised?.({
+        name: testCase.name,
+        expectedBytes,
+        limitBytes: expectedBytes,
+    });
+    return expectedBytes;
+}
+
 async function runTestCase(testCase: TestCase, context: CaseContext): Promise<TestCaseResult> {
     if (context.interactor !== undefined) {
         return runInteractiveTestCase(testCase, context, context.interactor);
@@ -961,11 +1005,13 @@ async function runTestCase(testCase: TestCase, context: CaseContext): Promise<Te
         return runJudgeTestCase(testCase, context, context.judge);
     }
 
+    const outputLimitBytes = await resolveOutputLimit(testCase, context);
     const result = await runCommand({
         argv: context.runTokens,
         cwd: context.projectRoot,
         stdinFile: testCase.inputPath,
         timeoutMs: Math.round(context.timeoutSeconds * 1000),
+        outputLimitBytes,
     });
 
     const expectedOutput =
@@ -996,6 +1042,7 @@ async function runTestCase(testCase: TestCase, context: CaseContext): Promise<Te
         exitCode: result.exitCode,
         signal: result.signal,
         maxRssBytes: result.maxRssBytes,
+        outputLimitBytes,
         verdict: judged.verdict,
         detail: judged.detail,
         comparison: judged.comparison,
@@ -1012,6 +1059,7 @@ async function runJudgeTestCase(
         cwd: context.projectRoot,
         stdinFile: testCase.inputPath,
         timeoutMs: Math.round(context.timeoutSeconds * 1000),
+        outputLimitBytes: context.outputLimitBytes,
     });
 
     const solutionJudged = judgeCommandResult({
@@ -1038,6 +1086,7 @@ async function runJudgeTestCase(
             exitCode: solution.exitCode,
             signal: solution.signal,
             maxRssBytes: solution.maxRssBytes,
+            outputLimitBytes: context.outputLimitBytes,
             verdict: solutionJudged.verdict,
             detail: solutionJudged.detail,
             comparison: undefined,
@@ -1055,6 +1104,7 @@ async function runJudgeTestCase(
         cwd: context.projectRoot,
         stdinText: solution.stdout,
         timeoutMs: Math.round(context.judgeTimeoutSeconds * 1000),
+        outputLimitBytes: context.outputLimitBytes,
     });
     const judged = judgeCheckerResult({
         solution,
@@ -1075,6 +1125,7 @@ async function runJudgeTestCase(
         exitCode: solution.exitCode,
         signal: solution.signal,
         maxRssBytes: solution.maxRssBytes,
+        outputLimitBytes: context.outputLimitBytes,
         verdict: judged.verdict,
         detail: judged.detail,
         comparison: undefined,
@@ -1111,6 +1162,7 @@ async function runInteractiveTestCase(
         interactor: { argv: interactorTokens, cwd: context.projectRoot },
         solutionTimeoutMs: Math.round(context.timeoutSeconds * 1000),
         sessionTimeoutMs: Math.round(context.sessionTimeoutSeconds * 1000),
+        outputLimitBytes: context.outputLimitBytes,
     });
     const judged = judgeInteractiveResult({
         solution: result.solution,
@@ -1129,6 +1181,7 @@ async function runInteractiveTestCase(
         exitCode: result.solution.exitCode,
         signal: result.solution.signal,
         maxRssBytes: result.solution.maxRssBytes,
+        outputLimitBytes: context.outputLimitBytes,
         verdict: judged.verdict,
         detail: judged.detail,
         comparison: undefined,
@@ -1179,6 +1232,13 @@ function verdictDescription(
         }
         case "MLE": {
             return `MLE (> ${memoryMiB} MiB)`;
+        }
+        case "OLE": {
+            return `OLE (> ${formatMiB(result.outputLimitBytes)})`;
+        }
+        case "IE": {
+            const reason = result.detail ?? "internal error";
+            return `IE (${reason}, > ${formatMiB(result.outputLimitBytes)})`;
         }
         case "RE": {
             return `RE (${result.detail ?? "runtime error"})`;
@@ -1589,9 +1649,15 @@ export async function buildSolution(options: BuildSolutionOptions): Promise<Buil
                         argv: compileTokens,
                         cwd: projectRoot,
                         timeoutMs: compileTimeoutMs,
+                        outputLimitBytes: compileOutputLimitBytes,
                     });
                 } finally {
                     options.onCompileEnd?.();
+                }
+                if (compiled.outputLimitExceeded) {
+                    throw new Error(
+                        `Compilation stopped for ${label}: the compiler printed more than ${formatMiB(compileOutputLimitBytes)}.`,
+                    );
                 }
                 if (compiled.timedOut || compiled.exitCode !== 0) {
                     if (compiled.stdout.trim() !== "") {
@@ -1860,9 +1926,15 @@ async function buildAuxiliary(options: BuildAuxiliaryToolOptions): Promise<Built
                         argv: compileTokens,
                         cwd: projectRoot,
                         timeoutMs: compileTimeoutMs,
+                        outputLimitBytes: compileOutputLimitBytes,
                     });
                 } finally {
                     options.onCompileEnd?.();
+                }
+                if (compiled.outputLimitExceeded) {
+                    throw new Error(
+                        `Compilation stopped for ${label}: the compiler printed more than ${formatMiB(compileOutputLimitBytes)}.`,
+                    );
                 }
                 if (compiled.timedOut || compiled.exitCode !== 0) {
                     if (compiled.stdout.trim() !== "") {
@@ -2026,6 +2098,7 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
     const showStderr = options.showStderr ?? options.config.test.show_stderr;
     const sessionTimeoutSeconds = options.config.test.interactor?.timeout ?? 15;
     const judgeTimeoutSeconds = options.config.test.judge?.timeout ?? 10;
+    const outputLimitBytes = options.config.test.output_limit * 1024 * 1024;
 
     let interactor: BuiltInteractor | undefined;
     let judge: BuiltInteractor | undefined;
@@ -2068,6 +2141,9 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
         const jobCount = !parallel ? 1 : (options.jobs ?? defaultJobCount(cases.length));
         const jobLimit = Math.max(1, Math.min(jobCount, cases.length));
 
+        // A raised cap is a property of the downloaded case, not of the run, so
+        // reporting it once keeps the report readable.
+        let outputLimitNoticeShown = false;
         const context: CaseContext = {
             projectRoot,
             runTokens: built.runTokens,
@@ -2079,6 +2155,16 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
             judge,
             sessionTimeoutSeconds,
             judgeTimeoutSeconds,
+            outputLimitBytes,
+            onOutputLimitRaised: (raised) => {
+                if (outputLimitNoticeShown) {
+                    return;
+                }
+                outputLimitNoticeShown = true;
+                logger.info(
+                    `Raised the output limit for "${raised.name}" to ${formatMiB(raised.limitBytes)} MiB to fit its expected output.`,
+                );
+            },
         };
 
         const results: TestCaseResult[] = [];
