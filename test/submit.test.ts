@@ -445,14 +445,16 @@ describe("getOfflineSubmitWarnings", () => {
     const atCoderUrl = "https://atcoder.jp/contests/abc300/tasks/abc300_a";
 
     it("warns about AtCoder Daily Training", () => {
+        const adtUrl =
+            "https://atcoder.jp/contests/adt_easy_20250101_1/tasks/adt_easy_20250101_1_a";
         const metadata: ProblemMetadata = {
-            url: "https://atcoder.jp/contests/adt_easy_20250101_1/tasks/adt_easy_20250101_1_a",
+            url: adtUrl,
         };
 
         expect(
             getOfflineSubmitWarnings({
                 platform: "atcoder",
-                problemUrl: metadata.url,
+                problemUrl: adtUrl,
                 metadata,
             }),
         ).toHaveLength(1);

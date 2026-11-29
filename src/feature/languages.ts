@@ -17,7 +17,11 @@ import { findProblemSource } from "@/feature/problem-sources";
 import { readAuth } from "@/lib/auth";
 import { isPlatformName, platformNames, type PlatformName } from "@/lib/platform";
 import { loadConfig, type Config } from "@/lib/project/config";
-import { readProblemMetadata, type ProblemMetadata } from "@/lib/project/problem-metadata";
+import {
+    describeNoProblemUrl,
+    readProblemMetadata,
+    type ProblemMetadata,
+} from "@/lib/project/problem-metadata";
 import { findProjectConfig } from "@/lib/project/project";
 import { formatSourceLimit } from "@/lib/source-limit";
 import { maxValue } from "@/lib/util/numbers";
@@ -104,6 +108,9 @@ export function resolveLanguagesPlatform(
         throw new Error(
             'No problem is recorded. Pass a platform: "neoj languages atcoder", "neoj languages yukicoder", "neoj languages shareoj", or "neoj languages codeforces".',
         );
+    }
+    if (metadata.url === undefined) {
+        throw new Error(describeNoProblemUrl(metadata));
     }
 
     return parseLanguagePlatform(findProblemSource(metadata.url).name);
@@ -202,7 +209,7 @@ export function formatLanguageListing(listing: LanguageListing): string[] {
 }
 
 function atCoderContestId(metadata: ProblemMetadata | undefined): string | undefined {
-    if (metadata === undefined) {
+    if (metadata?.url === undefined) {
         return undefined;
     }
 
@@ -214,7 +221,7 @@ function atCoderContestId(metadata: ProblemMetadata | undefined): string | undef
 }
 
 function codeforcesContestId(metadata: ProblemMetadata | undefined): string | undefined {
-    if (metadata === undefined) {
+    if (metadata?.url === undefined) {
         return undefined;
     }
 

@@ -201,6 +201,32 @@ describe("saveStash", () => {
         await expect(readdir(stashDirectory(projectRoot))).resolves.not.toContain("source");
     });
 
+    it("saves a blank workspace without a URL", async () => {
+        const projectRoot = await createProject();
+        await writeProblemFiles(projectRoot);
+        const blankKey = { platform: "blank", slug: "scratch" };
+
+        const result = await saveStash(
+            projectRoot,
+            createConfig({ sourceFolder: "src" }),
+            { key: blankKey },
+            { force: true, now: new Date("2026-10-30T12:00:00Z") },
+        );
+
+        expect(result.fileCount).toBe(2);
+        const metaPath = join(projectRoot, ".neoj", "stash", "blank", "scratch", "meta.json");
+        await expect(Bun.file(metaPath).json()).resolves.toEqual({
+            platform: "blank",
+            slug: "scratch",
+            saved_at: "2026-10-30T12:00:00.000Z",
+            slots: { source: "src", testcase: "test" },
+            file_count: 2,
+        });
+        await expect(findStash(projectRoot, blankKey)).resolves.toMatchObject({
+            meta: { platform: "blank", slug: "scratch" },
+        });
+    });
+
     it("refuses to replace an existing stash without force", async () => {
         const projectRoot = await createProject();
         await writeProblemFiles(projectRoot);
@@ -670,6 +696,28 @@ describe("stash commands", () => {
         await expect(saveCurrentProblemStash(true)).resolves.toMatchObject({
             replacedAt: expect.any(String),
         });
+    });
+
+    it("saves the current blank workspace under blank/<id>", async () => {
+        const projectRoot = await createConfiguredProject('[source]\nfolder = "src"\n', {
+            withProblem: false,
+        });
+        await mkdir(join(projectRoot, ".neoj"), { recursive: true });
+        await writeFile(
+            join(projectRoot, ".neoj", "problem.json"),
+            `${JSON.stringify({ key: { platform: "blank", slug: "scratch" } })}\n`,
+        );
+        await writeProblemFiles(projectRoot);
+
+        await expect(saveCurrentProblemStash(false)).resolves.toMatchObject({
+            key: { platform: "blank", slug: "scratch" },
+        });
+        await expect(listProblemStashes()).resolves.toMatchObject({
+            current: { platform: "blank", slug: "scratch" },
+        });
+        await expect(
+            Bun.file(join(projectRoot, ".neoj", "stash", "blank", "scratch", "meta.json")).json(),
+        ).resolves.toMatchObject({ platform: "blank", slug: "scratch" });
     });
 
     it("requires force to clear every stash", async () => {

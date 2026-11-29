@@ -6,7 +6,11 @@ import { consola } from "consola";
 
 import { findProblemSource } from "@/feature/problem-sources";
 import { loadConfig } from "@/lib/project/config";
-import { noRecordedProblemMessage, readProblemMetadata } from "@/lib/project/problem-metadata";
+import {
+    describeNoProblemUrl,
+    noRecordedProblemMessage,
+    readProblemMetadata,
+} from "@/lib/project/problem-metadata";
 import { requireInitializedProject } from "@/lib/project/project";
 import { resolveProjectDirectories } from "@/lib/project/project-path";
 import { applyProjectTemplate } from "@/lib/project/template-apply";
@@ -115,6 +119,9 @@ export async function resetWorkspace(
         const metadata = await readProblemMetadata(projectRoot);
         if (metadata === undefined) {
             throw new Error(noRecordedProblemMessage);
+        }
+        if (metadata.url === undefined) {
+            throw new Error(describeNoProblemUrl(metadata));
         }
         problemUrl = metadata.url;
     }

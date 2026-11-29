@@ -12,7 +12,11 @@ import { buildYukicoderSubmissionsUrl, fetchYukicoderContestUrl } from "@neoj/ap
 import { consola } from "consola";
 
 import { findProblemSource } from "@/feature/problem-sources";
-import { noRecordedProblemMessage, readProblemMetadata } from "@/lib/project/problem-metadata";
+import {
+    describeNoProblemUrl,
+    noRecordedProblemMessage,
+    readProblemMetadata,
+} from "@/lib/project/problem-metadata";
 import { requireInitializedProject } from "@/lib/project/project";
 import { openInBrowser } from "@/lib/util/browser";
 import { copyToClipboard } from "@/lib/util/clipboard";
@@ -97,6 +101,9 @@ export async function openProblem(
     const metadata = await readProblemMetadata(projectRoot);
     if (metadata === undefined) {
         throw new Error(noRecordedProblemMessage);
+    }
+    if (metadata.url === undefined) {
+        throw new Error(describeNoProblemUrl(metadata));
     }
 
     const url = await resolveOpenUrl(target, metadata.url, options);

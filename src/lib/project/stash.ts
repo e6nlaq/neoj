@@ -26,7 +26,8 @@ export const stashSlots = ["source", "testcase"] as const;
 export type StashSlot = (typeof stashSlots)[number];
 
 export interface StashMeta {
-    url: string;
+    /** Omitted for a blank workspace, which has no problem URL. */
+    url?: string;
     platform: string;
     slug: string;
     saved_at: string;
@@ -41,7 +42,8 @@ export interface StashEntry {
 }
 
 export interface StashTarget {
-    url: string;
+    /** Omitted for a blank workspace, which has no problem URL. */
+    url?: string;
     key: ProblemKey;
 }
 
@@ -81,7 +83,7 @@ export class ExpiredStashError extends Error {
 }
 
 const stashMetaSchema = v.strictObject({
-    url: v.pipe(v.string(), v.minLength(1)),
+    url: v.optional(v.pipe(v.string(), v.minLength(1))),
     platform: v.pipe(v.string(), v.minLength(1)),
     slug: v.pipe(v.string(), v.minLength(1)),
     saved_at: v.pipe(v.string(), v.minLength(1)),

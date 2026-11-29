@@ -6,6 +6,9 @@ import { consola } from "consola";
 import { findProblemSource } from "@/feature/problem-sources";
 import { loadConfig, type Config } from "@/lib/project/config";
 import {
+    blankPlatformName,
+    getProblemKey,
+    parseBlankWorkspaceArgument,
     readProblemMetadata,
     removeProblemMetadata,
     saveProblemMetadata,
@@ -76,7 +79,7 @@ function formatKey(key: { platform: string; slug: string }): string {
 }
 
 /** The argument that starts an empty workspace instead of downloading a problem. */
-export const blankProblemArgument = "blank";
+export const blankProblemArgument = blankPlatformName;
 
 async function resolveConfiguredDirectories(
     projectRoot: string,
@@ -147,6 +150,10 @@ export async function downloadProblem(
         await createBlankWorkspace();
         return;
     }
+    if (url.startsWith(`${blankPlatformName}/`)) {
+        await createBlankWorkspace(parseBlankWorkspaceArgument(url));
+        return;
+    }
 
     const stderr = options.stderr ?? process.stderr;
     const source = findProblemSource(url);
@@ -173,8 +180,7 @@ export async function downloadProblem(
     );
 
     const currentKey = fetched.problem.key ?? deriveProblemKey(fetched.problem.url);
-    const previousKey =
-        previous === undefined ? undefined : (previous.key ?? deriveProblemKey(previous.url));
+    const previousKey = previous === undefined ? undefined : getProblemKey(previous);
     const problemChanged =
         previousKey === undefined ||
         previousKey.platform !== currentKey.platform ||
@@ -267,13 +273,14 @@ export async function downloadProblem(
 
 /**
  * Start an empty workspace: clear the test-case directory, apply the template,
- * and remove the recorded problem so no submission URL is left behind.
+ * and record the workspace so it can own a stash.
  *
- * The previous problem's files are stashed first when `stash.auto_stash` is
- * enabled. There is no key for the blank workspace, so `stash.auto_apply`
- * never restores anything into it.
+ * `key` is the blank workspace key (`blank/<id>`). Without it the recorded
+ * problem is removed, so plain `blank` cannot be stashed. With a key, the
+ * workspace participates in `stash.auto_stash` and `stash.auto_apply` like a
+ * downloaded problem.
  */
-export async function createBlankWorkspace(): Promise<void> {
+export async function createBlankWorkspace(key?: ProblemKey): Promise<void> {
     const projectRoot = await requireInitializedProject(process.cwd());
     const config = await loadConfig();
 
@@ -285,17 +292,27 @@ export async function createBlankWorkspace(): Promise<void> {
     }
 
     const previous = await readProblemMetadata(projectRoot);
-    const previousKey =
-        previous === undefined ? undefined : (previous.key ?? deriveProblemKey(previous.url));
+    const previousKey = previous === undefined ? undefined : getProblemKey(previous);
+    const problemChanged =
+        key === undefined ||
+        previousKey === undefined ||
+        previousKey.platform !== key.platform ||
+        previousKey.slug !== key.slug;
 
-    if (config.stash.auto_stash && previous !== undefined && previousKey !== undefined) {
+    if (
+        config.stash.auto_stash &&
+        problemChanged &&
+        previous !== undefined &&
+        previousKey !== undefined
+    ) {
         await stashWorkingFiles(projectRoot, config, previous, previousKey);
     }
 
     const sourceDirectory = projectDirectories.get("source.folder");
     const snapshot = await snapshotDirectories([
         { path: testcaseDirectory, name: "testcase.folder" },
-        ...(sourceDirectory !== undefined && config.template.enable
+        ...(sourceDirectory !== undefined &&
+        (config.template.enable || (key !== undefined && config.stash.auto_apply))
             ? [{ path: sourceDirectory, name: "source.folder" }]
             : []),
     ]);
@@ -305,11 +322,41 @@ export async function createBlankWorkspace(): Promise<void> {
 
         if (config.template.enable) {
             await applyConfiguredTemplate(projectRoot, config);
+            if (key !== undefined && !problemChanged) {
+                consola.warn(
+                    `Re-applied the template to "${config.source.folder}" (mode: ${config.template.mode}) because the same blank workspace was downloaded again; working files in "source.folder" may have been overwritten or removed.`,
+                );
+            }
         }
 
-        // Remove the problem only after every file operation succeeded, so a
-        // failure cannot leave the previous URL paired with an empty workspace.
-        await removeProblemMetadata(projectRoot);
+        if (key !== undefined && config.stash.auto_apply && problemChanged) {
+            const lookup = await lookupStash(projectRoot, key, {
+                expireDays: config.stash.expire_days,
+            });
+            if (lookup.expired !== undefined) {
+                consola.warn(formatStashExpiredMessage(key, lookup.expired));
+            }
+            if (lookup.entry !== undefined) {
+                const applied = await applyStash(projectRoot, config, key, {
+                    expireDays: config.stash.expire_days,
+                });
+                for (const warning of applied.warnings) {
+                    consola.warn(warning);
+                }
+                consola.info(
+                    `Applied the stash for "${formatKey(key)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
+                );
+            }
+        }
+
+        // Record or remove the problem only after every file operation
+        // succeeded, so a failure cannot pair a new workspace with the previous
+        // problem.
+        if (key === undefined) {
+            await removeProblemMetadata(projectRoot);
+        } else {
+            await saveProblemMetadata(projectRoot, { key });
+        }
     } catch (error) {
         try {
             await snapshot.restore();
@@ -324,8 +371,10 @@ export async function createBlankWorkspace(): Promise<void> {
         await snapshot.dispose();
     }
 
+    const label =
+        key === undefined ? "a blank workspace" : `the blank workspace "${formatKey(key)}"`;
     consola.success(
-        `Created a blank workspace: "${config.testcase.folder}" is empty and no problem URL is recorded.`,
+        `Created ${label}: "${config.testcase.folder}" is empty and no problem URL is recorded.`,
     );
 }
 
@@ -333,7 +382,7 @@ export function createDownloadCommand(): Command<[string]> {
     return new Command("download")
         .alias("d")
         .description('Download problem samples, or create an empty workspace with "blank"')
-        .argument("<url>", 'Problem URL from a supported platform, or "blank"')
+        .argument("<url>", 'Problem URL from a supported platform, or "blank" / "blank/<id>"')
         .action(async (url) => {
             try {
                 await downloadProblem(url);
