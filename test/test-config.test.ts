@@ -15,6 +15,7 @@ describe("test configuration", () => {
         expect(config.test).toEqual({
             timeout: 10,
             memory: 1024,
+            output_limit: 64,
             parallel: true,
             cache: false,
             error: 6,

@@ -133,6 +133,12 @@
                     "description": "Time limit in seconds for each run of the generator and the naive solution.",
                     "default": 10
                 },
+                "output_limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Cap in MiB for the generator's and the naive solution's standard output and standard error; a case that exceeds it stops the run.",
+                    "default": 64
+                },
                 "parallel": {
                     "type": "boolean",
                     "description": "Generate test cases in parallel.",
@@ -146,6 +152,7 @@
                 "filename": "random-{}",
                 "count": 1,
                 "timeout": 10,
+                "output_limit": 64,
                 "parallel": true
             }
         },
@@ -234,6 +241,12 @@
                     "description": "Default memory limit per test case in MiB.",
                     "default": 1024
                 },
+                "output_limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Cap in MiB for the solution's, interactor's, and checker's standard output and standard error. A case whose expected output is larger raises the cap to fit it.",
+                    "default": 64
+                },
                 "parallel": {
                     "type": "boolean",
                     "description": "Run test cases in parallel.",
@@ -291,6 +304,7 @@
             "default": {
                 "timeout": 10,
                 "memory": 1024,
+                "output_limit": 64,
                 "parallel": true,
                 "cache": false,
                 "ignore_trailing_space": false,
@@ -363,6 +377,12 @@
                     "description": "Wall-clock limit for the presubmit command in seconds.",
                     "default": 30
                 },
+                "presubmit_output_limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Cap in MiB for the presubmit command's standard output and standard error.",
+                    "default": 8
+                },
                 "check_limit": {
                     "type": "boolean",
                     "description": "Refuse to submit a source that exceeds the platform's documented size limit. Set it to false when a platform changes its limit before neoj updates it; --ignore-limit does the same for one run.",
@@ -384,6 +404,7 @@
                 "clip": "never",
                 "preview_lines": 5,
                 "presubmit_timeout": 30,
+                "presubmit_output_limit": 8,
                 "check_limit": true,
                 "atcoder_fallback": true
             }

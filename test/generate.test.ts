@@ -49,6 +49,7 @@ function createConfig(options: {
             clip: "never",
             preview_lines: 5,
             presubmit_timeout: 30,
+            presubmit_output_limit: 8,
             check_limit: true,
             atcoder_fallback: true,
         },
@@ -60,6 +61,7 @@ function createConfig(options: {
             filename: "random-{}",
             count: 1,
             timeout: 10,
+            output_limit: 64,
             parallel: true,
             ...options.generate,
         },
@@ -67,6 +69,7 @@ function createConfig(options: {
         test: {
             timeout: 10,
             memory: 1024,
+            output_limit: 64,
             parallel: true,
             cache: false,
             error: 6,
@@ -342,6 +345,26 @@ describe("runGenerate", () => {
                 }),
             }),
         ).rejects.toThrow('Generator timed out after 0.2 s on "random-1".');
+    });
+
+    it("stops when the generator exceeds the output limit", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+        await Bun.write(
+            join(projectRoot, "judge", "gen.ts"),
+            'process.stdout.write("x".repeat(2 * 1024 * 1024));\n',
+        );
+
+        await expect(
+            runGenerate({
+                projectRoot,
+                config: createConfig({
+                    gen: "judge/gen.ts",
+                    naive: "judge/naive.ts",
+                    generate: { output_limit: 1 },
+                }),
+            }),
+        ).rejects.toThrow('Generator exceeded the 1 MiB output limit on "random-1".');
     });
 
     it("reports a missing generator source file", async () => {

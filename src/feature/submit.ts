@@ -101,13 +101,15 @@ export interface PrepareSubmissionOptions {
     source: ResolvedSource;
     language: TestLanguage;
     timeoutSeconds: number;
+    /** Cap for the command's stdout and stderr; defaults to 8 MiB. */
+    outputLimitBytes?: number;
     platform: string;
     problemUrl: string;
     /** Where the presubmit spinner draws; defaults to standard error. */
     stderr?: ProgressStream;
 }
 
-const presubmitOutputLimitBytes = 8 * 1024 * 1024;
+const defaultPresubmitOutputLimitBytes = 8 * 1024 * 1024;
 
 /** Split submitted text into lines without inventing a line for a final newline. */
 export function splitSourceLines(text: string): string[] {
@@ -317,7 +319,7 @@ export async function prepareSubmissionSource(options: PrepareSubmissionOptions)
                     argv,
                     cwd: options.projectRoot,
                     timeoutMs: options.timeoutSeconds * 1000,
-                    outputLimitBytes: presubmitOutputLimitBytes,
+                    outputLimitBytes: options.outputLimitBytes ?? defaultPresubmitOutputLimitBytes,
                     env: {
                         ...process.env,
                         NEOJ_PLATFORM: options.platform,
@@ -846,6 +848,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
                   source: resolved,
                   language,
                   timeoutSeconds: options.config.submit.presubmit_timeout,
+                  outputLimitBytes: options.config.submit.presubmit_output_limit * 1024 * 1024,
                   platform: platform ?? blankPlatformName,
                   problemUrl: problemUrl ?? "",
                   stderr,

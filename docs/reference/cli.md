@@ -139,7 +139,8 @@ Cases are written into the test-case directory with the next free case numbers,
 so existing cases are never replaced. Files are only written after both parts of
 a case are complete, and Ctrl-C kills the running programs and removes the
 partially written cases. A tool that exits with a non-zero status, times out
-after `generate.timeout` seconds, or floods the output cap stops the whole run;
+after `generate.timeout` seconds, or writes more than `generate.output_limit`
+stops the whole run;
 the cases completed before the failure stay on disk.
 
 | Option                         | Description                                                |
@@ -275,7 +276,8 @@ See [Build and run the sample tests](../how-to/run-tests.md).
 
 Builds the source and runs it with the terminal attached: standard input,
 output, and error belong to the program, and no time limit, memory limit, or
-output cap is applied. The test-case directory is not read, so `neoj run` works
+output cap is applied, and compiler diagnostics are still capped at 32 MiB. The
+test-case directory is not read, so `neoj run` works
 without `test/`.
 
 | Option                   | Description                                                  |
@@ -359,7 +361,8 @@ when it is configured. `{source}` is the absolute path of the original file and
 to submit there, or print it to standard output when the command does not use
 `{outfile}`. The original file is never modified, and the temporary directory is
 removed afterwards. A failing command reports its standard error and exits with
-`1`, and so does an empty result. The default time limit is
+`1`, and so does an empty result or more than 8 MiB of output
+(`submit.presubmit_output_limit`). The default time limit is
 `submit.presubmit_timeout` (30 seconds).
 
 When no platform session is valid, `neoj submit` starts the login flow if
@@ -488,8 +491,8 @@ stay on disk.
 
 `neoj test` uses three values: `0` when every case passed, `1` for a compile,
 configuration, or environment error, and `2` when at least one case failed
-(`WA`, `TLE`, `MLE`, or `RE`). Cases without an expected output are reported as
-`UNJUDGED` and do not change the exit status.
+(`WA`, `TLE`, `MLE`, `OLE`, `IE`, or `RE`). Cases without an expected output are
+reported as `UNJUDGED` and do not change the exit status.
 
 `neoj run` exits with the program's own exit code. A configuration, compile, or
 start error sets `1`, and a program killed by a signal also sets `1` after a

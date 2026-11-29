@@ -180,6 +180,16 @@ Number of test cases `neoj generate` creates per run. `--count` overrides it.
 Time limit in seconds for each run of the generator and of the naive solution.
 A tool that exceeds it stops the run.
 
+### `generate.output_limit`
+
+| Type             | Default | Scope             |
+| ---------------- | ------- | ----------------- |
+| number (integer) | `64`    | global or project |
+
+Cap in MiB for the generator's and the naive solution's standard output and
+standard error. A case that exceeds it stops the run and the error names the
+tool that flooded its output.
+
 ### `generate.parallel`
 
 | Type    | Default | Scope             |
@@ -320,6 +330,19 @@ resident set size of the direct child process, so a program is not stopped while
 it runs. Grandchildren, such as the interpreter started by a script, are not
 counted.
 
+### `test.output_limit`
+
+| Type             | Default | Scope             |
+| ---------------- | ------- | ----------------- |
+| number (integer) | `64`    | global or project |
+
+Cap in MiB for each test case's standard output and standard error: the
+solution's and, in interactive or judge mode, the interactor's or checker's.
+Output beyond the cap stops that program, and the solution is reported as
+`OLE` while an interactor or checker is reported as `IE`. When a case's `.out`
+file is larger than the cap, that case's cap is raised to fit the expected
+output, so a downloaded case never fails a correct solution.
+
 ### `test.parallel`
 
 | Type    | Default | Scope             |
@@ -381,7 +404,7 @@ of:
 
 - `"always"` — print standard error for every case, including passing ones.
 - `"failure"` — print it only for cases that did not pass (`WA`, `TLE`, `MLE`,
-  `RE`, or `UNJUDGED`).
+  `OLE`, `IE`, `RE`, or `UNJUDGED`).
 - `"never"` — never print it.
 
 Lines are printed as captured, without color and without a line limit, under a
@@ -504,6 +527,15 @@ the real line numbers and `...` between the two blocks. A file with at most
 
 Wall-clock limit for `languages.<key>.presubmit`. When it expires, neoj stops the
 command and reports that the presubmit timed out.
+
+### `submit.presubmit_output_limit`
+
+| Type             | Default | Scope             |
+| ---------------- | ------- | ----------------- |
+| number (integer) | `8`     | global or project |
+
+Cap in MiB for `languages.<key>.presubmit`'s standard output and standard error.
+A command that exceeds it is stopped and reported as producing too much output.
 
 ### `submit.check_limit`
 
@@ -805,11 +837,13 @@ naive = "judge/naive.cpp"
 filename = "random-{}"
 count = 1
 timeout = 10
+output_limit = 64
 parallel = true
 
 [test]
 timeout = 10
 memory = 1024
+output_limit = 64
 parallel = true
 cache = false
 ignore_trailing_space = false
@@ -826,6 +860,7 @@ open = true
 clip = "never"
 preview_lines = 5
 presubmit_timeout = 30
+presubmit_output_limit = 8
 check_limit = true
 atcoder_fallback = true
 

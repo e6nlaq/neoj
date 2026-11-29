@@ -135,14 +135,16 @@ and the bar are skipped and only the final report is written.
 3 case(s): 1 passed, 1 failed, 1 unjudged (68 ms; slowest 45 ms, peak 28 MiB).
 ```
 
-| Verdict    | Meaning                                                                       |
-| ---------- | ----------------------------------------------------------------------------- |
-| `AC`       | The output matched.                                                           |
-| `WA`       | The output differed; the comparison table highlights the differing parts.     |
-| `TLE`      | The time limit was exceeded and the program was stopped.                      |
-| `MLE`      | The peak memory usage exceeded the limit (checked after the run).             |
-| `RE`       | The program exited with a non-zero status, was killed, or flooded the output. |
-| `UNJUDGED` | There is no `.out` file; the program still ran and its output is shown.       |
+| Verdict    | Meaning                                                                      |
+| ---------- | ---------------------------------------------------------------------------- |
+| `AC`       | The output matched.                                                          |
+| `WA`       | The output differed; the comparison table highlights the differing parts.    |
+| `TLE`      | The time limit was exceeded and the program was stopped.                     |
+| `MLE`      | The peak memory usage exceeded the limit (checked after the run).            |
+| `OLE`      | The solution's own output exceeded `test.output_limit` and it was stopped.   |
+| `IE`       | The interactor or checker exceeded `test.output_limit`; the judge is broken. |
+| `RE`       | The program exited with a non-zero status or was killed.                     |
+| `UNJUDGED` | There is no `.out` file; the program still ran and its output is shown.      |
 
 Each case line shows how long it ran and the peak memory it used, after the
 name. Memory is measured for the direct child process and shown as `? MiB` when
@@ -150,7 +152,10 @@ the platform does not report it. The final line repeats the whole run's elapsed
 time, the slowest case, and the highest peak memory.
 
 A `MLE` case reports only the limit it crossed, such as `MLE (> 1024 MiB)`,
-because the memory column already holds the measured value.
+because the memory column already holds the measured value. An `OLE` case names
+its output cap the same way (`OLE (> 64 MiB)`), and `IE` adds which program was
+stopped and the cap it crossed, such as
+`IE (interactor output limit exceeded, > 64 MiB)`.
 
 Every failure shows the input that produced it, then the expected and actual
 output; a case without an `.out` file shows the program's output instead. `-v`
@@ -209,8 +214,9 @@ run = ["{outfile}", "{infile}"]
   `run` only; standard input belongs to the solution's output.
 - The interactor decides the verdict: exit status `0` is `AC`, and anything else
   is `WA`. Its first non-empty stderr line becomes the `WA (...)` reason.
-- Your solution's own failures win: `TLE`, `MLE`, `RE`, and the output cap are
-  reported even if the interactor would have accepted the answer.
+- Your solution's own failures win: `TLE`, `MLE`, `OLE`, and `RE` are reported
+  even if the interactor would have accepted the answer. An interactor that
+  exceeds `test.output_limit` is reported as `IE`.
 - `.out` files are ignored. When the directory has no `*.in` file, one session
   runs without `{infile}`, for interactors that generate their own input.
 - Both programs must flush every line they write, or the other side waits
@@ -264,8 +270,9 @@ run = ["{outfile}", "{infile}"]
   checker only validates the output.
 - The checker decides the verdict: exit status `0` is `AC`, and anything else
   is `WA`. Its first non-empty stderr line becomes the `WA (...)` reason.
-- Your solution's own failures win: `TLE`, `MLE`, `RE`, and the output cap are
-  reported even if the checker would have accepted the answer.
+- Your solution's own failures win: `TLE`, `MLE`, `OLE`, and `RE` are reported
+  even if the checker would have accepted the answer. A checker that exceeds
+  `test.output_limit` is reported as `IE`.
 - `.out` files are ignored, and the directory must contain at least one `*.in`
   file.
 - `test.judge.timeout` (default 10 seconds) limits the checker. It has no
@@ -432,10 +439,13 @@ both blocks are complete. `neoj handmade --input` writes only the `.in` file. Se
   memory of the program process after it exits; a program that spawns children
   is measured for the direct child only. Interactive and judge modes apply it to
   the solution only, never to the interactor or checker.
-- Standard output and standard error are each capped at 8 MiB. A program that
-  exceeds the cap is stopped and reported as `RE`. Interactive mode applies the
-  cap to both programs; judge mode applies it to the solution and to the
-  checker's stderr.
+- Standard output and standard error are each capped at `test.output_limit`
+  (default 64 MiB, in MiB). A solution that exceeds the cap is stopped and
+  reported as `OLE`; an interactor or checker that exceeds it is reported as
+  `IE`. When a case's `.out` file is larger than the cap, that case's cap is
+  raised to fit it and neoj says so once.
+- Compiler diagnostics are capped at 32 MiB. A build that prints more is stopped
+  with an error, because the build itself is unusable.
 
 ## Cache compiled programs
 

@@ -41,7 +41,8 @@ neoj run
 ```
 
 Interactive programs, colors, and Ctrl-C behave as if you started the program
-yourself. There is no time limit, no memory limit, and no 8 MiB output cap.
+yourself. There is no time limit, no memory limit, and no output cap (the
+compiler's own diagnostics are still capped at 32 MiB).
 
 neoj's own logs go to standard error, so standard output stays clean:
 

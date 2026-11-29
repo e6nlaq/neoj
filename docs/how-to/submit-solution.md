@@ -156,8 +156,9 @@ does not mention `{outfile}`. The original file is never changed, and the
 temporary directory is removed afterwards.
 
 The environment also receives `NEOJ_PLATFORM`, `NEOJ_PROBLEM_URL`, and
-`NEOJ_LANGUAGE`. A command that fails, times out (30 seconds by default), or
-produces no output stops the submission with its standard error. Use
+`NEOJ_LANGUAGE`. A command that fails, times out (30 seconds by default),
+produces no output, or writes more than `submit.presubmit_output_limit` (8 MiB
+by default) stops the submission with its standard error. Use
 `--no-presubmit` to send the file unchanged for one run, or raise
 `submit.presubmit_timeout`.
 
