@@ -366,13 +366,15 @@ it for one run.
 
 ### `test.error`
 
-| Type               | Default | Scope             |
-| ------------------ | ------- | ----------------- |
-| integer (`0`–`15`) | `6`     | global or project |
+| Type   | Default | Scope             |
+| ------ | ------- | ----------------- |
+| number | `6`     | global or project |
 
-Exponent of the floating-point tolerance used by `neoj test --error`. `-e`
-turns the tolerance on, and this value is the default when the option has no
-argument. `-e 9` overrides it for one run. The comparison accepts a token when
+Floating-point tolerance used by `neoj test --error`. Write it as the exponent
+(`9` means `10^-9`) or as the tolerance itself (`1e-9` or `0.000000001`); both
+forms are accepted here and on `-e`. `-e` turns the tolerance on, and this
+value is the default when the option has no argument. `-e 9` overrides it for
+one run. The comparison accepts a token when
 `|actual - expected| <= 10^-error * max(1, |expected|)`.
 
 ### `test.ignore_trailing_space`

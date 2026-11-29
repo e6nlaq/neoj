@@ -103,12 +103,16 @@ describe("test configuration", () => {
         );
     });
 
-    it("defaults the error exponent to 6 and accepts only 0 through 15", () => {
+    it("defaults the error exponent to 6 and accepts an exponent or a tolerance", () => {
         expect(parse({}).test.error).toBe(6);
         expect(parse({ test: { error: 9 } }).test.error).toBe(9);
         expect(parse({ test: { error: 0 } }).test.error).toBe(0);
+        expect(parse({ test: { error: 1e-9 } }).test.error).toBe(9);
+        expect(parse({ test: { error: 0.000001 } }).test.error).toBe(6);
+        expect(parse({ test: { error: 2e-9 } }).test.error).toBeCloseTo(8.69897, 5);
 
         expect(v.safeParse(configSchema, { test: { error: 16 } }).success).toBe(false);
+        expect(v.safeParse(configSchema, { test: { error: 1e-16 } }).success).toBe(false);
         expect(v.safeParse(configSchema, { test: { error: -1 } }).success).toBe(false);
         expect(v.safeParse(configSchema, { test: { error: 1.5 } }).success).toBe(false);
         expect(v.safeParse(configSchema, { test: { error: "6" } }).success).toBe(false);

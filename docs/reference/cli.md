@@ -244,26 +244,26 @@ presubmit command, and the `submit.*` settings all apply unchanged. When any
 case fails, nothing is submitted and `neoj test` still exits with the usual
 status. A failed submission is reported as an error, so the exit status is `1`.
 
-| Option                                           | Description                                                  |
-| ------------------------------------------------ | ------------------------------------------------------------ |
-| `-l`, `--language <key>`                         | Use this `[languages.<key>]` entry instead of detecting one. |
-| `-J`, `--jobs <count>`                           | Number of test cases to run at once.                         |
-| `--no-parallel`                                  | Run one test case at a time.                                 |
-| `-t`, `--timeout <seconds>`                      | Time limit per test case.                                    |
-| `-m`, `--memory <MiB>`                           | Memory limit per test case.                                  |
-| `-F`, `--filter <name...>`                       | Run only the matching cases (`sample-1` for `sample-1.in`).  |
-| `-f`, `--only-fail`                              | Show only the cases that did not pass.                       |
-| `-i`, `--interactive`                            | Judge with the interactor in `[test.interactor]`.            |
-| `-j`, `--judge`                                  | Judge with the checker in `[test.judge]`.                    |
-| `-e`, `--error [exponent]`                       | Accept floating-point errors up to `10^-exponent`.           |
-| `--cache` / `--no-cache`                         | Keep or delete the compiled program under `.neoj/build/`.    |
-| `-S`, `--ignore-trailing-space`                  | Ignore trailing whitespace on each line.                     |
-| `-N`, `--ignore-trailing-newline`                | Ignore newlines at the end of the output.                    |
-| `--show-stderr <mode>`                           | Print the program's stderr: `always`, `failure`, or `never`. |
-| `--progress` / `--no-progress`                   | Draw or hide the progress bar and the compile spinner.       |
-| `--show-line-numbers` / `--no-show-line-numbers` | Number the rows of the input and output tables.              |
-| `-v`, `--verbose`                                | Print input and output for passing cases too.                |
-| `-s`, `--submit`                                 | Submit the solution when every test case passes.             |
+| Option                                           | Description                                                   |
+| ------------------------------------------------ | ------------------------------------------------------------- |
+| `-l`, `--language <key>`                         | Use this `[languages.<key>]` entry instead of detecting one.  |
+| `-J`, `--jobs <count>`                           | Number of test cases to run at once.                          |
+| `--no-parallel`                                  | Run one test case at a time.                                  |
+| `-t`, `--timeout <seconds>`                      | Time limit per test case.                                     |
+| `-m`, `--memory <MiB>`                           | Memory limit per test case.                                   |
+| `-F`, `--filter <name...>`                       | Run only the matching cases (`sample-1` for `sample-1.in`).   |
+| `-f`, `--only-fail`                              | Show only the cases that did not pass.                        |
+| `-i`, `--interactive`                            | Judge with the interactor in `[test.interactor]`.             |
+| `-j`, `--judge`                                  | Judge with the checker in `[test.judge]`.                     |
+| `-e`, `--error [value]`                          | Accept errors up to `10^-exponent`; `9` and `1e-9` are equal. |
+| `--cache` / `--no-cache`                         | Keep or delete the compiled program under `.neoj/build/`.     |
+| `-S`, `--ignore-trailing-space`                  | Ignore trailing whitespace on each line.                      |
+| `-N`, `--ignore-trailing-newline`                | Ignore newlines at the end of the output.                     |
+| `--show-stderr <mode>`                           | Print the program's stderr: `always`, `failure`, or `never`.  |
+| `--progress` / `--no-progress`                   | Draw or hide the progress bar and the compile spinner.        |
+| `--show-line-numbers` / `--no-show-line-numbers` | Number the rows of the input and output tables.               |
+| `-v`, `--verbose`                                | Print input and output for passing cases too.                 |
+| `-s`, `--submit`                                 | Submit the solution when every test case passes.              |
 
 See [Build and run the sample tests](../how-to/run-tests.md).
 

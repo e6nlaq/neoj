@@ -18,6 +18,34 @@ export interface ComparisonOptions {
 /** Range accepted by `neoj test --error` and `test.error`. */
 export const errorExponentBounds = { min: 0, max: 15 } as const;
 
+/** Round away the noise a logarithm picks up, so 1e-9 stays exactly 9. */
+function normalizeErrorExponent(exponent: number): number {
+    const rounded = Math.round(exponent * 1e12) / 1e12;
+    return rounded === 0 ? 0 : rounded;
+}
+
+/**
+ * Resolve the `--error` value to the exponent used by the comparison.
+ *
+ * A whole number is an exponent: 9 means 10^-9. Any other number is the
+ * tolerance itself: 1e-9 and 0.000000001 also mean 10^-9, and 2e-9 becomes the
+ * equivalent exponent. Returns undefined when neither reading is in range.
+ */
+export function resolveErrorExponent(value: number): number | undefined {
+    const { min, max } = errorExponentBounds;
+    if (!Number.isFinite(value)) {
+        return undefined;
+    }
+    if (Number.isInteger(value)) {
+        return value >= min && value <= max ? value : undefined;
+    }
+    if (value <= 0 || value > 1) {
+        return undefined;
+    }
+    const exponent = normalizeErrorExponent(-Math.log10(value));
+    return exponent >= min && exponent <= max ? exponent : undefined;
+}
+
 /** Background tint used by the comparison report. */
 export const diffBackgroundModes = ["dark", "light", "none"] as const;
 

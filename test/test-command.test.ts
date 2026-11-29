@@ -63,6 +63,25 @@ describe("parseErrorExponent", () => {
         expect(parseErrorExponent("15")).toBe(15);
     });
 
+    it("accepts the tolerance written as a number", () => {
+        expect(parseErrorExponent("1e-9")).toBe(9);
+        expect(parseErrorExponent("1E-9")).toBe(9);
+        expect(parseErrorExponent("0.000000001")).toBe(9);
+        expect(parseErrorExponent("1e-6")).toBe(6);
+        expect(parseErrorExponent("1e-15")).toBe(15);
+        // A whole number is still an exponent, even in scientific notation.
+        expect(parseErrorExponent("1e0")).toBe(1);
+    });
+
+    it("scales a tolerance that is not a power of ten", () => {
+        expect(parseErrorExponent("2e-9")).toBeCloseTo(8.69897, 5);
+    });
+
+    it("rejects a tolerance outside the exponent range", () => {
+        expect(() => parseErrorExponent("1e-16")).toThrow("Expected an exponent from 0 to 15");
+        expect(() => parseErrorExponent("1e3")).toThrow("Expected an exponent from 0 to 15");
+    });
+
     it("rejects values outside the range and non-decimal input", () => {
         expect(() => parseErrorExponent("16")).toThrow("Expected an exponent from 0 to 15");
         expect(() => parseErrorExponent("-1")).toThrow("Expected an exponent from 0 to 15");

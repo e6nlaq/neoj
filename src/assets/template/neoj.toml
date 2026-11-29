@@ -11,8 +11,9 @@ folder = "test"
 [test]
 cache = true
 
-# Exponent of the floating-point tolerance accepted by `neoj test -e`:
-# `-e` alone allows errors up to 10^-error, and `-e 9` overrides it to 1e-9.
+# Floating-point tolerance accepted by `neoj test -e`, written as an exponent
+# or as the tolerance itself: `-e` alone uses 10^-error, `-e 9` and `-e 1e-9`
+# are the same, and `error = 1e-9` is accepted here too.
 # error = 6
 
 # Interactive judging (`neoj test --interactive`) reads this section. The

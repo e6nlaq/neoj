@@ -258,10 +258,8 @@
                     "default": false
                 },
                 "error": {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 15,
-                    "description": "Exponent of the floating-point tolerance used by neoj test --error: 10^-error. The option turns the tolerance on; this value is used when it has no argument.",
+                    "type": "number",
+                    "description": "Floating-point tolerance used by neoj test --error, written as the exponent (9 means 10^-9) or as the tolerance itself (1e-9). The option turns the tolerance on; this value is used when it has no argument.",
                     "default": 6
                 },
                 "ignore_trailing_space": {
