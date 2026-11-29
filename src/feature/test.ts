@@ -2,7 +2,7 @@ import { Command, InvalidArgumentError } from "@commander-js/extra-typings";
 import { consola } from "consola";
 
 import { runSubmit, type SubmitResult } from "@/feature/submit";
-import { errorExponentBounds } from "@/lib/judge/judge";
+import { errorExponentBounds, resolveErrorExponent } from "@/lib/judge/judge";
 import { runTests } from "@/lib/judge/test-runner";
 import {
     loadConfig,
@@ -21,15 +21,29 @@ export function parsePositiveInteger(value: string): number {
     return parsed;
 }
 
+/** Decimal or scientific notation, such as 9 or 1e-9. */
+const errorValuePattern = /^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/u;
+
+/**
+ * Parse the `--error` value as either an exponent (9 means 10^-9) or the
+ * tolerance itself (1e-9, which is the same setting written out).
+ */
 export function parseErrorExponent(value: string): number {
     const { min, max } = errorExponentBounds;
-    if (!/^\d+$/u.test(value) || Number(value) < min || Number(value) > max) {
-        throw new InvalidArgumentError(
-            `Expected an exponent from ${min} to ${max}, got "${value}". If that is a source file, put it before the option: neoj test <source> -e 9.`,
+    const invalid = () =>
+        new InvalidArgumentError(
+            `Expected an exponent from ${min} to ${max} or a tolerance such as 1e-9, got "${value}". If that is a source file, put it before the option: neoj test <source> -e 9.`,
         );
+
+    if (!errorValuePattern.test(value)) {
+        throw invalid();
+    }
+    const exponent = resolveErrorExponent(Number(value));
+    if (exponent === undefined) {
+        throw invalid();
     }
 
-    return Number(value);
+    return exponent;
 }
 
 function parsePositiveSeconds(value: string): number {
@@ -138,8 +152,8 @@ export function createTestCommand(): Command<[string | undefined]> {
         .option("-i, --interactive", "Judge with the interactor in [test.interactor]")
         .option("-j, --judge", "Judge with the checker in [test.judge]")
         .option(
-            "-e, --error [exponent]",
-            "Accept floating-point errors up to 10^-exponent (default: test.error)",
+            "-e, --error [value]",
+            "Accept errors up to 10^-exponent; 9 and 1e-9 both mean 10^-9 (default: test.error)",
             parseErrorExponent,
         )
         .option("--cache", "Keep compiled binaries in .neoj/build and reuse them")

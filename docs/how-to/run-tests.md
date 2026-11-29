@@ -351,12 +351,17 @@ is normalized automatically.
 ## Judge floating-point output
 
 When a problem accepts answers with a small numeric error, pass `-e`. It turns
-the tolerance on; the exponent selects its size:
+the tolerance on, and its argument selects the size. Write the argument as an
+exponent or as the tolerance itself; both spellings below mean the same thing:
 
 ```bash
-neoj test -e       # 10^-6 (the default)
-neoj test -e 9     # 10^-9
+neoj test -e           # 10^-6 (the default)
+neoj test -e 9         # 10^-9
+neoj test -e 1e-9      # 10^-9, written as the tolerance
 ```
+
+A whole number is always an exponent, so `-e 6` is 10^-6. Any other number
+is the tolerance itself, so `-e 1e-6` and `-e 0.000001` also mean 10^-6.
 
 A token matches when
 
@@ -373,11 +378,12 @@ With `-e`, the whole output is split on ASCII whitespace, so line breaks and
 runs of spaces do not matter; only the token order and values do. `-S` and `-N`
 have no additional effect.
 
-Set `test.error` to change the default exponent used when `-e` has no argument:
+Set `test.error` to change the default used when `-e` has no argument. It
+accepts both forms as well:
 
 ```toml
 [test]
-error = 9
+error = 9    # 10^-9, or 1e-9 for the same tolerance as a number
 ```
 
 A numeric difference outside the tolerance is reported with both values:

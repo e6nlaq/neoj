@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 
 import * as v from "valibot";
 
-import { diffBackgroundModes, errorExponentBounds } from "@/lib/judge/judge";
+import { diffBackgroundModes, errorExponentBounds, resolveErrorExponent } from "@/lib/judge/judge";
 import { platformNames } from "@/lib/platform";
 import { findProjectConfig } from "@/lib/project/project";
 import { isWithin } from "@/lib/project/project-path";
@@ -429,11 +429,14 @@ export const configSchema = v.pipe(
                     error: v.optional(
                         v.pipe(
                             v.number(),
-                            v.integer(),
-                            v.minValue(errorExponentBounds.min),
-                            v.maxValue(errorExponentBounds.max),
+                            v.check(
+                                (value) => resolveErrorExponent(value) !== undefined,
+                                `Expected an exponent from ${errorExponentBounds.min} to ${errorExponentBounds.max} or a tolerance such as 1e-9.`,
+                            ),
+                            // The check above already rejected an unresolved value.
+                            v.transform((value) => resolveErrorExponent(value) ?? 0),
                             v.description(
-                                "Exponent of the floating-point tolerance used by neoj test --error: 10^-error. The option turns the tolerance on; this value is used when it has no argument.",
+                                "Floating-point tolerance used by neoj test --error, written as the exponent (9 means 10^-9) or as the tolerance itself (1e-9). The option turns the tolerance on; this value is used when it has no argument.",
                             ),
                         ),
                         6,
@@ -851,6 +854,10 @@ function getIssueReason(issue: v.BaseIssue<unknown>, path: string): string {
     }
     if (path === "testcase.folder" && issue.type === "min_length") {
         return "Must not be empty.";
+    }
+    if (path === "test.error" && issue.type === "check") {
+        const { min, max } = errorExponentBounds;
+        return `Expected an exponent from ${min} to ${max} or a tolerance such as 1e-9.`;
     }
     if (path.startsWith("alias.")) {
         if (issue.type === "check") {
