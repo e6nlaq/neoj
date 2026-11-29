@@ -35,11 +35,7 @@ import {
 import { isPlatformName, type PlatformName } from "@/lib/platform";
 import { loadConfig, type Config, type SubmitClipMode } from "@/lib/project/config";
 import type { ProblemMetadata } from "@/lib/project/problem-metadata";
-import {
-    describeNoProblemUrl,
-    noRecordedProblemMessage,
-    readProblemMetadata,
-} from "@/lib/project/problem-metadata";
+import { blankPlatformName, readProblemMetadata } from "@/lib/project/problem-metadata";
 import { requireInitializedProject } from "@/lib/project/project";
 import { formatSourceLimit, sourceLimitBytes } from "@/lib/source-limit";
 import { createAnsiStyles, supportsColor, type AnsiStyles } from "@/lib/util/ansi";
@@ -790,7 +786,7 @@ export interface RunSubmitOptions {
 }
 
 export interface SubmitResult {
-    status: "submitted" | "cancelled" | "dry-run";
+    status: "submitted" | "cancelled" | "dry-run" | "copied";
     submissionId?: string;
     submissionUrl?: string;
 }
@@ -809,15 +805,18 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     const info = dependencies.info ?? ((message: string) => consola.info(message));
 
     const metadata = await readProblemMetadata(options.projectRoot);
-    if (metadata === undefined) {
-        throw new Error(noRecordedProblemMessage);
-    }
-    if (metadata.url === undefined) {
-        throw new Error(describeNoProblemUrl(metadata));
+    const problemUrl = metadata?.url;
+    const problemSource = problemUrl === undefined ? undefined : findProblemSource(problemUrl);
+    const platform = problemSource === undefined ? undefined : toSubmitPlatform(problemSource.name);
+
+    // A blank workspace has no platform, so there is no platform language to
+    // map the ID to. Fail before reading or copying the source.
+    if (platform === undefined && platformLanguage !== undefined && platformLanguage !== "") {
+        throw new Error(
+            "--platform-language cannot be used in a blank workspace because there is no platform to map the language ID to.",
+        );
     }
 
-    const problemSource = findProblemSource(metadata.url);
-    const platform = toSubmitPlatform(problemSource.name);
     const languages = readLanguages(options.config);
     if (languages.size === 0) {
         throw new Error(
@@ -847,12 +846,48 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
                   source: resolved,
                   language,
                   timeoutSeconds: options.config.submit.presubmit_timeout,
-                  platform,
-                  problemUrl: metadata.url,
+                  platform: platform ?? blankPlatformName,
+                  problemUrl: problemUrl ?? "",
                   stderr,
               });
     if (isEmptyOutput(content)) {
         throw new Error(`"${resolved.relativePath}" is empty, so there is nothing to submit.`);
+    }
+
+    // Without a problem URL there is nothing to submit to, so copy the text for
+    // a manual submission instead. `submit.clip` does not apply: copying is the
+    // whole operation, and a failed copy is an error rather than a warning.
+    if (
+        problemUrl === undefined ||
+        metadata === undefined ||
+        problemSource === undefined ||
+        platform === undefined
+    ) {
+        const label =
+            metadata?.key === undefined
+                ? "blank workspace"
+                : `blank workspace "${metadata.key.platform}/${metadata.key.slug}"`;
+        stdout.write(`Copying ${resolved.relativePath} (languages.${language.key}, ${label})\n`);
+        stdout.write(`${describeSubmissionSize(content)}\n\n`);
+        for (const line of formatSubmitPreview(
+            content,
+            options.config.submit.preview_lines,
+            styles,
+        )) {
+            stdout.write(`${line}\n`);
+        }
+        stdout.write("\n");
+
+        if (options.dryRun === true) {
+            return { status: "dry-run" };
+        }
+
+        const copied = await (dependencies.copyToClipboard ?? copyToClipboard)(content);
+        if (!copied) {
+            throw new Error("Could not copy the source to the clipboard.");
+        }
+        info("Copied the source to the clipboard for manual submission.");
+        return { status: "copied" };
     }
 
     // The limit applies to the text that is sent, after the presubmit command.
@@ -893,7 +928,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
 
     for (const warning of getOfflineSubmitWarnings({
         platform,
-        problemUrl: metadata.url,
+        problemUrl,
         metadata,
         now: options.now,
     })) {
@@ -910,7 +945,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     // whether the text is copied for a browser submission.
     if (platform === "atcoder" && options.config.submit.atcoder_fallback) {
         const reason = getAtCoderFallbackReason({
-            problemUrl: metadata.url,
+            problemUrl,
             metadata,
             now: options.now,
         });
@@ -923,7 +958,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     // Fail before the confirmation prompt and the wait: this platform cannot be
     // submitted to automatically.
     if (platform === "codeforces") {
-        throw new Error(describeCodeforcesSubmitUnavailable(metadata.url));
+        throw new Error(describeCodeforcesSubmitUnavailable(problemUrl));
     }
 
     if (options.yes !== true && options.config.submit.confirm) {
@@ -944,7 +979,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
 
     const target = await (dependencies.createTarget ?? createDefaultTarget)({
         platform,
-        problemUrl: metadata.url,
+        problemUrl,
         displayName: problemSource.displayName,
         config: options.config,
         problemKey: metadata.key,

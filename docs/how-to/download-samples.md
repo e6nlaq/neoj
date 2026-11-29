@@ -68,9 +68,10 @@ neoj d blank/scratch
 `blank` skips the network request, recreates the test-case directory (`test/`
 by default) as an empty directory, applies the template like a normal download,
 and removes `.neoj/problem.json`. The project then has no recorded problem URL,
-so `neoj open`, `neoj submit`, `neoj reset --testcase`, and `neoj stash` report
-that no problem URL is recorded. Use it to start from a clean workspace before
-adding handmade tests, or when you do not have a problem to download yet.
+so `neoj open` and `neoj reset --testcase` report that no problem URL is
+recorded. `neoj submit` still works: it copies the source to the clipboard for a
+manual submission. Use it to start from a clean workspace before adding handmade
+tests, or when you do not have a problem to download yet.
 
 `blank/<id>` does the same but records the blank workspace as
 `{ "platform": "blank", "slug": "<id>" }` instead of removing the metadata. The
@@ -78,7 +79,8 @@ workspace then has a stash id, so `neoj stash save` stores its files under
 `.neoj/stash/blank/<id>/`, and `neoj stash list`, `apply`, `pop`, and `drop`
 work as usual. `<id>` must contain only letters, digits, `.`, `_`, or `-`, and
 must start with a letter or digit. The workspace still has no problem URL, so
-`neoj open`, `neoj submit`, and `neoj reset --testcase` refuse to run.
+`neoj open` and `neoj reset --testcase` refuse to run, while `neoj submit`
+copies the source to the clipboard.
 
 With `stash.auto_stash = true`, the previous problem's working files are saved
 before the test-case directory is cleared. For `blank/<id>`, `stash.auto_apply`

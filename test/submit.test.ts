@@ -151,12 +151,12 @@ async function createProject(
     await Bun.write(join(testRoot, "neoj.toml"), "");
     await mkdir(join(testRoot, "src"), { recursive: true });
     await Bun.write(join(testRoot, "src", "main.cpp"), "int main() { return 0; }\n");
-    if (options.problemUrl !== undefined) {
+    if (options.problemUrl !== undefined || options.problemKey !== undefined) {
         await mkdir(join(testRoot, ".neoj"), { recursive: true });
         await Bun.write(
             join(testRoot, ".neoj", "problem.json"),
             `${JSON.stringify({
-                url: options.problemUrl,
+                ...(options.problemUrl === undefined ? {} : { url: options.problemUrl }),
                 ...(options.problemKey === undefined ? {} : { key: options.problemKey }),
                 ...(options.contestrange === undefined
                     ? {}
@@ -667,6 +667,185 @@ describe("runSubmit", () => {
         expect(result).toEqual({ status: "dry-run" });
         expect(stdout.text()).toContain("Submitting src/main.cpp (languages.cpp, Codeforces)");
         expect(warnings).toEqual([]);
+    });
+
+    it("copies the source to the clipboard when no problem URL is recorded", async () => {
+        const root = await createProject();
+        const stdout = createCapture();
+        const copies: string[] = [];
+        const infos: string[] = [];
+        let targetCreated = false;
+        let confirmed = false;
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config: createConfig({ clip: "never" }),
+            cwd: root,
+            waitSeconds: 30,
+            stdout: stdout.stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                copyToClipboard: async (text) => {
+                    copies.push(text);
+                    return true;
+                },
+                info: (message) => infos.push(message),
+                createTarget: async () => {
+                    targetCreated = true;
+                    return createFakeTarget();
+                },
+                confirm: async () => {
+                    confirmed = true;
+                    return true;
+                },
+            },
+        });
+
+        expect(result).toEqual({ status: "copied" });
+        expect(copies).toEqual(["int main() { return 0; }\n"]);
+        expect(infos).toContain("Copied the source to the clipboard for manual submission.");
+        expect(targetCreated).toBe(false);
+        expect(confirmed).toBe(false);
+        expect(stdout.text()).toContain("Copying src/main.cpp (languages.cpp, blank workspace)");
+    });
+
+    it("names the blank workspace key when copying", async () => {
+        const root = await createProject({
+            problemKey: { platform: "blank", slug: "scratch" },
+        });
+        const stdout = createCapture();
+        const copies: string[] = [];
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config: createConfig(),
+            cwd: root,
+            stdout: stdout.stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                copyToClipboard: async (text) => {
+                    copies.push(text);
+                    return true;
+                },
+            },
+        });
+
+        expect(result).toEqual({ status: "copied" });
+        expect(copies).toEqual(["int main() { return 0; }\n"]);
+        expect(stdout.text()).toContain('blank workspace "blank/scratch"');
+    });
+
+    it("does not copy in dry-run mode in a blank workspace", async () => {
+        const root = await createProject();
+        const stdout = createCapture();
+        let copied = false;
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config: createConfig(),
+            cwd: root,
+            dryRun: true,
+            stdout: stdout.stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                copyToClipboard: async () => {
+                    copied = true;
+                    return true;
+                },
+            },
+        });
+
+        expect(result).toEqual({ status: "dry-run" });
+        expect(copied).toBe(false);
+        expect(stdout.text()).toContain("Copying src/main.cpp (languages.cpp, blank workspace)");
+    });
+
+    it("fails when the clipboard is unavailable in a blank workspace", async () => {
+        const root = await createProject();
+
+        await expect(
+            runSubmit({
+                projectRoot: root,
+                config: createConfig(),
+                cwd: root,
+                stdout: createCapture().stream,
+                stderr: createCapture().stream,
+                dependencies: { copyToClipboard: async () => false },
+            }),
+        ).rejects.toThrow("Could not copy the source to the clipboard.");
+    });
+
+    it("rejects --platform-language in a blank workspace", async () => {
+        const root = await createProject();
+
+        await expect(
+            runSubmit({
+                projectRoot: root,
+                config: createConfig(),
+                cwd: root,
+                platformLanguage: "5001",
+                stdout: createCapture().stream,
+                stderr: createCapture().stream,
+            }),
+        ).rejects.toThrow(
+            "--platform-language cannot be used in a blank workspace because there is no platform",
+        );
+    });
+
+    it("runs presubmit with the blank platform and an empty problem URL", async () => {
+        const root = await createProject();
+        const script = join(root, "presubmit.mjs");
+        await Bun.write(
+            script,
+            "process.stdout.write(`${process.env.NEOJ_PLATFORM}/${process.env.NEOJ_PROBLEM_URL}`);",
+        );
+        const config = createConfig();
+        const cpp = config.languages.cpp;
+        if (cpp === undefined) {
+            throw new Error("test setup is missing the cpp language");
+        }
+        cpp.presubmit = [process.execPath, script];
+        const copies: string[] = [];
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config,
+            cwd: root,
+            stdout: createCapture().stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                copyToClipboard: async (text) => {
+                    copies.push(text);
+                    return true;
+                },
+            },
+        });
+
+        expect(result).toEqual({ status: "copied" });
+        expect(copies).toEqual(["blank/"]);
+    });
+
+    it("skips the platform size limit in a blank workspace", async () => {
+        const root = await createProject();
+        await Bun.write(join(root, "src", "main.cpp"), largeSource(128 * 1024 + 1));
+        const copies: string[] = [];
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config: createConfig({ check_limit: true }),
+            cwd: root,
+            stdout: createCapture().stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                copyToClipboard: async (text) => {
+                    copies.push(text);
+                    return true;
+                },
+            },
+        });
+
+        expect(result).toEqual({ status: "copied" });
+        expect(copies).toHaveLength(1);
     });
 
     it("refuses to submit to Codeforces and names the browser page instead", async () => {

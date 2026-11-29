@@ -12,6 +12,10 @@ so download the problem first. It works with AtCoder, yukicoder, and ShareOJ.
 Codeforces submissions stay in the browser: see [When automatic submission is
 blocked](#when-automatic-submission-is-blocked).
 
+When the workspace has no recorded problem URL (`neoj d blank` or `neoj d
+blank/<id>`), the command copies the source to the clipboard for a manual
+submission instead. See [Blank workspaces](#blank-workspaces).
+
 ## Before you submit
 
 You need an initialized project with `neoj.toml`, a downloaded problem, and the
@@ -157,6 +161,36 @@ produces no output stops the submission with its standard error. Use
 `--no-presubmit` to send the file unchanged for one run, or raise
 `submit.presubmit_timeout`.
 
+## Blank workspaces
+
+```bash
+neoj d blank
+neoj d blank/scratch
+neoj submit
+```
+
+A workspace created by `neoj d blank` or `neoj d blank/<id>` has no problem URL,
+so there is nothing to submit to. Instead of failing, `neoj submit` runs the
+language's `presubmit` command, prints the usual preview, and copies the text to
+the clipboard:
+
+```text
+Copying src/main.cpp (languages.cpp, blank workspace)
+12 line(s), 214 B
+
+ 1 | #include <bits/stdc++.h>
+...
+Copied the source to the clipboard for manual submission.
+```
+
+`submit.clip` does not apply here: the copy always happens, and a clipboard that
+is unavailable stops the command with exit status `1`. There is no
+confirmation prompt, wait, login, language-ID lookup, or platform size check.
+`--wait`, `--no-wait`, `--open`, `--no-open`, and `--yes` are ignored, and
+`--platform-language` is rejected because a blank workspace has no platform.
+`--language` and `--no-presubmit` still work. The presubmit environment receives
+`NEOJ_PLATFORM=blank` and an empty `NEOJ_PROBLEM_URL`.
+
 ## Check without submitting
 
 ```bash
@@ -166,7 +200,8 @@ neoj submit --dry-run
 `--dry-run` runs the presubmit command and prints the preview and size, but it
 does not log in, contact the platform, resolve a language ID, or copy anything to
 the clipboard. It ignores `--wait`, `--no-wait`, `--open`, `--no-open`, and
-`--yes`, and cannot be combined with `--platform-language`.
+`--yes`, and cannot be combined with `--platform-language`. In a blank
+workspace it prints the `Copying` preview and leaves the clipboard unchanged.
 
 ## Keep a copy in the clipboard
 
@@ -182,7 +217,8 @@ clip = "never"   # default
 `"always"` still submits when the clipboard is unavailable; it only warns.
 `"fail"` is useful when automatic submission is blocked, because the text is
 ready to paste into the browser form. The command still exits with `1` in that
-case.
+case. In a blank workspace the source is always copied and `submit.clip` is
+ignored, because copying is the whole operation.
 
 ## When automatic submission is blocked
 

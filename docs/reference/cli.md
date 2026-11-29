@@ -16,7 +16,7 @@
 | `neoj reset [-a\|-t]`                                      | Restore `source.folder` from the template, and optionally re-download the test cases.                                                   |
 | `neoj test [source]` (alias: `neoj t`)                     | Build the solution and run it against the sample tests.                                                                                 |
 | `neoj run [source] [args...]` (alias: `neoj r`)            | Build the solution and run it without tests, forwarding `args`.                                                                         |
-| `neoj submit [source]` (aliases: `neoj s`, `neoj submits`) | Submit the solution for the current problem.                                                                                            |
+| `neoj submit [source]` (aliases: `neoj s`, `neoj submits`) | Submit the solution, or copy it to the clipboard in a blank workspace.                                                                  |
 | `neoj languages [platform]` (alias: `neoj langs`)          | List the language IDs a platform accepts.                                                                                               |
 | `neoj prune [--dry-run]`                                   | Remove every cached build under `.neoj/build/`.                                                                                         |
 | `neoj completions <shell>` (alias: `neoj completion`)      | Print a completion script for bash, zsh, fish, or PowerShell.                                                                           |
@@ -316,6 +316,12 @@ AtCoder, yukicoder, and ShareOJ accept automated submissions. Codeforces does no
 the command prints the submission page and asks you to submit in the browser
 (`--dry-run` still shows the preview).
 
+A workspace created by `neoj d blank` or `neoj d blank/<id>` has no problem URL.
+There, `neoj submit` runs the presubmit command, prints the preview, and copies
+the text to the clipboard instead of submitting. `submit.clip` does not apply, a
+failed copy exits with `1`, and `--platform-language` is rejected. `--wait`,
+`--no-wait`, `--open`, `--no-open`, and `--yes` are ignored.
+
 | Option                           | Description                                                  |
 | -------------------------------- | ------------------------------------------------------------ |
 | `-l`, `--language <key>`         | Use this `[languages.<key>]` entry instead of detecting one. |
@@ -369,12 +375,14 @@ opens the submission page in the browser unless `--no-open` or
 warning, and the command still exits with `0`. `submit.clip` copies the submitted
 text to the clipboard: `"never"` (default), `"always"` (before submitting, while
 still submitting), or `"fail"` (only when submitting fails, which still exits
-with `1`).
+with `1`). In a blank workspace the copy is the whole operation, so it always
+happens regardless of `submit.clip`.
 
 `--dry-run` performs no network request, login, language-ID lookup, or clipboard
 copy; it runs the presubmit command and prints the preview and size. It cannot be
 combined with `--platform-language`, and it ignores `--wait`, `--no-wait`,
-`--open`, `--no-open`, and `--yes`.
+`--open`, `--no-open`, and `--yes`. In a blank workspace it prints the `Copying`
+preview and leaves the clipboard unchanged.
 
 Submission automation depends on the platform. AtCoder keeps the submit form
 behind Cloudflare outside contest windows: by default
@@ -487,8 +495,9 @@ configuration, or environment error, and `2` when at least one case failed
 start error sets `1`, and a program killed by a signal also sets `1` after a
 one-line notice (hidden by `--silent`).
 
-`neoj submit` exits with `0` after a successful submission and when the
-confirmation or the login is cancelled. Configuration, presubmit, network, and
+`neoj submit` exits with `0` after a successful submission, after copying the
+source in a blank workspace, and when the confirmation or the login is cancelled.
+Configuration, presubmit, network, and
 platform errors set `1`.
 
 `neoj languages` exits with `0` after printing the list and when the login is
