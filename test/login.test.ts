@@ -34,6 +34,24 @@ describe("reportLoginResult", () => {
         ]);
     });
 
+    it("prints a platform warning instead of the generic missing-name warning", () => {
+        const { messages, reporter } = createReporter();
+
+        reportLoginResult(
+            "ShareOJ",
+            {
+                username: undefined,
+                warning: "This ShareOJ account has no profile yet. Create one before submitting.",
+            },
+            reporter,
+        );
+
+        expect(messages).toEqual([
+            "success: Logged in to ShareOJ.",
+            "warn: This ShareOJ account has no profile yet. Create one before submitting.",
+        ]);
+    });
+
     it("treats a blank account name as missing", () => {
         const { messages, reporter } = createReporter();
 

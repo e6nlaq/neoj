@@ -3,9 +3,12 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { ShareOjApiError } from "@neoj/api/shareoj";
+
 import {
     describeAtCoderFallback,
     describeCodeforcesSubmitUnavailable,
+    describeShareOjSubmissionError,
     describeSubmissionSize,
     formatSubmitPreview,
     getAtCoderFallbackReason,
@@ -1668,5 +1671,69 @@ describe("runSubmit", () => {
 
         expect(result.status).toBe("submitted");
         expect(warnings.some((warning) => warning.includes("Open this URL manually"))).toBe(true);
+    });
+});
+
+describe("describeShareOjSubmissionError", () => {
+    const problemUrl = "https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN/A";
+
+    it("asks for a contest entry when participation is required", () => {
+        const described = describeShareOjSubmissionError(
+            new ShareOjApiError(409, "contest_participation_required"),
+            problemUrl,
+        );
+
+        expect(described.message).toBe(
+            `Join the ShareOJ contest on the website before submitting: ${problemUrl}`,
+        );
+        expect(described.cause).toBeInstanceOf(ShareOjApiError);
+    });
+
+    it("asks for a profile when the account has none", () => {
+        const described = describeShareOjSubmissionError(
+            new ShareOjApiError(403, "profile_required"),
+            problemUrl,
+        );
+
+        expect(described.message).toBe(
+            "Create a ShareOJ profile at https://www.share-oj.net/my/settings before submitting.",
+        );
+    });
+
+    it("uses Retry-After when the submission rate limit is hit", () => {
+        const described = describeShareOjSubmissionError(
+            new ShareOjApiError(429, "submission_rate_limited", 42),
+            problemUrl,
+        );
+
+        expect(described.message).toBe(
+            "ShareOJ accepts two submissions per minute. Wait 42 seconds and try again.",
+        );
+    });
+
+    it("falls back to an approximate wait without Retry-After", () => {
+        const described = describeShareOjSubmissionError(
+            new ShareOjApiError(429, "submission_rate_limited"),
+            problemUrl,
+        );
+
+        expect(described.message).toBe(
+            "ShareOJ accepts two submissions per minute. Wait about a minute and try again.",
+        );
+    });
+
+    it("explains judge maintenance", () => {
+        const described = describeShareOjSubmissionError(
+            new ShareOjApiError(503, "judge_maintenance"),
+            problemUrl,
+        );
+
+        expect(described.message).toBe("ShareOJ is running judge maintenance. Try again later.");
+    });
+
+    it("leaves an unknown error unchanged", () => {
+        const error = new Error("network down");
+
+        expect(describeShareOjSubmissionError(error, problemUrl)).toBe(error);
     });
 });

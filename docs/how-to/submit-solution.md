@@ -262,10 +262,14 @@ not supported.
 ShareOJ submissions use the official API with the login from
 `neoj login shareoj`. A problem downloaded from a contest URL is submitted
 into that contest. Join the contest on the website first; `neoj` stops with a
-message when ShareOJ reports that participation is required. If ShareOJ is
-still preparing the problem's tests, the command asks you to try again later.
-The command returns as soon as ShareOJ accepts the submission and prints the
-submission page URL; the URL of a contest submission is contest-specific.
+message when ShareOJ reports that participation is required. ShareOJ also
+requires a profile: create one at <https://www.share-oj.net/my/settings> if the
+command says it is missing. Submissions are limited to two per minute, so the
+command reports how long to wait when ShareOJ rate-limits one. If ShareOJ is
+still preparing the problem's tests, is in judge maintenance, or cannot judge
+right now, the command asks you to try again later. The command returns as soon
+as ShareOJ accepts the submission and prints the submission page URL; the URL
+of a contest submission is contest-specific.
 
 ## Related
 

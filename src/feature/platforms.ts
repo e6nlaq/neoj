@@ -25,6 +25,8 @@ export interface PlatformLoginOption {
 export interface LoginSession {
     /** The account name, absent when it could not be read after logging in. */
     username?: string;
+    /** A platform-specific warning to print instead of the generic missing-name one. */
+    warning?: string;
 }
 
 export interface Platform {

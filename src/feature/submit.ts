@@ -650,7 +650,17 @@ async function createShareOjTarget(
             return [];
         },
         async getLanguages() {
-            return (await client.getRuntimes()).map((runtime) => ({
+            const status = await client.getRuntimeStatus();
+            if (status.runtimes.length === 0 && status.maintenance) {
+                throw new Error(
+                    "ShareOJ is running judge maintenance. No runtimes are available for submissions.",
+                );
+            }
+            if (status.maintenance) {
+                consola.warn("ShareOJ is running judge maintenance; submissions may be rejected.");
+            }
+
+            return status.runtimes.map((runtime) => ({
                 id: runtime.id,
                 name: runtime.label,
             }));
@@ -663,25 +673,22 @@ async function createShareOjTarget(
                     runtime: languageId,
                     source,
                 });
+            const postOnce = async (credential: string): Promise<ShareOjSubmission> => {
+                try {
+                    return await post(credential);
+                } catch (error) {
+                    // A 401 is retried below with a refreshed token.
+                    if (error instanceof ShareOjApiError && error.status === 401) {
+                        throw error;
+                    }
+                    throw describeShareOjSubmissionError(error, input.problemUrl);
+                }
+            };
 
             let submission: ShareOjSubmission;
             try {
-                submission = await post(accessToken);
+                submission = await postOnce(accessToken);
             } catch (error) {
-                if (error instanceof ShareOjApiError && error.status === 409) {
-                    if (error.code === "contest_participation_required") {
-                        throw new Error(
-                            `Join the ShareOJ contest on the website before submitting: ${input.problemUrl}`,
-                            { cause: error },
-                        );
-                    }
-                    if (error.code === "tests_not_ready") {
-                        throw new Error(
-                            "ShareOJ has not finished preparing this problem's tests. Try again later.",
-                            { cause: error },
-                        );
-                    }
-                }
                 // The access token may have expired since it was read.
                 if (!(error instanceof ShareOjApiError) || error.status !== 401) {
                     throw error;
@@ -695,7 +702,7 @@ async function createShareOjTarget(
                         { cause: error },
                     );
                 }
-                submission = await post(renewed);
+                submission = await postOnce(renewed);
             }
 
             return {
@@ -704,6 +711,62 @@ async function createShareOjTarget(
             };
         },
     };
+}
+
+/**
+ * Turn a rejected ShareOJ submission into an actionable error. The API returns
+ * `{"error": "..."}` for known states, and a rate limit also carries
+ * `Retry-After`.
+ */
+export function describeShareOjSubmissionError(error: unknown, problemUrl: string): Error {
+    if (!(error instanceof ShareOjApiError)) {
+        return error instanceof Error ? error : new Error(String(error));
+    }
+
+    if (error.status === 409) {
+        if (error.code === "contest_participation_required") {
+            return new Error(
+                `Join the ShareOJ contest on the website before submitting: ${problemUrl}`,
+                { cause: error },
+            );
+        }
+        if (error.code === "tests_not_ready") {
+            return new Error(
+                "ShareOJ has not finished preparing this problem's tests. Try again later.",
+                { cause: error },
+            );
+        }
+    }
+    if (error.status === 403 && error.code === "profile_required") {
+        return new Error(
+            "Create a ShareOJ profile at https://www.share-oj.net/my/settings before submitting.",
+            { cause: error },
+        );
+    }
+    if (error.status === 429 && error.code === "submission_rate_limited") {
+        const wait =
+            error.retryAfterSeconds === undefined
+                ? "Wait about a minute and try again."
+                : `Wait ${error.retryAfterSeconds} seconds and try again.`;
+
+        return new Error(`ShareOJ accepts two submissions per minute. ${wait}`, {
+            cause: error,
+        });
+    }
+    if (error.status === 503) {
+        if (error.code === "judge_maintenance") {
+            return new Error("ShareOJ is running judge maintenance. Try again later.", {
+                cause: error,
+            });
+        }
+        if (error.code === "judging_unavailable") {
+            return new Error("ShareOJ judging is unavailable right now. Try again later.", {
+                cause: error,
+            });
+        }
+    }
+
+    return error;
 }
 
 async function createYukicoderTarget(

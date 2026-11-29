@@ -31,11 +31,17 @@ export function reportLoginResult(
     const username = result.username === undefined ? "" : sanitizeForTerminal(result.username);
     if (username === "") {
         reporter.success(`Logged in to ${displayName}.`);
-        reporter.warn(`Could not read your ${displayName} username. The session is still saved.`);
+        reporter.warn(
+            result.warning ??
+                `Could not read your ${displayName} username. The session is still saved.`,
+        );
         return;
     }
 
     reporter.success(`Logged in to ${displayName} as ${username}.`);
+    if (result.warning !== undefined) {
+        reporter.warn(result.warning);
+    }
 }
 
 export function createLoginCommand(): Command {

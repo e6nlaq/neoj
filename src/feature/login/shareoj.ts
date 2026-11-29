@@ -3,6 +3,7 @@ import {
     ShareOjApiError,
     ShareOjClient,
     type ShareOjChallenge,
+    type ShareOjProfile,
     type ShareOjTokens,
 } from "@neoj/api/shareoj";
 import { consola } from "consola";
@@ -282,12 +283,17 @@ export async function loginToShareOj(
         validate: (value) => value.length > 0 || "Password cannot be empty.",
     });
 
-    let result = await withSpinner({ text: "Logging in to ShareOJ…", stream: process.stderr }, () =>
-        client.login(username, accountPassword),
-    );
-    if ("name" in result) {
-        consola.info(`Additional verification required (${result.name}).`);
-        result = await resolveChallenges(client, username, result);
+    let result: ShareOjTokens | ShareOjChallenge;
+    try {
+        result = await withSpinner({ text: "Logging in to ShareOJ…", stream: process.stderr }, () =>
+            client.login(username, accountPassword),
+        );
+        if ("name" in result) {
+            consola.info(`Additional verification required (${result.name}).`);
+            result = await resolveChallenges(client, username, result);
+        }
+    } catch (error) {
+        throw describeShareOjLoginError(error);
     }
 
     // Confirm the tokens work before they replace the saved session.
@@ -300,19 +306,40 @@ export async function loginToShareOj(
     }
     await saveShareOjTokens(result);
 
-    return { username: await readShareOjUsername(client, result.accessToken) };
+    const profile = await readShareOjProfile(client, result.accessToken);
+
+    return {
+        username: profile?.handle,
+        warning:
+            profile === null
+                ? "This ShareOJ account has no profile yet. Create one at https://www.share-oj.net/my/settings before submitting."
+                : undefined,
+    };
+}
+
+/** Turn a rate-limited login into an actionable message, keeping the API error as the cause. */
+function describeShareOjLoginError(error: unknown): unknown {
+    if (error instanceof ShareOjApiError && error.status === 429) {
+        return new Error("ShareOJ is limiting login attempts. Wait a few minutes and try again.", {
+            cause: error,
+        });
+    }
+
+    return error;
 }
 
 /**
- * Read the public handle after the tokens were saved. The login has already
+ * Read the public profile after the tokens were saved. The login has already
  * succeeded, so a failed lookup only hides the name and must not undo it.
+ * `null` is the server confirming that the account has no profile yet, which
+ * blocks submissions until one is created.
  */
-async function readShareOjUsername(
+async function readShareOjProfile(
     client: ShareOjClient,
     accessToken: string,
-): Promise<string | undefined> {
+): Promise<ShareOjProfile | null | undefined> {
     try {
-        return (await client.getMyProfile(accessToken))?.handle;
+        return await client.getMyProfile(accessToken);
     } catch {
         return undefined;
     }

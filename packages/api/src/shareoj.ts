@@ -9,7 +9,7 @@ const SITE_ORIGIN = "https://www.share-oj.net";
 const REQUEST_TIMEOUT_MS = 15_000;
 
 /** UUIDs as used by the public API. */
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 /** The 22-character base62 short IDs carried by the site page URLs. */
 const SHORT_ID_PATTERN = /^[0-9A-Za-z]{22}$/u;
 
@@ -57,9 +57,14 @@ export function encodeShareOjShortId(uuid: string): string {
     return out;
 }
 
-/** Validate and normalize a UUID string taken from user input. */
+/**
+ * Validate and normalize a UUID string taken from user input.
+ *
+ * The API documents lowercase UUIDs, so an uppercase copy is normalized rather
+ * than sent back to be rejected.
+ */
 export function parseShareOjUuid(value: string): string {
-    const uuid = value.trim();
+    const uuid = value.trim().toLowerCase();
     if (!UUID_PATTERN.test(uuid)) {
         throw new TypeError(`Expected a ShareOJ UUID: "${value}".`);
     }
@@ -491,6 +496,8 @@ export class ShareOjApiError extends Error {
     constructor(
         readonly status: number,
         readonly code: string | undefined,
+        /** Seconds the server asked the client to wait, from `Retry-After`, when it sent one. */
+        readonly retryAfterSeconds?: number,
     ) {
         super(
             code === undefined
@@ -544,6 +551,14 @@ export interface ShareOjRuntime {
     label: string;
 }
 
+/** The `/runtimes` response: selectable runtimes and the judge's maintenance flag. */
+export interface ShareOjRuntimeStatus {
+    /** The runtimes a submission may select. */
+    runtimes: ShareOjRuntime[];
+    /** True while judging is in maintenance and submissions are refused. */
+    maintenance: boolean;
+}
+
 /** The body of a submission request. */
 export interface ShareOjSubmissionRequest {
     /** The API UUID of the problem. */
@@ -562,6 +577,17 @@ export interface ShareOjSubmission {
     id: string;
 }
 
+/** Read an integer `Retry-After` header, ignoring HTTP-date and malformed values. */
+function parseRetryAfterSeconds(response: Response): number | undefined {
+    const header = response.headers.get("Retry-After")?.trim();
+    if (header === undefined || !/^\d+$/u.test(header)) {
+        return undefined;
+    }
+    const seconds = Number(header);
+
+    return Number.isSafeInteger(seconds) ? seconds : undefined;
+}
+
 /** Map a non-2xx API response with a JSON error body into `ShareOjApiError`. */
 async function parseErrorResponse(response: Response): Promise<ShareOjApiError> {
     let code: string | undefined;
@@ -578,7 +604,7 @@ async function parseErrorResponse(response: Response): Promise<ShareOjApiError> 
         // A non-JSON body still yields a status-only error.
     }
 
-    return new ShareOjApiError(response.status, code);
+    return new ShareOjApiError(response.status, code, parseRetryAfterSeconds(response));
 }
 
 async function parseAuthResult(
@@ -867,11 +893,13 @@ export class ShareOjClient {
     /**
      * Read the signed-in user's public profile.
      *
-     * Returns `undefined` when the account has not registered a profile yet
-     * (`{"profile": null}`), which is not a login failure. Throws
-     * `ShareOjApiError` for rejected tokens and other request failures.
+     * Returns `null` when the account has not registered a profile yet
+     * (`{"profile": null}`), which is not a login failure and blocks
+     * submissions until a profile exists. Returns `undefined` when the
+     * response could not be read. Throws `ShareOjApiError` for rejected
+     * tokens and other request failures.
      */
-    async getMyProfile(token: string): Promise<ShareOjProfile | undefined> {
+    async getMyProfile(token: string): Promise<ShareOjProfile | null | undefined> {
         const response = await request(new URL("/my/profile", API_ORIGIN), {
             headers: {
                 "User-Agent": USER_AGENT,
@@ -893,7 +921,10 @@ export class ShareOjClient {
             return undefined;
         }
         const profile = (body as { profile?: unknown }).profile;
-        if (typeof profile !== "object" || profile === null) {
+        if (profile === null) {
+            return null;
+        }
+        if (typeof profile !== "object") {
             return undefined;
         }
         const handle = (profile as { handle?: unknown }).handle;
@@ -901,14 +932,22 @@ export class ShareOjClient {
         return typeof handle === "string" && handle !== "" ? { handle } : undefined;
     }
 
-    /** The language runtimes available for submissions. */
-    async getRuntimes(): Promise<ShareOjRuntime[]> {
-        const response = await requestJson<{ items?: ShareOjRuntime[] }>(
+    /** The language runtimes available for submissions, with the maintenance flag. */
+    async getRuntimeStatus(): Promise<ShareOjRuntimeStatus> {
+        const response = await requestJson<{ items?: ShareOjRuntime[]; maintenance?: unknown }>(
             new URL("/runtimes", API_ORIGIN),
             "ShareOJ runtimes response was malformed.",
         );
 
-        return Array.isArray(response.items) ? response.items : [];
+        return {
+            runtimes: Array.isArray(response.items) ? response.items : [],
+            maintenance: response.maintenance === true,
+        };
+    }
+
+    /** The language runtimes available for submissions. */
+    async getRuntimes(): Promise<ShareOjRuntime[]> {
+        return (await this.getRuntimeStatus()).runtimes;
     }
 
     /**

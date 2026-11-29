@@ -10,8 +10,10 @@ import {
     encodeShareOjShortId,
     extractShareOjShortId,
     parseShareOjContestProblemUrl,
+    parseShareOjProblemId,
     parseShareOjProblemLabel,
     parseShareOjProblemUrl,
+    parseShareOjUuid,
 } from "@neoj/api/shareoj";
 
 const originalFetch = globalThis.fetch;
@@ -42,6 +44,24 @@ describe("ShareOJ short ID conversion", () => {
     it("rejects malformed short IDs", () => {
         expect(() => decodeShareOjShortId("short")).toThrow(TypeError);
         expect(() => decodeShareOjShortId("!!!!!!!!!!!!!!!!!!!!!!")).toThrow(TypeError);
+    });
+});
+
+describe("ShareOJ UUID parsing", () => {
+    it("normalizes an uppercase UUID to lowercase", () => {
+        expect(parseShareOjUuid("  02515831-BAFA-45F1-8AB7-FF8FFD7B5C13  ")).toBe(
+            "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
+        );
+    });
+
+    it("normalizes an uppercase bare problem UUID", () => {
+        expect(parseShareOjProblemId("02515831-BAFA-45F1-8AB7-FF8FFD7B5C13")).toBe(
+            "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
+        );
+    });
+
+    it("rejects a value that is not a UUID", () => {
+        expect(() => parseShareOjUuid("04N9rxR9eGNCjAvBNfjU8Z")).toThrow(TypeError);
     });
 });
 
@@ -391,10 +411,10 @@ describe("ShareOjClient authentication and submission", () => {
         });
     });
 
-    it("treats a missing profile as an account without one", async () => {
+    it("reports a missing profile as null", async () => {
         setFetch(async () => jsonResponse({ profile: null }, 200));
 
-        await expect(new ShareOjClient().getMyProfile("tok")).resolves.toBeUndefined();
+        await expect(new ShareOjClient().getMyProfile("tok")).resolves.toBeNull();
     });
 
     it("treats a malformed profile response as unreadable", async () => {
@@ -453,6 +473,29 @@ describe("ShareOjClient authentication and submission", () => {
         ]);
     });
 
+    it("reports judge maintenance with the runtimes", async () => {
+        setFetch(async () =>
+            jsonResponse(
+                { items: [{ id: "cpp23-gcc", label: "C++23 (GCC)" }], maintenance: true },
+                200,
+            ),
+        );
+
+        await expect(new ShareOjClient().getRuntimeStatus()).resolves.toEqual({
+            runtimes: [{ id: "cpp23-gcc", label: "C++23 (GCC)" }],
+            maintenance: true,
+        });
+    });
+
+    it("treats a missing maintenance flag as available", async () => {
+        setFetch(async () => jsonResponse({ items: [] }, 200));
+
+        await expect(new ShareOjClient().getRuntimeStatus()).resolves.toEqual({
+            runtimes: [],
+            maintenance: false,
+        });
+    });
+
     it("maps API error codes to ShareOjApiError", async () => {
         setFetch(async () => jsonResponse({ error: "contest_participation_required" }, 400));
 
@@ -462,6 +505,42 @@ describe("ShareOjClient authentication and submission", () => {
         await expect(
             new ShareOjClient().submit("tok", { problemId: "p", runtime: "r", source: "s" }),
         ).rejects.toBeInstanceOf(ShareOjApiError);
+    });
+
+    it("carries Retry-After on a rate-limited submission", async () => {
+        setFetch(
+            async () =>
+                new Response(JSON.stringify({ error: "submission_rate_limited" }), {
+                    status: 429,
+                    headers: { "Content-Type": "application/json", "Retry-After": "42" },
+                }),
+        );
+
+        await expect(
+            new ShareOjClient().submit("tok", { problemId: "p", runtime: "r", source: "s" }),
+        ).rejects.toMatchObject({
+            name: "ShareOjApiError",
+            status: 429,
+            code: "submission_rate_limited",
+            retryAfterSeconds: 42,
+        });
+    });
+
+    it("ignores an HTTP-date Retry-After", async () => {
+        setFetch(
+            async () =>
+                new Response(JSON.stringify({ error: "submission_rate_limited" }), {
+                    status: 429,
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Retry-After": "Wed, 21 Oct 2015 07:28:00 GMT",
+                    },
+                }),
+        );
+
+        await expect(
+            new ShareOjClient().submit("tok", { problemId: "p", runtime: "r", source: "s" }),
+        ).rejects.toMatchObject({ retryAfterSeconds: undefined });
     });
 });
 

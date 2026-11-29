@@ -298,7 +298,17 @@ async function createShareOjLanguageTarget(): Promise<LanguageTarget> {
         platform: "shareoj",
         displayName: "ShareOJ",
         async list() {
-            return (await client.getRuntimes()).map((runtime) => ({
+            const status = await client.getRuntimeStatus();
+            if (status.runtimes.length === 0 && status.maintenance) {
+                throw new Error(
+                    "ShareOJ is running judge maintenance. No runtimes are available for submissions.",
+                );
+            }
+            if (status.maintenance) {
+                consola.warn("ShareOJ is running judge maintenance; submissions may be rejected.");
+            }
+
+            return status.runtimes.map((runtime) => ({
                 id: runtime.id,
                 name: runtime.label,
             }));
