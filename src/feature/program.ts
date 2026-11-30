@@ -1,6 +1,7 @@
 import { Command } from "@commander-js/extra-typings";
 
 import { createCompletionsCommand } from "@/feature/completions";
+import { createContestCommand } from "@/feature/contest";
 import { createDownloadCommand } from "@/feature/download";
 import { createGenerateCommand } from "@/feature/generate";
 import { createHandmadeCommand } from "@/feature/handmade";
@@ -30,6 +31,7 @@ export function createProgram(): Command {
 
     program.addCommand(createInitCommand());
     program.addCommand(createDownloadCommand());
+    program.addCommand(createContestCommand());
     program.addCommand(createOpenCommand());
     program.addCommand(createHandmadeCommand());
     program.addCommand(createGenerateCommand());

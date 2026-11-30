@@ -140,6 +140,11 @@ async function applyConfiguredTemplate(projectRoot: string, config: Config): Pro
 export interface DownloadProblemOptions {
     /** Where the download spinner draws; defaults to standard error. */
     stderr?: ProgressStream;
+    /**
+     * The contest the problem was chosen from with `neoj contest`. Direct
+     * downloads omit it, which clears any previously recorded contest URL.
+     */
+    contestUrl?: string;
 }
 
 export async function downloadProblem(
@@ -238,7 +243,10 @@ export async function downloadProblem(
 
         // Save the metadata only after every file operation succeeded, so a
         // failure cannot leave new samples paired with the previous problem.
-        await saveProblemMetadata(projectRoot, result.problem);
+        await saveProblemMetadata(projectRoot, {
+            ...result.problem,
+            ...(options.contestUrl === undefined ? {} : { contestUrl: options.contestUrl }),
+        });
     } catch (error) {
         try {
             await snapshot.restore();

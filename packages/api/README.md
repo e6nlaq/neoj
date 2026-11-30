@@ -27,6 +27,7 @@ compiled ESM build.
 ```ts
 import { deriveProblemKey } from "@neoj/api";
 import { AtCoderClient } from "@neoj/api/atcoder";
+import { parseContestUrl } from "@neoj/api/contest";
 
 const problem = await new AtCoderClient().getProblem(
     "https://atcoder.jp/contests/abc001/tasks/abc001_1",
@@ -35,6 +36,10 @@ const problem = await new AtCoderClient().getProblem(
 console.log(problem.title);
 console.log(problem.samples);
 console.log(deriveProblemKey(problem.url));
+
+const route = parseContestUrl("https://atcoder.jp/contests/abc001");
+const contest = await new AtCoderClient().getContest(route.id);
+console.log(contest.problems.map((entry) => `${entry.label} - ${entry.title}`));
 ```
 
 Every platform has its own subpath:
@@ -46,6 +51,7 @@ Every platform has its own subpath:
 | `@neoj/api/shareoj`     | ShareOJ problem, login, and submission clients               |
 | `@neoj/api/aoj`         | AOJ problem client                                           |
 | `@neoj/api/codeforces`  | Codeforces problem and language clients                      |
+| `@neoj/api/contest`     | Contest URLs, problem lists, and `ContestRoute`              |
 | `@neoj/api/problem`     | `Problem`, `ProblemSample`, `ProblemKey`, `ProblemClient`    |
 | `@neoj/api/problem-key` | `deriveProblemKey`                                           |
 | `@neoj/api/errors`      | `isTimeoutError`                                             |

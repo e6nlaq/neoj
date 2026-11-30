@@ -1,5 +1,6 @@
 import { parse, type HTMLElement } from "node-html-parser";
 
+import type { ContestInfo, ContestProblem } from "./contest.js";
 import { isTimeoutError } from "./errors.js";
 import type { Problem, ProblemSample } from "./problem.js";
 import { USER_AGENT } from "./user-agent.js";
@@ -102,6 +103,117 @@ export function extractCodeforcesProblemRoute(value: string | URL): CodeforcesPr
 /** The contest page that published the problem. */
 export function buildCodeforcesContestUrl(route: CodeforcesProblemRoute): URL {
     return new URL(`/contest/${route.contestId}`, CODEFORCES_ORIGIN);
+}
+
+const CODEFORCES_CONTEST_PATH_PATTERN = /^\/contest\/\d+\/problem\/[A-Za-z][A-Za-z0-9]*\/?$/u;
+
+/**
+ * Parse a regular Codeforces contest URL.
+ *
+ * Both the contest page and the two problem URL forms resolve to the same
+ * contest. Gym and group URLs are rejected.
+ */
+export function parseCodeforcesContestUrl(value: string): { id: string; url: string } {
+    const contestUrl = new URL(value);
+    if (contestUrl.origin !== CODEFORCES_ORIGIN || contestUrl.username || contestUrl.password) {
+        throw new TypeError(`Expected a Codeforces contest URL: "${value}".`);
+    }
+
+    const segments = contestUrl.pathname.split("/").filter((segment) => segment.length > 0);
+    let contestId: string | undefined;
+    if (segments.length === 2 && segments[0] === "contest") {
+        contestId = segments[1];
+    } else {
+        try {
+            contestId = parseProblemRoute(segments).contestId;
+        } catch {
+            throw new TypeError(`Expected a Codeforces contest URL: "${value}".`);
+        }
+    }
+
+    if (contestId === undefined || !CONTEST_ID_PATTERN.test(contestId)) {
+        throw new TypeError(`Expected a Codeforces contest URL: "${value}".`);
+    }
+
+    return {
+        id: contestId,
+        url: new URL(`/contest/${contestId}`, CODEFORCES_ORIGIN).href,
+    };
+}
+
+function parseCodeforcesContestName(document: ReturnType<typeof parse>): string | undefined {
+    const title = document.querySelector("title")?.textContent.trim();
+    if (title === undefined || title === "") {
+        return undefined;
+    }
+
+    const name = title
+        .replace(/^Dashboard\s*-\s*/u, "")
+        .replace(/\s*-\s*Codeforces$/u, "")
+        .trim();
+    return name === "" || name === "Dashboard" ? undefined : name;
+}
+
+/** Parse the problem table from a Codeforces contest page. */
+export function parseCodeforcesContestPage(html: string, contestId: string): ContestInfo {
+    const document = parse(html);
+    const table = document.querySelector("table.problems");
+    if (table === null) {
+        throw new Error(
+            "Codeforces contest problem table was not found. The contest may not have started yet, or it may be a gym or group contest, which neoj contest does not support.",
+        );
+    }
+
+    const problems: ContestProblem[] = [];
+    const seen = new Set<string>();
+    for (const row of table.querySelectorAll("tr")) {
+        const cells = row.querySelectorAll("td");
+        const labelLink = cells[0]?.querySelector("a[href]");
+        const titleLink = cells[1]?.querySelector("a[href]");
+        if (labelLink === null || labelLink === undefined) {
+            continue;
+        }
+
+        let url: URL;
+        try {
+            url = new URL(labelLink.getAttribute("href") ?? "", CODEFORCES_ORIGIN);
+        } catch {
+            continue;
+        }
+        if (
+            url.origin !== CODEFORCES_ORIGIN ||
+            !CODEFORCES_CONTEST_PATH_PATTERN.test(url.pathname)
+        ) {
+            continue;
+        }
+        url.search = "";
+        url.hash = "";
+
+        const label = labelLink.textContent.trim();
+        const title = titleLink?.textContent.trim() ?? "";
+        if (label === "") {
+            continue;
+        }
+
+        if (seen.has(url.href)) {
+            continue;
+        }
+        seen.add(url.href);
+
+        problems.push({ label, title: title === "" ? label : title, url: url.href });
+    }
+
+    if (problems.length === 0) {
+        throw new Error(
+            `The Codeforces contest "${contestId}" has no problems in its problem table. The contest may not have started yet.`,
+        );
+    }
+
+    return {
+        url: new URL(`/contest/${contestId}`, CODEFORCES_ORIGIN).href,
+        name: parseCodeforcesContestName(document),
+        problems,
+    };
 }
 
 /** The problem statement of the v1-style contest path, which serves the HTML. */
@@ -455,6 +567,34 @@ export class CodeforcesClient {
 
         this.usernameValue = account.username;
         return true;
+    }
+
+    /** Fetch a regular contest's problem table. */
+    async getContest(contestId: string): Promise<ContestInfo> {
+        if (!CONTEST_ID_PATTERN.test(contestId)) {
+            throw new TypeError(`Invalid Codeforces contest ID: "${contestId}".`);
+        }
+
+        const contestUrl = new URL(`/contest/${contestId}`, CODEFORCES_ORIGIN);
+        const response = await this.send(contestUrl, {
+            headers: this.createHeaders(),
+            redirect: "manual",
+        });
+        if (isRedirect(response)) {
+            throw new Error(
+                `Codeforces redirected the contest page (${response.status}). Gym and group contests are not supported by "neoj contest", and a private contest may require a login.`,
+            );
+        }
+
+        const html = await response.text();
+        if (isCodeforcesBlockedPage(html)) {
+            throw new CodeforcesBlockedError(contestUrl.href);
+        }
+        if (!response.ok) {
+            throw new Error(`Codeforces contest request failed (${response.status}).`);
+        }
+
+        return parseCodeforcesContestPage(html, contestId);
     }
 
     /**

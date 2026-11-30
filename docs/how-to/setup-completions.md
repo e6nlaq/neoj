@@ -65,7 +65,7 @@ completion is not available there.
 
 ## What is completed
 
-- Commands, their aliases (`d`, `o`, `h`, `langs`, `completion`), and
+- Commands, their aliases (`d`, `c`, `o`, `h`, `langs`, `completion`), and
   subcommands such as `login atcoder` and `stash save`.
 - Options for nested commands such as `neoj login atcoder` and
   `neoj stash save`.
@@ -74,8 +74,8 @@ completion is not available there.
 - `token` and `api-key` for `neoj login yukicoder --method`.
 - Shell names for `neoj completions`.
 
-The `<url>` argument of `neoj download` has no candidates, and `neoj` does not
-offer file names for any argument.
+The `<url>` argument of `neoj download` and `neoj contest` has no candidates,
+and `neoj` does not offer file names for any argument.
 
 ## Next steps
 

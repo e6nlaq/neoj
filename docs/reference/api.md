@@ -26,6 +26,7 @@ npm install @neoj/api
 | `@neoj/api/atcoder`     | AtCoder problem, language, and submission clients            |
 | `@neoj/api/yukicoder`   | yukicoder problem, device-flow login, and submission clients |
 | `@neoj/api/shareoj`     | ShareOJ problem, login, runtime, and submission clients      |
+| `@neoj/api/contest`     | Contest URLs, problem lists, and `ContestRoute`              |
 | `@neoj/api/aoj`         | AOJ problem client                                           |
 | `@neoj/api/codeforces`  | Codeforces problem and language clients                      |
 | `@neoj/api/problem`     | `Problem`, `ProblemSample`, `ProblemKey`, `ProblemClient`    |
@@ -88,6 +89,42 @@ given, so a caller can record the exact URL the user downloaded.
 - `startTime` and `endTime` are recorded for AtCoder only. `AtCoderProblem`
   requires both.
 
+## Contests
+
+```ts
+type ContestPlatform = "atcoder" | "codeforces" | "yukicoder" | "shareoj";
+
+interface ContestProblem {
+    label: string;
+    title: string;
+    url: string;
+}
+
+interface ContestInfo {
+    url: string;
+    name?: string;
+    problems: ContestProblem[];
+}
+
+interface ContestRoute {
+    platform: ContestPlatform;
+    id: string;
+    url: string;
+}
+```
+
+`parseContestUrl(value)` accepts the contest URL forms of AtCoder,
+Codeforces, yukicoder, and ShareOJ and returns a canonical `ContestRoute`.
+Codeforces problem URLs are accepted too because they name a regular contest;
+other problem URLs are resolved to their contest page first. Gym and group
+contests, AOJ, and standalone ShareOJ problem URLs are rejected.
+
+Each client exposes `getContest(contestId)` and returns the ordered problem
+list with the labels the platform displays. The client keeps the platform's
+HTTP and parsing details, so callers only deal with `ContestInfo`. Contest
+lists are not cached, and a contest that is unavailable or has no visible
+problems throws an actionable error.
+
 ## Requests and errors
 
 Every client follows the same rules:
@@ -135,6 +172,7 @@ no arguments.
 | `login(revelSession)`                    | `Promise<boolean>`                 | Validates the cookie against `/settings` and keeps it for later requests. `false` means rejected. |
 | `csrfToken`                              | `string \| undefined`              | The CSRF token embedded in the session cookie, when present.                                      |
 | `username`                               | `string \| undefined`              | The account name read during the last successful `login()`.                                       |
+| `getContest(contestId)`                  | `Promise<ContestInfo>`             | Fetches the contest's task list, using the session when one is set.                               |
 | `getProblem(url)`                        | `Promise<AtCoderProblem>`          | Fetches the task page with its samples and contest window.                                        |
 | `getSubmitPage(url)`                     | `Promise<AtCoderSubmitPage>`       | Fetches and caches the submission form for the task.                                              |
 | `getLanguages(url)`                      | `Promise<AtCoderLanguage[]>`       | Languages accepted for the task.                                                                  |
@@ -165,17 +203,19 @@ limitation when the post is rejected.
 
 ### AtCoder helpers
 
-| Function                                        | Description                                                           |
-| ----------------------------------------------- | --------------------------------------------------------------------- |
-| `parseAtCoderProblemUrl(value)`                 | Validates `/contests/<contestId>/tasks/<taskId>` and returns the URL. |
-| `parseAtCoderTask(value)`                       | Returns `{ contestId, taskId }` for a task URL.                       |
-| `normalizeRevelSession(value)`                  | Removes an optional `REVEL_SESSION=` prefix and validates the value.  |
-| `parseAtCoderUsername(html)`                    | Reads the account name from a page; `undefined` when unreadable.      |
-| `buildAtCoderContestUrl(value)`                 | The contest page of a task URL.                                       |
-| `buildAtCoderSubmissionsUrl(value)`             | Your submissions for the task.                                        |
-| `buildAtCoderSubmitUrl(value)`                  | The submission form with `taskScreenName` preselected.                |
-| `parseAtCoderSubmitPage(html, submitUrl, task)` | Parses a submission form into `AtCoderSubmitPage`.                    |
-| `parseAtCoderLatestSubmission(html, contestId)` | Reads the newest submission ID from a submissions page.               |
+| Function                                        | Description                                                                  |
+| ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| `parseAtCoderContestUrl(value)`                 | Validates `/contests/<id>` or `/contests/<id>/tasks`; returns `{ id, url }`. |
+| `parseAtCoderContestPage(html, contestId)`      | Parses a tasks page into `ContestInfo`.                                      |
+| `parseAtCoderProblemUrl(value)`                 | Validates `/contests/<contestId>/tasks/<taskId>` and returns the URL.        |
+| `parseAtCoderTask(value)`                       | Returns `{ contestId, taskId }` for a task URL.                              |
+| `normalizeRevelSession(value)`                  | Removes an optional `REVEL_SESSION=` prefix and validates the value.         |
+| `parseAtCoderUsername(html)`                    | Reads the account name from a page; `undefined` when unreadable.             |
+| `buildAtCoderContestUrl(value)`                 | The contest page of a task URL.                                              |
+| `buildAtCoderSubmissionsUrl(value)`             | Your submissions for the task.                                               |
+| `buildAtCoderSubmitUrl(value)`                  | The submission form with `taskScreenName` preselected.                       |
+| `parseAtCoderSubmitPage(html, submitUrl, task)` | Parses a submission form into `AtCoderSubmitPage`.                           |
+| `parseAtCoderLatestSubmission(html, contestId)` | Reads the newest submission ID from a submissions page.                      |
 
 `login()` uses a redirect from `/settings` to `/login` as the signed-out signal.
 A page that renders a sign-in form with HTTP 200 would not be detected; the
@@ -187,6 +227,7 @@ A page that renders a sign-in form with HTTP 200 would not be detected; the
 
 | Member                                               | Returns                                   | Description                                                       |
 | ---------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------- |
+| `getContest(contestId)`                              | `Promise<ContestInfo>`                    | Fetches a contest page's problem table.                           |
 | `getProblem(url)`                                    | `Promise<YukicoderProblem>`               | Fetches a problem page and parses its samples.                    |
 | `requestDeviceCode(clientName)`                      | `Promise<YukicoderDeviceCode>`            | Starts the device authorization flow.                             |
 | `pollDeviceToken(deviceCode, options?)`              | `Promise<YukicoderDeviceToken>`           | Polls until the user approves or the code expires.                |
@@ -223,6 +264,8 @@ should be treated like a password; the package accepts either as the
 
 | Function                              | Description                                                                      |
 | ------------------------------------- | -------------------------------------------------------------------------------- |
+| `parseYukicoderContestUrl(value)`     | Validates `/contests/<numericId>`; returns `{ id, url }`.                        |
+| `parseYukicoderContestPage(html, id)` | Parses a contest page into `ContestInfo`.                                        |
 | `parseYukicoderProblemUrl(value)`     | Validates a `/problems/no/<n>` or `/problems/<id>` URL.                          |
 | `parseYukicoderProblemRoute(value)`   | Returns `{ kind: "no" \| "id", number }`.                                        |
 | `normalizeYukicoderCredential(value)` | Removes an optional `Bearer ` prefix and rejects header-unsafe values.           |
@@ -237,6 +280,7 @@ runtimes, and submissions. Tokens are passed to each call and never stored.
 
 | Member                                              | Returns                                        | Description                                                                                   |
 | --------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `getContest(contestShortId)`                        | `Promise<ContestInfo>`                         | Fetches a contest's problem list through the public API.                                      |
 | `getProblem(url)`                                   | `Promise<ShareOjProblem>`                      | Fetches a direct or contest problem with its samples and `key`.                               |
 | `login(username, password)`                         | `Promise<ShareOjTokens \| ShareOjChallenge>`   | Starts an email + password login.                                                             |
 | `continueChallenge(username, challenge, responses)` | `Promise<ShareOjTokens \| ShareOjChallenge>`   | Answers an MFA or new-password challenge.                                                     |
@@ -286,6 +330,8 @@ A statement without sample headings yields an empty `samples` array.
 | Function                                                     | Description                                                  |
 | ------------------------------------------------------------ | ------------------------------------------------------------ |
 | `parseShareOjProblemUrl(value)`                              | Validates `https://www.share-oj.net/problems/<shortId>`.     |
+| `parseShareOjContestUrl(value)`                              | Validates `/contests/<shortId>`; returns `{ id, url }`.      |
+| `parseShareOjContestDetail(value, shortId)`                  | Maps an API contest body to `ContestInfo`.                   |
 | `parseShareOjContestProblemUrl(value)`                       | Returns `{ contestShortId, label }`.                         |
 | `parseShareOjProblemId(value)`                               | Normalizes a problem URL, UUID, or short ID to the API UUID. |
 | `parseShareOjUuid(value)`                                    | Trims, lowercases, and validates a UUID.                     |
@@ -338,6 +384,7 @@ constructor takes no arguments.
 | `login(session)`                    | `Promise<boolean>`               | Validates `{ jsessionId, ftaa }` against `/settings/general` and keeps it for later requests. `false` means signed out. |
 | `session`                           | `CodeforcesSession \| undefined` | The cookies after the latest response, including any rotation.                                                          |
 | `username`                          | `string \| undefined`            | The account name read during the last successful `login()`.                                                             |
+| `getContest(contestId)`             | `Promise<ContestInfo>`           | Fetches a regular contest's problem table.                                                                              |
 | `getProblem(url)`                   | `Promise<CodeforcesProblem>`     | Fetches a problem page and parses its samples.                                                                          |
 | `getLanguagesForContest(contestId)` | `Promise<CodeforcesLanguage[]>`  | Languages of a contest's submission form.                                                                               |
 
@@ -372,6 +419,8 @@ form and the CLI points at the browser page instead.
 
 | Function                               | Description                                                  |
 | -------------------------------------- | ------------------------------------------------------------ |
+| `parseCodeforcesContestUrl(value)`     | Validates a contest or problem URL; returns `{ id, url }`.   |
+| `parseCodeforcesContestPage(html, id)` | Parses a contest page into `ContestInfo`.                    |
 | `parseCodeforcesProblemUrl(value)`     | Validates one of the two accepted URL forms.                 |
 | `extractCodeforcesProblemRoute(value)` | Returns `{ contestId, index }`, with an uppercase index.     |
 | `buildCodeforcesContestUrl(route)`     | The contest page.                                            |

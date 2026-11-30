@@ -35,16 +35,18 @@ for standalone-binary instructions that skip the Node.js launcher.
 
 ## Supported services
 
-| Service                 | Sample download (`download`) | Submit (`submit`) | Login / sessions (`login`, `status`) |
-| ----------------------- | ---------------------------- | ----------------- | ------------------------------------ |
-| Aizu Online Judge (AOJ) | ✅                           | —                 | —                                    |
-| AtCoder                 | ✅                           | ✅                | ✅                                   |
-| Codeforces              | ✅                           | —                 | ✅                                   |
-| ShareOJ                 | ✅ (also contest problems)   | ✅                | ✅                                   |
-| yukicoder               | ✅                           | ✅                | ✅                                   |
+| Service                 | Sample download (`download`) | Contest problems (`contest`) | Submit (`submit`) | Login / sessions (`login`, `status`) |
+| ----------------------- | ---------------------------- | ---------------------------- | ----------------- | ------------------------------------ |
+| Aizu Online Judge (AOJ) | ✅                           | —                            | —                 | —                                    |
+| AtCoder                 | ✅                           | ✅                           | ✅                | ✅                                   |
+| Codeforces              | ✅                           | ✅ (regular contests)        | —                 | ✅                                   |
+| ShareOJ                 | ✅                           | ✅                           | ✅                | ✅                                   |
+| yukicoder               | ✅                           | ✅                           | ✅                | ✅                                   |
 
-AOJ support is download-only for now: samples can be fetched, but submissions
-and sessions are not implemented yet. Codeforces accepts no automated
+`neoj contest` (alias `neoj c`) lists a contest's problems and downloads the
+chosen one; when no URL is given it reuses the contest recorded by the last
+contest download. AOJ support is download-only for now: samples can be fetched,
+but contest listings, submissions, and sessions are not implemented yet. Codeforces accepts no automated
 submissions (Cloudflare redirects every POST), so `neoj submit` points to the
 browser page instead.
 

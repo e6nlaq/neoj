@@ -1,5 +1,6 @@
 import { parse } from "node-html-parser";
 
+import type { ContestInfo, ContestProblem } from "./contest.js";
 import { isTimeoutError } from "./errors.js";
 import type { Problem, ProblemSample } from "./problem.js";
 import { USER_AGENT } from "./user-agent.js";
@@ -132,6 +133,87 @@ export function parseAtCoderProblemUrl(value: string): URL {
     }
 
     return problemUrl;
+}
+
+const ATCODER_CONTEST_ID_PATTERN = /^[\w-]+$/u;
+
+/** Parse and validate a contest page URL on AtCoder. */
+export function parseAtCoderContestUrl(value: string): { id: string; url: string } {
+    const contestUrl = new URL(value);
+    if (contestUrl.origin !== ATCODER_ORIGIN || contestUrl.username || contestUrl.password) {
+        throw new TypeError(`Expected an AtCoder contest URL: "${value}".`);
+    }
+
+    const match = /^\/contests\/([\w-]+)(?:\/tasks)?\/?$/u.exec(contestUrl.pathname);
+    if (match?.[1] === undefined) {
+        throw new TypeError(`Expected an AtCoder contest URL: "${value}".`);
+    }
+
+    return {
+        id: match[1],
+        url: new URL(`/contests/${match[1]}`, ATCODER_ORIGIN).href,
+    };
+}
+
+/** Read the contest name from a tasks page title such as `Tasks - <name>`. */
+function parseAtCoderContestName(document: ReturnType<typeof parse>): string | undefined {
+    const title = document.querySelector("title")?.textContent.trim();
+    if (title === undefined || title === "") {
+        return undefined;
+    }
+
+    const name = title
+        .replace(/^Tasks\s*-\s*/u, "")
+        .replace(/\s*-\s*AtCoder$/u, "")
+        .trim();
+    return name === "" || name === "Tasks" ? undefined : name;
+}
+
+/** Parse the task list from an AtCoder contest tasks page. */
+export function parseAtCoderContestPage(html: string, contestId: string): ContestInfo {
+    const document = parse(html);
+    const prefix = `/contests/${contestId}/tasks/`;
+    const problems: ContestProblem[] = [];
+    const seen = new Set<string>();
+
+    for (const row of document.querySelectorAll("tr")) {
+        const links = row
+            .querySelectorAll("a[href]")
+            .map((anchor) => ({
+                anchor,
+                href: anchor.getAttribute("href") ?? "",
+            }))
+            .filter(({ href }) => href.startsWith(prefix) && href.length > prefix.length);
+        if (links.length < 2) {
+            continue;
+        }
+
+        const label = links[0]?.anchor.textContent.trim() ?? "";
+        const title = links[1]?.anchor.textContent.trim() ?? "";
+        if (label === "") {
+            continue;
+        }
+
+        const url = new URL(links[0]!.href, ATCODER_ORIGIN).href;
+        if (seen.has(url)) {
+            continue;
+        }
+        seen.add(url);
+
+        problems.push({ label, title: title === "" ? label : title, url });
+    }
+
+    if (problems.length === 0) {
+        throw new Error(
+            `AtCoder contest "${contestId}" has no tasks in its task list. The contest may not have started yet, or it may require a login.`,
+        );
+    }
+
+    return {
+        url: new URL(`/contests/${contestId}`, ATCODER_ORIGIN).href,
+        name: parseAtCoderContestName(document),
+        problems,
+    };
 }
 
 function parseTaskPath(value: string): { contestId: string; taskId: string } {
@@ -438,6 +520,29 @@ export class AtCoderClient {
         this.usernameValue = parseAtCoderUsername(await response.text());
 
         return true;
+    }
+
+    /** Fetch a contest's task list. */
+    async getContest(contestId: string): Promise<ContestInfo> {
+        if (!ATCODER_CONTEST_ID_PATTERN.test(contestId)) {
+            throw new TypeError(`Invalid AtCoder contest ID: "${contestId}".`);
+        }
+
+        const tasksUrl = new URL(`/contests/${contestId}/tasks`, ATCODER_ORIGIN);
+        const response = await request(tasksUrl, {
+            headers: this.createHeaders(),
+            redirect: "manual",
+        });
+        if (response.status >= 300 && response.status < 400) {
+            throw new Error(
+                `AtCoder redirected the task list (${response.status}). Log in with "neoj login atcoder" if this contest requires an account.`,
+            );
+        }
+        if (!response.ok) {
+            throw new Error(`AtCoder contest request failed (${response.status}).`);
+        }
+
+        return parseAtCoderContestPage(await response.text(), contestId);
     }
 
     /** Fetch a task page with its samples and contest window. */

@@ -1,5 +1,6 @@
 export * from "./aoj.js";
 export * from "./atcoder.js";
+export * from "./contest.js";
 export * from "./codeforces.js";
 export * from "./errors.js";
 export * from "./problem-key.js";

@@ -1,3 +1,4 @@
+import type { ContestInfo, ContestProblem } from "./contest.js";
 import { isTimeoutError } from "./errors.js";
 import type { Problem, ProblemSample } from "./problem.js";
 import { USER_AGENT } from "./user-agent.js";
@@ -168,6 +169,67 @@ export function parseShareOjContestProblemUrl(value: string): ShareOjContestProb
     parseShareOjProblemLabel(segments[2] ?? "");
 
     return { contestShortId: segments[1] ?? "", label: segments[2] ?? "" };
+}
+
+/** Parse and validate a ShareOJ contest page URL. */
+export function parseShareOjContestUrl(value: string): { id: string; url: string } {
+    const contestUrl = parseShareOjSiteUrl(value);
+    const segments = contestUrl.pathname.split("/").filter((segment) => segment.length > 0);
+    if (segments.length !== 2 || segments[0] !== "contests") {
+        throw new TypeError(`Expected a ShareOJ contest URL: "${value}".`);
+    }
+
+    const contestShortId = segments[1] ?? "";
+    decodeShareOjShortId(contestShortId);
+    return {
+        id: contestShortId,
+        url: buildShareOjContestUrl(contestShortId).href,
+    };
+}
+
+interface ShareOjContestDetail {
+    title?: string;
+    problems?: Array<{ id?: string; title?: string } | undefined> | null;
+}
+
+/** Parse a contest API response into its ordered problem list. */
+export function parseShareOjContestDetail(value: unknown, contestShortId: string): ContestInfo {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        throw new Error("ShareOJ contest response was malformed.");
+    }
+
+    const contest = value as ShareOjContestDetail;
+    const name = typeof contest.title === "string" ? contest.title.trim() : "";
+    const entries = Array.isArray(contest.problems) ? contest.problems : [];
+    if (entries.length === 0) {
+        throw new Error(
+            "The ShareOJ contest has no problems. It may not have started yet, or its problems may not be visible.",
+        );
+    }
+
+    const problems: ContestProblem[] = [];
+    for (const [index, entry] of entries.entries()) {
+        const problemId = typeof entry?.id === "string" ? entry.id.trim() : "";
+        if (problemId === "") {
+            throw new Error(
+                "The ShareOJ contest has not started, or its problems are not visible yet. Problem URLs become available after the contest starts.",
+            );
+        }
+
+        const label = encodeShareOjProblemLabel(index);
+        const title = typeof entry?.title === "string" ? entry.title.trim() : "";
+        problems.push({
+            label,
+            title: title === "" ? label : title,
+            url: new URL(`/contests/${contestShortId}/${label}`, SITE_ORIGIN).href,
+        });
+    }
+
+    return {
+        url: buildShareOjContestUrl(contestShortId).href,
+        ...(name === "" ? {} : { name }),
+        problems,
+    };
 }
 
 /** The contest page of a contest problem's contest. */
@@ -692,6 +754,16 @@ interface ResolvedProblem {
 
 /** ShareOJ API requests: problems, authentication, runtimes, and submissions. */
 export class ShareOjClient {
+    /** Fetch a contest's problem list through the official API. */
+    async getContest(contestShortId: string): Promise<ContestInfo> {
+        const contestId = decodeShareOjShortId(contestShortId);
+        const contest = await requestJson<ShareOjContestDetail>(
+            new URL(`/contests/${contestId}`, API_ORIGIN),
+            "ShareOJ contest response was malformed.",
+        );
+        return parseShareOjContestDetail(contest, contestShortId);
+    }
+
     /**
      * Resolve a direct problem identifier or a contest problem URL into the
      * API UUID and title of the underlying problem.
