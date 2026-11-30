@@ -21,6 +21,7 @@ mock.module("@inquirer/prompts", () => ({
     confirm: confirmPrompt,
     input: mock(async () => ""),
     password: passwordPrompt,
+    select: mock(async () => ""),
 }));
 
 const { loginToYukicoder } = await import("@/feature/login/yukicoder");

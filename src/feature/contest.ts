@@ -1,5 +1,4 @@
 import { Command } from "@commander-js/extra-typings";
-import { select } from "@inquirer/prompts";
 import type { ContestInfo, ContestProblem, ContestRoute } from "@neoj/api/contest";
 import { parseContestUrl } from "@neoj/api/contest";
 import { deriveProblemKey } from "@neoj/api/problem-key";
@@ -241,6 +240,9 @@ async function promptForProblem(
     const defaultUrl = initial?.url ?? contest.problems[0]?.url;
 
     try {
+        // Load the prompt library only when the selector is actually needed;
+        // command construction and completion generation must not require it.
+        const { select } = await import("@inquirer/prompts");
         return await select<string>({
             message: `Select a problem in "${contest.name ?? contest.url}" (${platformName})`,
             choices: contest.problems.map((problem) => ({

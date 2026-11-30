@@ -18,6 +18,7 @@ mock.module("@inquirer/prompts", () => ({
     confirm: confirmPrompt,
     input: mock(async () => ""),
     password: passwordPrompt,
+    select: mock(async () => ""),
 }));
 
 const { loginToAtCoder } = await import("@/feature/login/atcoder");

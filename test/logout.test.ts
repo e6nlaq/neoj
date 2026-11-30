@@ -16,6 +16,7 @@ mock.module("@inquirer/prompts", () => ({
     confirm: confirmPrompt,
     input: mock(async () => ""),
     password: mock(async () => ""),
+    select: mock(async () => ""),
 }));
 
 const { logoutServices } = await import("@/feature/logout");
