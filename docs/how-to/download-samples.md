@@ -71,9 +71,9 @@ neoj c --problem B         # skip the prompt and choose B
 
 `neoj contest` (`neoj c`) fetches the contest's problem list and shows it in
 an interactive selector. Each choice is `A - <title>`; the current problem is
-marked `(current)` and starts selected. Choosing a problem downloads it with
-the same steps as `neoj download`, including replacing the test-case folder
-and reapplying the template.
+marked `(current)` and starts selected when it belongs to the contest. Choosing
+a problem downloads it with the same steps as `neoj download`, including
+replacing the test-case folder and reapplying the template.
 
 Supported contests are AtCoder, Codeforces (regular contests only), yukicoder,
 and ShareOJ. A contest URL or a problem URL may be passed; a problem URL also

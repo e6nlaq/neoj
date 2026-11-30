@@ -209,7 +209,7 @@ export function isSameProblem(left: string, right: string): boolean {
 
 /** The prompt state used to choose a problem. */
 export interface ContestPromptOptions {
-    /** The problem URL that should start selected. */
+    /** A problem URL to start on when it appears in the contest. */
     initialUrl?: string;
     /** The problem URL of the current workspace, marked `(current)`. */
     currentUrl?: string;
@@ -221,16 +221,23 @@ function formatChoice(problem: ContestProblem, currentUrl: string | undefined): 
     return `${problem.label} - ${problem.title}${current}`;
 }
 
+/** The problem a selector should start on, when it belongs to the contest. */
+export function findInitialProblem(
+    contest: ContestInfo,
+    options: ContestPromptOptions,
+): ContestProblem | undefined {
+    const initialUrl = options.initialUrl;
+    return initialUrl === undefined
+        ? undefined
+        : contest.problems.find((problem) => isSameProblem(initialUrl, problem.url));
+}
+
 async function promptForProblem(
     contest: ContestInfo,
     platformName: string,
     options: ContestPromptOptions,
 ): Promise<string | undefined> {
-    const initialUrl = options.initialUrl;
-    const initial =
-        initialUrl === undefined
-            ? undefined
-            : contest.problems.find((problem) => isSameProblem(initialUrl, problem.url));
+    const initial = findInitialProblem(contest, options);
     const defaultUrl = initial?.url ?? contest.problems[0]?.url;
 
     try {
@@ -315,6 +322,11 @@ export async function runContest(options: ContestRunOptions = {}): Promise<void>
         throw new Error(`The contest "${contest.name ?? contest.url}" has no problems.`);
     }
 
+    // Start on the current problem when it belongs to the listed contest,
+    // even if the contest was passed explicitly. The prompt falls back to the
+    // first problem when the current one is not in the list.
+    const initialUrl = resolution.currentProblemUrl ?? metadata?.url;
+
     let selected: ContestProblem;
     if (options.problem !== undefined) {
         selected = findProblemByLabel(contest, options.problem);
@@ -324,9 +336,7 @@ export async function runContest(options: ContestRunOptions = {}): Promise<void>
             ((target, promptOptions) =>
                 promptForProblem(target, source.displayName, promptOptions));
         const selectedUrl = await choose(contest, {
-            ...(resolution.currentProblemUrl === undefined
-                ? {}
-                : { initialUrl: resolution.currentProblemUrl }),
+            ...(initialUrl === undefined ? {} : { initialUrl }),
             ...(metadata?.url === undefined ? {} : { currentUrl: metadata.url }),
         });
         if (selectedUrl === undefined) {

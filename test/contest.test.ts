@@ -15,6 +15,7 @@ import {
 import { parseYukicoderContestPage, YukicoderClient } from "@neoj/api/yukicoder";
 
 import {
+    findInitialProblem,
     findProblemByLabel,
     isSameProblem,
     resolveContestUrl,
@@ -358,6 +359,22 @@ describe("findProblemByLabel", () => {
     });
 });
 
+describe("findInitialProblem", () => {
+    it("selects the current problem when it belongs to the contest", () => {
+        expect(findInitialProblem(atCoderContest, { initialUrl: atCoderProblemUrl })).toEqual(
+            atCoderContest.problems[0],
+        );
+    });
+
+    it("ignores a problem from another contest", () => {
+        expect(
+            findInitialProblem(atCoderContest, {
+                initialUrl: "https://atcoder.jp/contests/abc301/tasks/abc301_a",
+            }),
+        ).toBeUndefined();
+    });
+});
+
 describe("resolveContestUrl", () => {
     it("prefers an explicit contest URL", async () => {
         await expect(
@@ -501,7 +518,7 @@ describe("runContest", () => {
             isInteractive: true,
         });
 
-        expect(initialUrl).toBeUndefined();
+        expect(initialUrl).toBe(atCoderProblemUrl);
         expect(downloadedUrl).toBe(atCoderProblemUrlB);
         expect(downloadOptions).toEqual({ contestUrl: atCoderContestUrl });
     });

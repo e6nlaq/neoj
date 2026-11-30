@@ -52,8 +52,9 @@ Requires an initialized project. See
 
 Requires an initialized project. The command fetches the contest's problem list
 and shows it in a selector. Each choice is `A - <title>`; the current problem is marked `(current)` and
-starts selected. Use `--problem` with a label such as `A` or `b` to skip the
-prompt; it is required when standard input is not a terminal.
+starts selected when it belongs to the contest. Use `--problem` with a label such
+as `A` or `b` to skip the prompt; it is required when standard input is not a
+terminal.
 
 The selected problem is downloaded exactly like `neoj download`, including
 reapplying the template. Downloading the current problem again overwrites the
