@@ -8,6 +8,7 @@
 | `neoj download <url\|blank[/id]>` (alias: `neoj d`)        | Download a problem's sample tests, or create an empty workspace with `blank` or `blank/<id>`.                                           |
 | `neoj contest [url]` (alias: `neoj c`)                     | Choose a problem from a contest's problem list and download it.                                                                         |
 | `neoj open [options]` (alias: `neoj o`)                    | Open the current problem in the browser.                                                                                                |
+| `neoj pwd [--offline]`                                     | Print the current problem and its contest with their URLs.                                                                              |
 | `neoj handmade` (alias: `neoj h`)                          | Create a handmade test case from interactive input.                                                                                     |
 | `neoj generate` (alias: `neoj g`)                          | Create random test cases with a generator and a naive solution.                                                                         |
 | `neoj login <platform>`                                    | Log in to a platform and print the account name when it can be read. The names are `atcoder`, `codeforces`, `yukicoder`, and `shareoj`. |
@@ -106,6 +107,35 @@ hand and the command exits with `1`.
 `--url` prints only the URL to standard output, so it can be used in scripts.
 `--clip` copies the URL and prints the result; when the clipboard is unavailable
 the command reports the URL on standard error and exits with `1`.
+
+### `pwd`
+
+Prints the problem recorded by the last successful download and the contest
+it belongs to:
+
+```text
+Problem: A - N-choice question
+URL: https://atcoder.jp/contests/abc300/tasks/abc300_a
+Contest: AtCoder Beginner Contest 300
+Contest URL: https://atcoder.jp/contests/abc300
+```
+
+`neoj pwd` reads `.neoj/problem.json` and makes no request when the title and
+contest are recorded. A problem downloaded directly, without `neoj contest`,
+has no contest recorded: the command resolves the contest URL from the problem
+URL (only yukicoder needs a request) and fetches the contest name once, then
+records both. Downloads made before titles were recorded get their title
+fetched the same way. `--offline` makes no requests: it still derives a
+contest URL offline when it can, and prints `(unknown)` for a missing title.
+
+A problem without a contest (AOJ, a standalone ShareOJ problem, or a yukicoder
+problem outside a contest) prints only `Problem` and `URL`. A lookup that
+fails also omits the contest lines and prints a warning on standard error, but
+the command still exits with `0`.
+
+A blank workspace prints `Workspace: blank/<id>` and `Problem: (none)`. An
+initialized project without a problem prints `Problem: (none)`, and a directory
+outside a project prints `Project: <path>` with a note to run `neoj init`.
 
 ### `handmade`
 
@@ -497,14 +527,14 @@ examples. PowerShell completion requires `pwsh` 7.2 or later.
 
 ## Files
 
-| Path                 | Description                                                                                                                                                                                                                                                          |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<testcase.folder>/` | Sample and handmade inputs and outputs; `test/` by default.                                                                                                                                                                                                          |
-| `.neoj/build/`       | Compiled programs, one directory per cache key when `test.cache` is enabled; shared by `test` and `run`. Delete with `neoj prune`.                                                                                                                                   |
-| `.neoj/problem.json` | URL of the last successful download. AtCoder also stores its contest window; yukicoder stores only the URL. A download made with `neoj contest` also records the contest URL. `neoj d blank` removes it, while `neoj d blank/<id>` stores a blank key without a URL. |
-| `.neoj/stash/`       | Per-problem snapshots of `source.folder` and the test-case directory.                                                                                                                                                                                                |
-| `neoj.toml`          | Project configuration.                                                                                                                                                                                                                                               |
-| `~/.neoj.toml`       | Global configuration.                                                                                                                                                                                                                                                |
+| Path                 | Description                                                                                                                                                                                                                                                                                                                                      |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `<testcase.folder>/` | Sample and handmade inputs and outputs; `test/` by default.                                                                                                                                                                                                                                                                                      |
+| `.neoj/build/`       | Compiled programs, one directory per cache key when `test.cache` is enabled; shared by `test` and `run`. Delete with `neoj prune`.                                                                                                                                                                                                               |
+| `.neoj/problem.json` | URL and title of the last successful download. AtCoder also stores its contest window; yukicoder stores no contest window. A download made with `neoj contest` records the contest URL and name, and `neoj pwd` fills in a missing title or contest name. `neoj d blank` removes it, while `neoj d blank/<id>` stores a blank key without a URL. |
+| `.neoj/stash/`       | Per-problem snapshots of `source.folder` and the test-case directory.                                                                                                                                                                                                                                                                            |
+| `neoj.toml`          | Project configuration.                                                                                                                                                                                                                                                                                                                           |
+| `~/.neoj.toml`       | Global configuration.                                                                                                                                                                                                                                                                                                                            |
 
 `neoj` does not download or update `neoj.toml`; it only reads it. See the
 [configuration reference](configuration.md) for keys and defaults.
@@ -512,7 +542,8 @@ examples. PowerShell completion requires `pwsh` 7.2 or later.
 ## Exit status
 
 `neoj` exits with `0` after a successful command and `1` when a command reports
-an error. Partial failures, such as an unreadable template file, also set `1`.
+an error. `neoj pwd` exits with `0` even when the project has no problem or a
+lookup fails. Partial failures, such as an unreadable template file, also set `1`.
 `neoj handmade` sets `1` when it is cancelled before both blocks are complete.
 
 `neoj generate` sets `1` for configuration, compile, and tool failures, and

@@ -12,6 +12,7 @@ import { createLoginCommand } from "@/feature/login";
 import { createLogoutCommand } from "@/feature/logout";
 import { createOpenCommand } from "@/feature/open";
 import { createPruneCommand } from "@/feature/prune";
+import { createPwdCommand } from "@/feature/pwd";
 import { createResetCommand } from "@/feature/reset";
 import { createRunCommand } from "@/feature/run";
 import { createStashCommand } from "@/feature/stash";
@@ -33,6 +34,7 @@ export function createProgram(): Command {
     program.addCommand(createDownloadCommand());
     program.addCommand(createContestCommand());
     program.addCommand(createOpenCommand());
+    program.addCommand(createPwdCommand());
     program.addCommand(createHandmadeCommand());
     program.addCommand(createGenerateCommand());
     program.addCommand(createLoginCommand());
