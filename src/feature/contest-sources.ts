@@ -1,4 +1,5 @@
 import { AtCoderClient } from "@neoj/api/atcoder";
+import { AtCoderProblemsClient } from "@neoj/api/atcoder-problems";
 import { CodeforcesClient } from "@neoj/api/codeforces";
 import type { ContestInfo, ContestPlatform, ContestRoute } from "@neoj/api/contest";
 import { ShareOjClient } from "@neoj/api/shareoj";
@@ -6,6 +7,7 @@ import { YukicoderClient } from "@neoj/api/yukicoder";
 
 import { getAtCoderSession } from "@/feature/login/atcoder";
 import { readAuth } from "@/lib/auth";
+import { loadAtCoderProblemsProblems } from "@/lib/cache/atcoder-problems";
 
 /** A platform that can list the problems of a contest. */
 export interface ContestSource {
@@ -37,6 +39,14 @@ export const contestSources: Record<ContestPlatform, ContestSource> = {
         name: "atcoder",
         displayName: "AtCoder",
         fetchContest: fetchAtCoderContest,
+    },
+    "atcoder-problems": {
+        name: "atcoder-problems",
+        displayName: "AtCoder Problems",
+        fetchContest: (route) =>
+            new AtCoderProblemsClient({
+                loadProblems: () => loadAtCoderProblemsProblems(),
+            }).getContest(route.id),
     },
     codeforces: {
         name: "codeforces",

@@ -65,23 +65,35 @@ neoj contest https://atcoder.jp/contests/abc300
 neoj c https://codeforces.com/contest/1900
 neoj c https://yukicoder.me/contests/500
 neoj c https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN
+neoj c https://kenkoooo.com/atcoder/#/contest/show/d3b87410-248e-417a-83f8-788a45609b6e
 neoj c <problem-url>       # list that problem's contest
 neoj c --problem B         # skip the prompt and choose B
 ```
 
 `neoj contest` (`neoj c`) fetches the contest's problem list and shows it in
-an interactive selector. Each choice is `A - <title>`; the current problem is
-marked `(current)` and starts selected when it belongs to the contest. Choosing
-a problem downloads it with the same steps as `neoj download`, including
-replacing the test-case folder and reapplying the template.
+an interactive selector. Each choice is `<label> - <title>`, such as
+`A - N-choice question`; the current problem is marked `(current)` and starts
+selected when it belongs to the contest. Choosing a problem downloads it with
+the same steps as `neoj download`, including replacing the test-case folder and
+reapplying the template.
 
-Supported contests are AtCoder, Codeforces (regular contests only), yukicoder,
-and ShareOJ. A contest URL or a problem URL may be passed; a problem URL also
-selects that problem first. When the URL is omitted, `neoj` uses the contest
-recorded by the previous `neoj contest`, then derives the contest from the
-recorded problem URL. Pass `--problem <label>` (case-insensitive, for example
-`b`) to download without the prompt; it is required when standard input is
-not a terminal. Pressing Ctrl-C or Esc cancels without downloading.
+Supported contests are AtCoder, AtCoder Problems virtual contests, Codeforces
+(regular contests only), yukicoder, and ShareOJ. A contest URL or a problem URL
+may be passed; a problem URL also selects that problem first. When the URL is
+omitted, `neoj` uses the contest recorded by the previous `neoj contest`, then
+derives the contest from the recorded problem URL. Pass `--problem <label>`
+(case-insensitive, for example `b`) to download without the prompt; it is
+required when standard input is not a terminal. Pressing Ctrl-C or Esc cancels
+without downloading.
+
+AtCoder Problems virtual contests are listed by the page URL shown in the
+address bar (`#/contest/show/<id>`). The site numbers the selected problems
+`1` through `N`, so `neoj` uses those numbers as labels and keeps the original
+label in the title, for example `1 - A. N-choice question`. Only public virtual
+contests can be listed. A contest that has not started reports its start time
+instead of a list. The shared problem catalog is downloaded once and cached
+under the OS cache directory for 24 hours; if a refresh fails, the old copy is
+used with a warning. The contest itself is still fetched every time.
 
 A successful contest download records the contest URL in
 `.neoj/problem.json`, so the next `neoj c` opens the same contest and

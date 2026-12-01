@@ -1,3 +1,4 @@
+import { parseAtCoderProblemsContestUrl } from "./atcoder-problems.js";
 import { parseAtCoderContestUrl } from "./atcoder.js";
 import { parseCodeforcesContestUrl } from "./codeforces.js";
 import { parseShareOjContestUrl } from "./shareoj.js";
@@ -24,7 +25,12 @@ export interface ContestInfo {
 }
 
 /** The platforms whose contests `neoj contest` can list. */
-export type ContestPlatform = "atcoder" | "codeforces" | "yukicoder" | "shareoj";
+export type ContestPlatform =
+    | "atcoder"
+    | "atcoder-problems"
+    | "codeforces"
+    | "yukicoder"
+    | "shareoj";
 
 /** A validated contest URL, canonicalized for storage. */
 export interface ContestRoute {
@@ -44,6 +50,7 @@ const CONTEST_PARSERS: ReadonlyArray<
     readonly [ContestPlatform, (value: string) => ParsedContestUrl]
 > = [
     ["atcoder", parseAtCoderContestUrl],
+    ["atcoder-problems", parseAtCoderProblemsContestUrl],
     ["codeforces", parseCodeforcesContestUrl],
     ["yukicoder", parseYukicoderContestUrl],
     ["shareoj", parseShareOjContestUrl],
@@ -66,5 +73,7 @@ export function parseContestUrl(value: string): ContestRoute {
         }
     }
 
-    throw new TypeError("Expected a contest URL from AtCoder, Codeforces, yukicoder, or ShareOJ.");
+    throw new TypeError(
+        "Expected a contest URL from AtCoder, AtCoder Problems, Codeforces, yukicoder, or ShareOJ.",
+    );
 }

@@ -26,6 +26,8 @@ const atCoderProblemUrl = "https://atcoder.jp/contests/abc300/tasks/abc300_a";
 const atCoderProblemUrlB = "https://atcoder.jp/contests/abc300/tasks/abc300_b";
 const shareOjContestShortId = "6hxOlRWKFEHO8PdlMXxVPN";
 const shareOjContestUrl = `https://www.share-oj.net/contests/${shareOjContestShortId}`;
+const atCoderProblemsContestId = "d3b87410-248e-417a-83f8-788a45609b6e";
+const atCoderProblemsContestUrl = `https://kenkoooo.com/atcoder/#/contest/show/${atCoderProblemsContestId}`;
 
 const atCoderContestHtml = [
     "<!DOCTYPE html><html><head>",
@@ -163,15 +165,22 @@ describe("contest URL parsers", () => {
             id: shareOjContestShortId,
             url: shareOjContestUrl,
         });
+        expect(parseContestUrl(atCoderProblemsContestUrl)).toEqual({
+            platform: "atcoder-problems",
+            id: atCoderProblemsContestId,
+            url: atCoderProblemsContestUrl,
+        });
     });
 
     it("rejects unsupported hosts and a standalone ShareOJ problem", () => {
         expect(() => parseContestUrl("https://example.com/contest/1")).toThrow(
-            "Expected a contest URL from AtCoder, Codeforces, yukicoder, or ShareOJ.",
+            "Expected a contest URL from AtCoder, AtCoder Problems, Codeforces, yukicoder, or ShareOJ.",
         );
         expect(() =>
             parseContestUrl("https://www.share-oj.net/problems/04N9rxR9eGNCjAvBNfjU8Z"),
-        ).toThrow("Expected a contest URL from AtCoder, Codeforces, yukicoder, or ShareOJ.");
+        ).toThrow(
+            "Expected a contest URL from AtCoder, AtCoder Problems, Codeforces, yukicoder, or ShareOJ.",
+        );
     });
 });
 

@@ -43,25 +43,33 @@ Requires an initialized project. See
 
 ### `contest`
 
-| Argument | Description                                                                                                                                                                              |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[url]`  | A contest URL or a problem URL from AtCoder, Codeforces, yukicoder, or ShareOJ. When omitted, the recorded contest URL is used, or the contest is derived from the recorded problem URL. |
+| Argument | Description                                                                                                                                                                                                |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[url]`  | A contest URL or a problem URL from AtCoder, AtCoder Problems, Codeforces, yukicoder, or ShareOJ. When omitted, the recorded contest URL is used, or the contest is derived from the recorded problem URL. |
 
 | Option                    | Description                                             |
 | ------------------------- | ------------------------------------------------------- |
 | `-p`, `--problem <label>` | Download this problem label without showing the prompt. |
 
 Requires an initialized project. The command fetches the contest's problem list
-and shows it in a selector. Each choice is `A - <title>`; the current problem is marked `(current)` and
-starts selected when it belongs to the contest. Use `--problem` with a label such
-as `A` or `b` to skip the prompt; it is required when standard input is not a
-terminal.
+and shows it in a selector. Each choice is `<label> - <title>`; the current
+problem is marked `(current)` and starts selected when it belongs to the
+contest. Use `--problem` with a label such as `A`, `b`, or `3` to skip the
+prompt; it is required when standard input is not a terminal.
 
 The selected problem is downloaded exactly like `neoj download`, including
 reapplying the template. Downloading the current problem again overwrites the
 working files and warns about it. The contest URL is recorded so the next
 `neoj contest` can reuse it; a later direct `neoj download <problem URL>`
 clears it. See [Download sample tests](../how-to/download-samples.md#choose-a-problem-from-a-contest).
+
+AtCoder Problems virtual contests use the page URL
+`https://kenkoooo.com/atcoder/#/contest/show/<id>`. Their labels are the site's
+problem numbers (`1`, `2`, ...), and the original label stays in the title.
+Only public virtual contests can be listed; a contest that has not started
+reports its start time instead. The shared AtCoder Problems catalog is cached
+for 24 hours in the OS cache directory, so repeated listings do not download it
+again; a failed refresh falls back to the cached copy with a warning.
 
 Contests that are unavailable, have not started, or expose no problems report
 an actionable error instead of an empty list. Codeforces gym and group
@@ -89,8 +97,9 @@ Opens the page for the problem recorded by the last successful download, so run
 | `--submissions` | `https://atcoder.jp/contests/<contestId>/submissions/me?f.Task=<taskId>` | The problem's own submissions page (`/problems/no/<n>/submissions` or `/problems/<id>/submissions`) with `my_submission=enabled` | The problem's own submissions view (`?view=my-submissions`), narrowed to the label in a contest                             |
 
 When the problem was downloaded with `neoj contest`, `--contest` opens the
-recorded contest page. Otherwise it is derived from the problem URL. AtCoder and
-Codeforces contests are derived offline. yukicoder does not record the contest
+recorded contest page, including an AtCoder Problems virtual contest page.
+Otherwise it is derived from the problem URL. AtCoder and Codeforces contests
+are derived offline. yukicoder does not record the contest
 in the problem URL, so `--contest` asks the public API; it needs network access,
 and a problem that belongs to no contest cannot be opened this way. When a
 problem appears in several contests, the API reports only one of them.

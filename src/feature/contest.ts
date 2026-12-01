@@ -20,7 +20,7 @@ import { withSpinner } from "@/lib/util/spinner";
 
 /** The error shown when neither a contest nor a problem URL is supported. */
 const unsupportedContestMessage =
-    '"neoj contest" supports AtCoder, Codeforces, yukicoder, and ShareOJ contest or problem URLs.';
+    '"neoj contest" supports AtCoder, AtCoder Problems, Codeforces, yukicoder, and ShareOJ contest or problem URLs.';
 
 /** A contest URL and the problem that should start selected, when known. */
 export interface ContestResolution {

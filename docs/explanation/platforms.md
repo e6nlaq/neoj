@@ -24,7 +24,7 @@ stay the same and only the registry grows.
 the URL parser decides which integration handles it. The parser rejects URLs that
 do not belong to a supported platform rather than attempting a best-effort fetch.
 
-The registered platforms are AtCoder, yukicoder, ShareOJ, and Codeforces. They
+The login registry contains AtCoder, yukicoder, ShareOJ, and Codeforces. They
 authenticate differently:
 
 - AtCoder reuses a browser session cookie (`REVEL_SESSION`).
@@ -38,6 +38,10 @@ Aizu Online Judge (AOJ) is a download-only problem source. `neoj download`
 accepts its URLs, but it has no contest source and is not part of the login
 registry above: there is no session to check, and submissions are not automated
 yet.
+
+AtCoder Problems is a contest-only source for its virtual contests. It has no
+login or submission integration. The problems it lists are ordinary AtCoder
+tasks, so downloading and submitting them uses the AtCoder integration.
 
 ShareOJ is in the login registry: `neoj login shareoj` performs the same
 headless email + password login as the platform's own CLI, including the MFA
@@ -70,11 +74,22 @@ stored in `.neoj/problem.json` only after a successful download.
   expose a usable contest problem list.
 - ShareOJ uses the official public API and maps the ordered problems to the
   contest problem labels (`A`, `B`, ..., `AA`, ...).
+- AtCoder Problems reads a virtual contest from its internal API and maps the
+  ordered tasks to AtCoder task URLs. The site numbers the problems `1` through
+  `N`; the original label stays in the title. Only public virtual contests can
+  be listed, and one that has not started reports its start time.
 
 Contest lists are not cached: `neoj contest` asks again so that a contest that
 has just started, or a task that was added, is visible immediately. A contest
 that is unavailable or not public produces an actionable error instead of an
 empty selector.
+
+The shared AtCoder Problems problem catalog (`problems.json`) is the exception.
+It is not a contest list: it maps task IDs to titles and owning contests.
+Because it is large and changes about once a day, the CLI caches it in the OS
+cache directory for 24 hours. A stale copy is used with a warning when the
+refresh fails, so a network problem does not block a virtual contest that is
+already known.
 
 AOJ remains download-only and has no contest source.
 

@@ -19,6 +19,8 @@ const atCoderProblemUrl = "https://atcoder.jp/contests/abc300/tasks/abc300_a";
 const atCoderProblemUrlB = "https://atcoder.jp/contests/abc300/tasks/abc300_b";
 const shareOjContestShortId = "6hxOlRWKFEHO8PdlMXxVPN";
 const shareOjContestUrl = `https://www.share-oj.net/contests/${shareOjContestShortId}`;
+const atCoderProblemsContestId = "d3b87410-248e-417a-83f8-788a45609b6e";
+const atCoderProblemsContestUrl = `https://kenkoooo.com/atcoder/#/contest/show/${atCoderProblemsContestId}`;
 
 const atCoderContest: ContestInfo = {
     url: atCoderContestUrl,
@@ -26,6 +28,15 @@ const atCoderContest: ContestInfo = {
     problems: [
         { label: "A", title: "N-choice question", url: atCoderProblemUrl },
         { label: "B", title: "Same Map in the RPG World", url: atCoderProblemUrlB },
+    ],
+};
+
+const virtualContest: ContestInfo = {
+    url: atCoderProblemsContestUrl,
+    name: "Test Virtual Contest",
+    problems: [
+        { label: "1", title: "A. N-choice question", url: atCoderProblemUrl },
+        { label: "2", title: "B. Same Map in the RPG World", url: atCoderProblemUrlB },
     ],
 };
 
@@ -137,6 +148,31 @@ describe("resolveContestUrl", () => {
         });
     });
 
+    it("resolves an AtCoder Problems virtual contest URL", async () => {
+        await expect(resolveContestUrl(atCoderProblemsContestUrl)).resolves.toEqual({
+            route: {
+                platform: "atcoder-problems",
+                id: atCoderProblemsContestId,
+                url: atCoderProblemsContestUrl,
+            },
+        });
+    });
+
+    it("uses a recorded virtual contest URL without a network request", async () => {
+        await expect(
+            resolveContestUrl(undefined, {
+                metadata: { url: atCoderProblemUrl, contestUrl: atCoderProblemsContestUrl },
+            }),
+        ).resolves.toEqual({
+            route: {
+                platform: "atcoder-problems",
+                id: atCoderProblemsContestId,
+                url: atCoderProblemsContestUrl,
+            },
+            currentProblemUrl: atCoderProblemUrl,
+        });
+    });
+
     it("derives the contest from the recorded problem URL", async () => {
         await expect(
             resolveContestUrl(undefined, { metadata: { url: atCoderProblemUrl } }),
@@ -192,7 +228,7 @@ describe("resolveContestUrl", () => {
 
     it("rejects an unsupported host", async () => {
         await expect(resolveContestUrl("https://example.com/contest/1")).rejects.toThrow(
-            '"neoj contest" supports AtCoder, Codeforces, yukicoder, and ShareOJ contest or problem URLs.',
+            '"neoj contest" supports AtCoder, AtCoder Problems, Codeforces, yukicoder, and ShareOJ contest or problem URLs.',
         );
     });
 
@@ -239,6 +275,36 @@ describe("runContest", () => {
         expect(downloadOptions).toEqual({
             contestUrl: atCoderContestUrl,
             contestName: "AtCoder Beginner Contest 300",
+        });
+    });
+
+    it("downloads a numbered problem from a virtual contest", async () => {
+        await createProject({ url: atCoderProblemUrl });
+        let downloadedUrl: string | undefined;
+        let downloadOptions: DownloadProblemOptions | undefined;
+
+        await runContest({
+            url: atCoderProblemsContestUrl,
+            problem: "2",
+            fetchContest: async (route) => {
+                expect(route).toEqual({
+                    platform: "atcoder-problems",
+                    id: atCoderProblemsContestId,
+                    url: atCoderProblemsContestUrl,
+                });
+                return virtualContest;
+            },
+            download: async (url, options) => {
+                downloadedUrl = url;
+                downloadOptions = options;
+            },
+            isInteractive: false,
+        });
+
+        expect(downloadedUrl).toBe(atCoderProblemUrlB);
+        expect(downloadOptions).toEqual({
+            contestUrl: atCoderProblemsContestUrl,
+            contestName: "Test Virtual Contest",
         });
     });
 
@@ -363,7 +429,7 @@ describe("runContest", () => {
                 isInteractive: false,
             }),
         ).rejects.toThrow(
-            '"neoj contest" supports AtCoder, Codeforces, yukicoder, and ShareOJ contest or problem URLs.',
+            '"neoj contest" supports AtCoder, AtCoder Problems, Codeforces, yukicoder, and ShareOJ contest or problem URLs.',
         );
     });
 });
