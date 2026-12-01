@@ -6,8 +6,9 @@ other tools can use the same clients without installing the CLI. The package
 never reads or writes credential files and has no CLI dependencies.
 
 `@neoj/api` is an unofficial client. It is not affiliated with or endorsed by
-AtCoder, yukicoder, ShareOJ, Aizu Online Judge, or Codeforces. Use it at your
-own risk, and follow each platform's terms of service and rate limits.
+AtCoder, AtCoder Problems, yukicoder, ShareOJ, Aizu Online Judge, or Codeforces.
+Use it at your own risk, and follow each platform's terms of service and rate
+limits.
 
 The package is ESM-only and requires Node.js 26 or newer. It uses the built-in
 `Temporal` API, so TypeScript consumers need `ESNext.Temporal` in their `lib`
@@ -20,19 +21,20 @@ TypeScript sources directly; Node.js consumers load the compiled ESM build.
 npm install @neoj/api
 ```
 
-| Import                  | Contents                                                     |
-| ----------------------- | ------------------------------------------------------------ |
-| `@neoj/api`             | Re-exports every module below                                |
-| `@neoj/api/atcoder`     | AtCoder problem, language, and submission clients            |
-| `@neoj/api/yukicoder`   | yukicoder problem, device-flow login, and submission clients |
-| `@neoj/api/shareoj`     | ShareOJ problem, login, runtime, and submission clients      |
-| `@neoj/api/contest`     | Contest URLs, problem lists, and `ContestRoute`              |
-| `@neoj/api/aoj`         | AOJ problem client                                           |
-| `@neoj/api/codeforces`  | Codeforces problem and language clients                      |
-| `@neoj/api/problem`     | `Problem`, `ProblemSample`, `ProblemKey`, `ProblemClient`    |
-| `@neoj/api/problem-key` | `deriveProblemKey`                                           |
-| `@neoj/api/errors`      | `isTimeoutError`                                             |
-| `@neoj/api/user-agent`  | The `User-Agent` string sent by the clients                  |
+| Import                       | Contents                                                     |
+| ---------------------------- | ------------------------------------------------------------ |
+| `@neoj/api`                  | Re-exports every module below                                |
+| `@neoj/api/atcoder`          | AtCoder problem, language, and submission clients            |
+| `@neoj/api/atcoder-problems` | AtCoder Problems virtual contest client                      |
+| `@neoj/api/yukicoder`        | yukicoder problem, device-flow login, and submission clients |
+| `@neoj/api/shareoj`          | ShareOJ problem, login, runtime, and submission clients      |
+| `@neoj/api/contest`          | Contest URLs, problem lists, and `ContestRoute`              |
+| `@neoj/api/aoj`              | AOJ problem client                                           |
+| `@neoj/api/codeforces`       | Codeforces problem and language clients                      |
+| `@neoj/api/problem`          | `Problem`, `ProblemSample`, `ProblemKey`, `ProblemClient`    |
+| `@neoj/api/problem-key`      | `deriveProblemKey`                                           |
+| `@neoj/api/errors`           | `isTimeoutError`                                             |
+| `@neoj/api/user-agent`       | The `User-Agent` string sent by the clients                  |
 
 ## Quick start
 
@@ -92,7 +94,7 @@ given, so a caller can record the exact URL the user downloaded.
 ## Contests
 
 ```ts
-type ContestPlatform = "atcoder" | "codeforces" | "yukicoder" | "shareoj";
+type ContestPlatform = "atcoder" | "atcoder-problems" | "codeforces" | "yukicoder" | "shareoj";
 
 interface ContestProblem {
     label: string;
@@ -113,17 +115,22 @@ interface ContestRoute {
 }
 ```
 
-`parseContestUrl(value)` accepts the contest URL forms of AtCoder,
-Codeforces, yukicoder, and ShareOJ and returns a canonical `ContestRoute`.
-Codeforces problem URLs are accepted too because they name a regular contest;
-other problem URLs are resolved to their contest page first. Gym and group
-contests, AOJ, and standalone ShareOJ problem URLs are rejected.
+`parseContestUrl(value)` accepts the contest URL forms of AtCoder, AtCoder
+Problems virtual contests, Codeforces, yukicoder, and ShareOJ and returns a
+canonical `ContestRoute`. Codeforces problem URLs are accepted too because they
+name a regular contest; other problem URLs are resolved to their contest page
+first. Gym and group contests, AOJ, and standalone ShareOJ problem URLs are
+rejected.
 
 Each client exposes `getContest(contestId)` and returns the ordered problem
 list with the labels the platform displays. The client keeps the platform's
 HTTP and parsing details, so callers only deal with `ContestInfo`. Contest
 lists are not cached, and a contest that is unavailable or has no visible
-problems throws an actionable error.
+problems throws an actionable error. AtCoder Problems virtual contests need a
+second, large catalog for titles and owning contests; the package does not cache
+it, so callers that list many virtual contests should reuse
+`fetchAtCoderProblemsProblems()` or pass their own loader to
+`AtCoderProblemsClient`.
 
 ## Requests and errors
 
@@ -220,6 +227,60 @@ limitation when the post is rejected.
 `login()` uses a redirect from `/settings` to `/login` as the signed-out signal.
 A page that renders a sign-in form with HTTP 200 would not be detected; the
 `username` property would then simply stay `undefined`.
+
+## AtCoder Problems
+
+`AtCoderProblemsClient` lists the problems of an AtCoder Problems virtual
+contest. It reads the internal contest endpoint and the shared
+`/atcoder/resources/problems.json` catalog. It does not log in and does not
+submit; every listed problem is an ordinary AtCoder task.
+
+| Member                  | Returns                | Description                                                         |
+| ----------------------- | ---------------------- | ------------------------------------------------------------------- |
+| `getContest(contestId)` | `Promise<ContestInfo>` | Fetches the virtual contest and maps its tasks in the site's order. |
+
+The constructor accepts a `loadProblems` function to replace the catalog
+request.
+
+`getContest()` uses the site's numbering (`1` through `N`) as labels and keeps
+the original label in the title, for example `1 - A. N-choice question`. It
+refuses a contest that has not started and reports the start time. A public
+contest answers with its tasks; a 404 is reported as not found or private. A
+start timestamp stored in milliseconds is normalized to seconds.
+
+The catalog maps task IDs to titles and owning contests. A task that is missing
+from the catalog still appears, using its task ID as the title and a contest ID
+derived from the task ID. Because the catalog is large and changes about once a
+day, callers that list several virtual contests should cache it and pass a
+loader:
+
+```ts
+import {
+    AtCoderProblemsClient,
+    type AtCoderProblemsProblemResource,
+} from "@neoj/api/atcoder-problems";
+
+const client = new AtCoderProblemsClient({
+    loadProblems: async (): Promise<readonly AtCoderProblemsProblemResource[]> => {
+        return readMyCachedCatalog();
+    },
+});
+const contest = await client.getContest(contestId);
+```
+
+The package itself does not cache the catalog; the CLI stores it for 24 hours in
+the OS cache directory.
+
+### AtCoder Problems helpers
+
+| Function                                    | Description                                                                            |
+| ------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `parseAtCoderProblemsContestUrl(value)`     | Validates `https://kenkoooo.com/atcoder/#/contest/show/<uuid>`; returns `{ id, url }`. |
+| `parseAtCoderProblemsContestId(value)`      | Trims and validates a virtual contest UUID.                                            |
+| `buildAtCoderProblemsContestUrl(contestId)` | The canonical virtual contest page.                                                    |
+| `parseAtCoderProblemsContestDetails(value)` | Validates a contest endpoint response.                                                 |
+| `parseAtCoderProblemsProblems(value)`       | Validates the problem catalog.                                                         |
+| `fetchAtCoderProblemsProblems()`            | Fetches and validates the problem catalog.                                             |
 
 ## yukicoder
 

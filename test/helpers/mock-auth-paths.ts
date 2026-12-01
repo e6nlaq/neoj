@@ -10,6 +10,9 @@ import { join } from "node:path";
 mock.module("env-paths", () => ({
     default: () => {
         const localAppData = process.env.LOCALAPPDATA ?? join(tmpdir(), "neoj-test-localappdata");
-        return { data: join(localAppData, "neoj-nodejs", "Data") };
+        return {
+            data: join(localAppData, "neoj-nodejs", "Data"),
+            cache: join(localAppData, "neoj-nodejs", "Cache"),
+        };
     },
 }));

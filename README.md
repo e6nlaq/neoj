@@ -39,16 +39,20 @@ for standalone-binary instructions that skip the Node.js launcher.
 | ----------------------- | ---------------------------- | ---------------------------- | ----------------- | ------------------------------------ |
 | Aizu Online Judge (AOJ) | ✅                           | —                            | —                 | —                                    |
 | AtCoder                 | ✅                           | ✅                           | ✅                | ✅                                   |
+| AtCoder Problems        | —                            | ✅ (virtual contests)        | —                 | —                                    |
 | Codeforces              | ✅                           | ✅ (regular contests)        | —                 | ✅                                   |
 | ShareOJ                 | ✅                           | ✅                           | ✅                | ✅                                   |
 | yukicoder               | ✅                           | ✅                           | ✅                | ✅                                   |
 
 `neoj contest` (alias `neoj c`) lists a contest's problems and downloads the
 chosen one; when no URL is given it reuses the contest recorded by the last
-contest download. AOJ support is download-only for now: samples can be fetched,
-but contest listings, submissions, and sessions are not implemented yet. Codeforces accepts no automated
-submissions (Cloudflare redirects every POST), so `neoj submit` points to the
-browser page instead.
+contest download. AtCoder Problems virtual contests are listed by their
+`https://kenkoooo.com/atcoder/#/contest/show/<id>` URL and number their
+problems `1` through `N` in the site's order. AOJ support is download-only
+for now: samples can be fetched, but contest listings, submissions, and sessions
+are not implemented yet. Codeforces accepts no automated submissions
+(Cloudflare redirects every POST), so `neoj submit` points to the browser page
+instead.
 
 ## API client
 
