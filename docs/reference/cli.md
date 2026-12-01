@@ -6,6 +6,7 @@
 | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `neoj init [--force]`                                      | Copy the bundled templates into the current project.                                                                                    |
 | `neoj download <url\|blank[/id]>` (alias: `neoj d`)        | Download a problem's sample tests, or create an empty workspace with `blank` or `blank/<id>`.                                           |
+| `neoj contest [url]` (alias: `neoj c`)                     | Choose a problem from a contest's problem list and download it.                                                                         |
 | `neoj open [options]` (alias: `neoj o`)                    | Open the current problem in the browser.                                                                                                |
 | `neoj handmade` (alias: `neoj h`)                          | Create a handmade test case from interactive input.                                                                                     |
 | `neoj generate` (alias: `neoj g`)                          | Create random test cases with a generator and a naive solution.                                                                         |
@@ -39,36 +40,65 @@ directory when none is found. The search stops at the repository root.
 Requires an initialized project. See
 [Download sample tests](../how-to/download-samples.md).
 
+### `contest`
+
+| Argument | Description                                                                                                                                                                              |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[url]`  | A contest URL or a problem URL from AtCoder, Codeforces, yukicoder, or ShareOJ. When omitted, the recorded contest URL is used, or the contest is derived from the recorded problem URL. |
+
+| Option                    | Description                                             |
+| ------------------------- | ------------------------------------------------------- |
+| `-p`, `--problem <label>` | Download this problem label without showing the prompt. |
+
+Requires an initialized project. The command fetches the contest's problem list
+and shows it in a selector. Each choice is `A - <title>`; the current problem is marked `(current)` and
+starts selected when it belongs to the contest. Use `--problem` with a label such
+as `A` or `b` to skip the prompt; it is required when standard input is not a
+terminal.
+
+The selected problem is downloaded exactly like `neoj download`, including
+reapplying the template. Downloading the current problem again overwrites the
+working files and warns about it. The contest URL is recorded so the next
+`neoj contest` can reuse it; a later direct `neoj download <problem URL>`
+clears it. See [Download sample tests](../how-to/download-samples.md#choose-a-problem-from-a-contest).
+
+Contests that are unavailable, have not started, or expose no problems report
+an actionable error instead of an empty list. Codeforces gym and group
+contests are not supported.
+
 ### `open`
 
 Opens the page for the problem recorded by the last successful download, so run
 `neoj download <url>` first.
 
-| Option                | Description                                          |
-| --------------------- | ---------------------------------------------------- |
-| `-c`, `--contest`     | Open the contest page of the current problem.        |
-| `-s`, `--submissions` | Open your own submissions for the current problem.   |
-| `--clip`              | Copy the URL to the clipboard instead of opening it. |
-| `--url`               | Print the URL instead of opening it.                 |
+| Option                | Description                                                       |
+| --------------------- | ----------------------------------------------------------------- |
+| `-c`, `--contest`     | Open the recorded contest page, or the current problem's contest. |
+| `-s`, `--submissions` | Open your own submissions for the current problem.                |
+| `--clip`              | Copy the URL to the clipboard instead of opening it.              |
+| `--url`               | Print the URL instead of opening it.                              |
 
 `--contest` and `--submissions` cannot be combined, and neither can `--clip` and
 `--url`.
 
-| Target          | AtCoder                                                                  | yukicoder                                                                                                                        | ShareOJ                                                                                         |
-| --------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| (default)       | The problem page.                                                        | The problem page.                                                                                                                | The problem page.                                                                               |
-| `--contest`     | `https://atcoder.jp/contests/<contestId>`                                | The contest that published the problem, resolved through the public API.                                                         | The contest page of a contest problem; a standalone problem reports that it is unknown.         |
-| `--submissions` | `https://atcoder.jp/contests/<contestId>/submissions/me?f.Task=<taskId>` | The problem's own submissions page (`/problems/no/<n>/submissions` or `/problems/<id>/submissions`) with `my_submission=enabled` | The problem's own submissions view (`?view=my-submissions`), narrowed to the label in a contest |
+| Target          | AtCoder                                                                  | yukicoder                                                                                                                        | ShareOJ                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| (default)       | The problem page.                                                        | The problem page.                                                                                                                | The problem page.                                                                                                           |
+| `--contest`     | `https://atcoder.jp/contests/<contestId>`                                | The contest that published the problem, resolved through the public API.                                                         | The recorded contest, or the contest of a contest problem URL; a standalone problem without one reports that it is unknown. |
+| `--submissions` | `https://atcoder.jp/contests/<contestId>/submissions/me?f.Task=<taskId>` | The problem's own submissions page (`/problems/no/<n>/submissions` or `/problems/<id>/submissions`) with `my_submission=enabled` | The problem's own submissions view (`?view=my-submissions`), narrowed to the label in a contest                             |
 
-AtCoder URLs are derived from the problem URL. yukicoder does not record the
-contest in the problem URL, so `--contest` asks the public API; it needs network
-access, and a problem that belongs to no contest cannot be opened this way. When
-a problem appears in several contests, the API reports only one of them.
+When the problem was downloaded with `neoj contest`, `--contest` opens the
+recorded contest page. Otherwise it is derived from the problem URL. AtCoder and
+Codeforces contests are derived offline. yukicoder does not record the contest
+in the problem URL, so `--contest` asks the public API; it needs network access,
+and a problem that belongs to no contest cannot be opened this way. When a
+problem appears in several contests, the API reports only one of them.
 
 AOJ problems support only the default target: `--contest` and `--submissions`
 report that they are not supported for AOJ yet. Codeforces supports `--contest`
-but not `--submissions`. ShareOJ needs a recorded contest problem URL for
-`--contest`, and its `--submissions` view requires a browser login.
+but not `--submissions`. ShareOJ uses the recorded contest URL for `--contest`
+when there is one, and otherwise needs a contest problem URL; its `--submissions`
+view requires a browser login.
 
 If the browser cannot be started, the URL is printed so it can be opened by
 hand and the command exits with `1`.
@@ -467,14 +497,14 @@ examples. PowerShell completion requires `pwsh` 7.2 or later.
 
 ## Files
 
-| Path                 | Description                                                                                                                                                                                        |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<testcase.folder>/` | Sample and handmade inputs and outputs; `test/` by default.                                                                                                                                        |
-| `.neoj/build/`       | Compiled programs, one directory per cache key when `test.cache` is enabled; shared by `test` and `run`. Delete with `neoj prune`.                                                                 |
-| `.neoj/problem.json` | URL of the last successful download. AtCoder also stores its contest window; yukicoder stores only the URL. `neoj d blank` removes it, while `neoj d blank/<id>` stores a blank key without a URL. |
-| `.neoj/stash/`       | Per-problem snapshots of `source.folder` and the test-case directory.                                                                                                                              |
-| `neoj.toml`          | Project configuration.                                                                                                                                                                             |
-| `~/.neoj.toml`       | Global configuration.                                                                                                                                                                              |
+| Path                 | Description                                                                                                                                                                                                                                                          |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<testcase.folder>/` | Sample and handmade inputs and outputs; `test/` by default.                                                                                                                                                                                                          |
+| `.neoj/build/`       | Compiled programs, one directory per cache key when `test.cache` is enabled; shared by `test` and `run`. Delete with `neoj prune`.                                                                                                                                   |
+| `.neoj/problem.json` | URL of the last successful download. AtCoder also stores its contest window; yukicoder stores only the URL. A download made with `neoj contest` also records the contest URL. `neoj d blank` removes it, while `neoj d blank/<id>` stores a blank key without a URL. |
+| `.neoj/stash/`       | Per-problem snapshots of `source.folder` and the test-case directory.                                                                                                                                                                                                |
+| `neoj.toml`          | Project configuration.                                                                                                                                                                                                                                               |
+| `~/.neoj.toml`       | Global configuration.                                                                                                                                                                                                                                                |
 
 `neoj` does not download or update `neoj.toml`; it only reads it. See the
 [configuration reference](configuration.md) for keys and defaults.

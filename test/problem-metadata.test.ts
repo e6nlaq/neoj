@@ -96,6 +96,58 @@ describe("saveProblemMetadata", () => {
         });
     });
 
+    it("writes and reads a canonical contest URL", async () => {
+        const projectRoot = await createProject();
+
+        await saveProblemMetadata(projectRoot, {
+            url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            contestUrl: "https://atcoder.jp/contests/abc300/tasks",
+        });
+
+        await expect(Bun.file(join(projectRoot, ".neoj", "problem.json")).json()).resolves.toEqual({
+            url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            contestUrl: "https://atcoder.jp/contests/abc300",
+        });
+        await expect(readProblemMetadata(projectRoot)).resolves.toEqual({
+            url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            contestUrl: "https://atcoder.jp/contests/abc300",
+        });
+    });
+
+    it("clears a recorded contest URL on a direct download", async () => {
+        const projectRoot = await createProject();
+        await saveProblemMetadata(projectRoot, {
+            url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            contestUrl: "https://atcoder.jp/contests/abc300",
+        });
+
+        await saveProblemMetadata(projectRoot, createProblem());
+
+        await expect(readProblemMetadata(projectRoot)).resolves.not.toHaveProperty("contestUrl");
+    });
+
+    it("rejects a contest URL that is not a supported contest page", async () => {
+        const projectRoot = await createProject();
+
+        await expect(
+            saveProblemMetadata(projectRoot, {
+                url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+                contestUrl: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            }),
+        ).rejects.toThrow("Invalid contest URL");
+    });
+
+    it("rejects a contest URL in a blank workspace", async () => {
+        const projectRoot = await createProject();
+
+        await expect(
+            saveProblemMetadata(projectRoot, {
+                key: { platform: "blank", slug: "scratch" },
+                contestUrl: "https://atcoder.jp/contests/abc300",
+            }),
+        ).rejects.toThrow("A blank workspace cannot record a contest URL.");
+    });
+
     it("rejects a partial contest window", async () => {
         const projectRoot = await createProject();
 
@@ -175,6 +227,49 @@ describe("removeProblemMetadata", () => {
         await mkdir(metadataPath, { recursive: true });
 
         await expect(removeProblemMetadata(projectRoot)).rejects.toThrow("is not a regular file");
+    });
+});
+
+describe("contest URL metadata", () => {
+    it("canonicalizes a contest URL read from disk", () => {
+        expect(
+            parseProblemMetadata(
+                {
+                    url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+                    contestUrl: "https://atcoder.jp/contests/abc300/tasks",
+                },
+                "problem.json",
+            ),
+        ).toEqual({
+            url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            contestUrl: "https://atcoder.jp/contests/abc300",
+        });
+    });
+
+    it("rejects a contest URL without a problem URL", () => {
+        expect(() =>
+            parseProblemMetadata(
+                {
+                    key: { platform: "blank", slug: "scratch" },
+                    contestUrl: "https://atcoder.jp/contests/abc300",
+                },
+                "problem.json",
+            ),
+        ).toThrow("cannot record a contest URL without a problem URL");
+    });
+
+    it("rejects an empty or non-string contest URL", () => {
+        for (const contestUrl of ["", 1, null]) {
+            expect(() =>
+                parseProblemMetadata(
+                    {
+                        url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+                        contestUrl,
+                    },
+                    "problem.json",
+                ),
+            ).toThrow("must contain a contest URL");
+        }
     });
 });
 

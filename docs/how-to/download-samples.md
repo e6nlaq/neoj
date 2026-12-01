@@ -58,6 +58,41 @@ sample-check feature, not in the statement, is downloaded without sample files.
 A contest problem cannot be resolved before the contest starts, because the API
 hides its ID from anonymous viewers.
 
+## Choose a problem from a contest
+
+```bash
+neoj contest https://atcoder.jp/contests/abc300
+neoj c https://codeforces.com/contest/1900
+neoj c https://yukicoder.me/contests/500
+neoj c https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN
+neoj c <problem-url>       # list that problem's contest
+neoj c --problem B         # skip the prompt and choose B
+```
+
+`neoj contest` (`neoj c`) fetches the contest's problem list and shows it in
+an interactive selector. Each choice is `A - <title>`; the current problem is
+marked `(current)` and starts selected when it belongs to the contest. Choosing
+a problem downloads it with the same steps as `neoj download`, including
+replacing the test-case folder and reapplying the template.
+
+Supported contests are AtCoder, Codeforces (regular contests only), yukicoder,
+and ShareOJ. A contest URL or a problem URL may be passed; a problem URL also
+selects that problem first. When the URL is omitted, `neoj` uses the contest
+recorded by the previous `neoj contest`, then derives the contest from the
+recorded problem URL. Pass `--problem <label>` (case-insensitive, for example
+`b`) to download without the prompt; it is required when standard input is
+not a terminal. Pressing Ctrl-C or Esc cancels without downloading.
+
+A successful contest download records the contest URL in
+`.neoj/problem.json`, so the next `neoj c` opens the same contest and
+`neoj open --contest` opens that page. A direct `neoj download <problem-url>`
+clears the recorded contest URL.
+
+A contest that has not started, is not public, or exposes no problems reports
+an error instead of a list. Codeforces gym and group contests, AOJ, and
+ShareOJ standalone problems are not supported; download a standalone problem
+directly with `neoj download <url>`.
+
 ## Start without a problem
 
 ```bash
@@ -107,7 +142,8 @@ repository root, so you can run it from a subdirectory of the project.
 5. Restores the downloaded problem's stash when `stash.auto_apply = true`, the
    problem changed, and a stash exists.
 6. Records the problem URL in `.neoj/problem.json`. For AtCoder, the contest
-   window is recorded as well; yukicoder problems store only the URL.
+   window is recorded as well; yukicoder problems store only the URL. A download
+   made with `neoj contest` also records the contest URL.
 
 `neoj d blank` skips the fetch and the stash restore, and removes
 `.neoj/problem.json` after the template has been applied. `neoj d blank/<id>`

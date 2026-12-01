@@ -43,6 +43,7 @@ Build `neoj` as a modern, feature-rich alternative to `oj`, the competitive-prog
 - Commander supplies command names, aliases, options, and arguments automatically. Add static values in `getCompletionHints()`: option values keyed by long flag (`--service`, `--method`) and argument values keyed by `command path:argument name` (`completions:shell`). Derive those values from shared data (`platforms`, `yukicoderLoginMethods`) instead of duplicating lists.
 - Completion behavior is part of the UX: include aliases, do not fall back to file completion, and attach descriptions where the shell supports them (fish, zsh, PowerShell; bash cannot show them). PowerShell targets `pwsh` 7.2+; Windows PowerShell 5.1 is unsupported.
 - Tests in `test/completions.test.ts` assert the model contents and required script elements; do not add full-script snapshots. Exercise generated scripts in real shells when available (Git Bash, `pwsh`). Dot-sourcing a `.txt` file in PowerShell registers completers in a temporary scope, so use a `.ps1` file or pipe the script into `Invoke-Expression` when testing.
+- Keep interactive prompt imports lazy inside the action or prompt function. `createProgram()` is shared with completion generation, so a static `@inquirer/prompts` import makes completions load the prompt library and depend on test mocks for every export.
 - Update `docs/how-to/setup-completions.md`, `docs/reference/cli.md`, and the README in the same change that alters the completion command, supported shells, or candidates.
 
 ## Validation
@@ -106,6 +107,7 @@ The Lefthook pre-commit hook runs formatting, lint, and typecheck. Commit messag
 - `npm pack` does not rewrite specifiers, and npm does not understand the `workspace:` protocol (it is a pnpm/Bun extension): pin every cross-package `@neoj/*` dependency to the exact released version so Bun and npm both link the workspace and the published manifests stay installable. Local install tests must also pass the platform tarball explicitly, because the pinned version is not on the registry before the release.
 - `actions/upload-artifact` drops the executable bit. Compile the binaries in one job and publish them from another only after `chmod 0755` (and `test -x`), otherwise `npm publish` ships the platform package with a 0644 binary and the launcher fails with `EACCES`.
 - `bun build --compile --bytecode` needs `--format=esm` when the entry uses top-level await, which `src/index.ts` does. Compile with `--format=esm --minify --bytecode` and disable the autoload flags so a stray `bunfig.toml`, `.env`, or `package.json` next to the binary cannot change its behavior.
+- `mock.module()` is process-global across test files. When mocking `@inquirer/prompts`, include every export the imported command tree uses (`confirm`, `input`, `password`, `select`); an incomplete mock can fail an unrelated test such as completions depending on file order.
 
 ## Response
 

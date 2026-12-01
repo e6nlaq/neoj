@@ -22,6 +22,7 @@ describe("buildCompletionModel", () => {
         expect(model.commands.map((command) => command.name)).toEqual([
             "init",
             "download",
+            "contest",
             "open",
             "handmade",
             "generate",
@@ -183,7 +184,7 @@ describe("renderCompletion", () => {
         const script = renderCompletion(model, "bash");
 
         expect(script).toContain("complete -F _neoj_completion neoj");
-        expect(script).toContain("d|open|o|handmade|h|generate|g|login");
+        expect(script).toContain("d|contest|c|open|o|handmade|h|generate|g|login");
         expect(script).toContain('"login atcoder"');
         expect(script).toContain('"login yukicoder"');
         expect(script).toContain("token api-key");

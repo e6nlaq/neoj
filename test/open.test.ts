@@ -22,14 +22,14 @@ afterEach(async () => {
     }
 });
 
-async function createProject(problemUrl?: string): Promise<string> {
+async function createProject(problemUrl?: string, contestUrl?: string): Promise<string> {
     testRoot = await mkdtemp(join(tmpdir(), "neoj-open-test-"));
     await Bun.write(join(testRoot, "neoj.toml"), "");
     if (problemUrl !== undefined) {
         await mkdir(join(testRoot, ".neoj"));
         await Bun.write(
             join(testRoot, ".neoj", "problem.json"),
-            `${JSON.stringify({ url: problemUrl })}\n`,
+            `${JSON.stringify({ url: problemUrl, ...(contestUrl === undefined ? {} : { contestUrl }) })}\n`,
         );
     }
     process.chdir(testRoot);
@@ -195,6 +195,18 @@ describe("openProblem", () => {
         await openProblem("contest", "browser", { openUrl });
 
         expect(opened).toEqual(["https://atcoder.jp/contests/abc300"]);
+    });
+
+    it("prefers the contest URL recorded by neoj contest", async () => {
+        await createProject(
+            "https://www.share-oj.net/problems/04N9rxR9eGNCjAvBNfjU8Z",
+            "https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN",
+        );
+        const { opened, openUrl } = captureOpenedUrls();
+
+        await openProblem("contest", "browser", { openUrl });
+
+        expect(opened).toEqual(["https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN"]);
     });
 
     it("reports when the browser could not be started", async () => {

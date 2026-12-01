@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
+import { parseContestUrl } from "@neoj/api/contest";
 import type { ProblemKey } from "@neoj/api/problem";
 import { deriveProblemKey } from "@neoj/api/problem-key";
 
@@ -23,6 +24,11 @@ export interface ProblemMetadata {
      * blank workspaces. Omitted when the key can be derived from `url` offline.
      */
     key?: ProblemKey;
+    /**
+     * The contest the problem was chosen from with `neoj contest`. Direct
+     * downloads omit it, so `neoj open --contest` derives the URL again.
+     */
+    contestUrl?: string;
     contestrange?: { start: string; end: string };
 }
 
@@ -90,7 +96,7 @@ export function parseProblemMetadata(value: unknown, path: string): ProblemMetad
         throw new Error(`Problem metadata "${path}" must contain a JSON object.`);
     }
 
-    const { url, key, contestrange } = value as Record<string, unknown>;
+    const { url, key, contestUrl, contestrange } = value as Record<string, unknown>;
     if (url !== undefined && (typeof url !== "string" || url.length === 0)) {
         throw new Error(`Problem metadata "${path}" must contain a problem URL.`);
     }
@@ -116,6 +122,25 @@ export function parseProblemMetadata(value: unknown, path: string): ProblemMetad
     // Only a blank workspace may omit the URL; every real problem needs one.
     if (url === undefined && !isBlankProblemKey(problemKey)) {
         throw new Error(`Problem metadata "${path}" must contain a problem URL.`);
+    }
+
+    let storedContestUrl: string | undefined;
+    if (contestUrl !== undefined) {
+        if (typeof contestUrl !== "string" || contestUrl.length === 0) {
+            throw new Error(`Problem metadata "${path}" must contain a contest URL.`);
+        }
+        if (url === undefined) {
+            throw new Error(
+                `Problem metadata "${path}" cannot record a contest URL without a problem URL.`,
+            );
+        }
+        try {
+            storedContestUrl = parseContestUrl(contestUrl).url;
+        } catch (error) {
+            throw new Error(`Problem metadata "${path}" has an invalid contest URL.`, {
+                cause: error,
+            });
+        }
     }
 
     let range: { start: string; end: string } | undefined;
@@ -146,6 +171,9 @@ export function parseProblemMetadata(value: unknown, path: string): ProblemMetad
     }
     if (problemKey !== undefined) {
         metadata.key = problemKey;
+    }
+    if (storedContestUrl !== undefined) {
+        metadata.contestUrl = storedContestUrl;
     }
     if (range !== undefined) {
         metadata.contestrange = range;
@@ -228,6 +256,8 @@ export async function removeProblemMetadata(projectRoot: string): Promise<void> 
 export interface ProblemMetadataInput {
     url?: string;
     key?: ProblemKey;
+    /** The contest URL to record for `neoj contest`; omitted by direct downloads. */
+    contestUrl?: string;
     startTime?: Temporal.Instant;
     endTime?: Temporal.Instant;
 }
@@ -244,6 +274,18 @@ export async function saveProblemMetadata(
         (problem.startTime !== undefined || problem.endTime !== undefined)
     ) {
         throw new Error("A blank workspace cannot record a contest range.");
+    }
+
+    let contestUrl: string | undefined;
+    if (problem.contestUrl !== undefined) {
+        if (problem.url === undefined) {
+            throw new Error("A blank workspace cannot record a contest URL.");
+        }
+        try {
+            contestUrl = parseContestUrl(problem.contestUrl).url;
+        } catch (error) {
+            throw new Error(`Invalid contest URL "${problem.contestUrl}".`, { cause: error });
+        }
     }
 
     const metadataDirectory = getMetadataDirectory(projectRoot);
@@ -277,6 +319,9 @@ export async function saveProblemMetadata(
     }
     if (problem.key !== undefined) {
         metadata.key = problem.key;
+    }
+    if (contestUrl !== undefined) {
+        metadata.contestUrl = contestUrl;
     }
     if ((problem.startTime === undefined) !== (problem.endTime === undefined)) {
         throw new Error("Problem contest range requires both a start and an end time.");

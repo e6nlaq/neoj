@@ -1,6 +1,7 @@
 import { Command } from "@commander-js/extra-typings";
 import { buildAtCoderContestUrl, buildAtCoderSubmissionsUrl } from "@neoj/api/atcoder";
 import { buildCodeforcesContestUrl, extractCodeforcesProblemRoute } from "@neoj/api/codeforces";
+import { parseContestUrl } from "@neoj/api/contest";
 import {
     buildShareOjContestSubmissionsUrl,
     buildShareOjContestUrl,
@@ -106,7 +107,10 @@ export async function openProblem(
         throw new Error(describeNoProblemUrl(metadata));
     }
 
-    const url = await resolveOpenUrl(target, metadata.url, options);
+    const url =
+        target === "contest" && metadata.contestUrl !== undefined
+            ? parseContestUrl(metadata.contestUrl).url
+            : await resolveOpenUrl(target, metadata.url, options);
     const completed =
         output === "clipboard"
             ? await (options.copyUrl ?? copyToClipboard)(url)

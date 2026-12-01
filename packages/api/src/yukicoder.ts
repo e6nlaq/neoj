@@ -1,6 +1,7 @@
 import { parse, type HTMLElement } from "node-html-parser";
 import * as v from "valibot";
 
+import type { ContestInfo, ContestProblem } from "./contest.js";
 import { isTimeoutError } from "./errors.js";
 import type { Problem, ProblemSample } from "./problem.js";
 import { USER_AGENT } from "./user-agent.js";
@@ -272,6 +273,87 @@ export function buildYukicoderSubmissionsUrl(value: string): URL {
     return submissionsUrl;
 }
 
+/** Parse a yukicoder contest page URL, including its subpages. */
+export function parseYukicoderContestUrl(value: string): { id: string; url: string } {
+    const contestUrl = new URL(value);
+    if (contestUrl.origin !== YUKICODER_ORIGIN || contestUrl.username || contestUrl.password) {
+        throw new TypeError(`Expected a yukicoder contest URL: "${value}".`);
+    }
+
+    const match = /^\/contests\/(\d+)(?:\/.*)?\/?$/u.exec(contestUrl.pathname);
+    if (match?.[1] === undefined) {
+        throw new TypeError(`Expected a yukicoder contest URL: "${value}".`);
+    }
+
+    return {
+        id: match[1],
+        url: new URL(`/contests/${match[1]}`, YUKICODER_ORIGIN).href,
+    };
+}
+
+function parseYukicoderContestName(document: ReturnType<typeof parse>): string | undefined {
+    const title = document.querySelector("title")?.textContent.trim();
+    if (title === undefined || title === "") {
+        return undefined;
+    }
+
+    const name = title.replace(/\s*-\s*yukicoder$/iu, "").trim();
+    return name === "" ? undefined : name;
+}
+
+/** Parse the problem table from a yukicoder contest page. */
+export function parseYukicoderContestPage(html: string, contestId: string): ContestInfo {
+    const document = parse(html);
+    const table = document.querySelector("table.contest-problems-table");
+    if (table === null) {
+        throw new Error(
+            "yukicoder contest problem table was not found. The contest may not have started yet, or its problems may not be visible.",
+        );
+    }
+
+    const problems: ContestProblem[] = [];
+    const seen = new Set<string>();
+    for (const row of table.querySelectorAll("tr")) {
+        const label = row.querySelector(".col-index")?.textContent.trim() ?? "";
+        // The cell reads "No.5008"; only the number is used when the title has
+        // no link to copy.
+        const numberText = row.querySelector(".col-no")?.textContent.trim() ?? "";
+        const number = /(\d+)/u.exec(numberText)?.[1] ?? "";
+        const titleAnchor = row.querySelector(".col-title a[href]");
+        const titleSpan = row.querySelector(".col-title .problem-title");
+        const title =
+            titleSpan?.textContent.trim() ||
+            titleSpan?.getAttribute("data-original-title")?.trim() ||
+            titleAnchor?.textContent.trim() ||
+            "";
+        const href =
+            titleAnchor?.getAttribute("href") ?? (number === "" ? "" : `/problems/no/${number}`);
+        if (label === "" || href === "") {
+            continue;
+        }
+
+        const url = new URL(href, YUKICODER_ORIGIN).href;
+        if (seen.has(url)) {
+            continue;
+        }
+        seen.add(url);
+
+        problems.push({ label, title: title === "" ? label : title, url });
+    }
+
+    if (problems.length === 0) {
+        throw new Error(
+            `The yukicoder contest "${contestId}" has no problems in its problem table. The contest may not have started yet, or its problems may not be visible.`,
+        );
+    }
+
+    return {
+        url: new URL(`/contests/${contestId}`, YUKICODER_ORIGIN).href,
+        name: parseYukicoderContestName(document),
+        problems,
+    };
+}
+
 /**
  * Resolve the contest page of a problem.
  *
@@ -361,6 +443,22 @@ function parseProblem(html: string, url: string): YukicoderProblem {
 
 /** yukicoder problem, login, language, and submission requests. */
 export class YukicoderClient {
+    /** Fetch a contest's problem table. */
+    async getContest(contestId: string): Promise<ContestInfo> {
+        if (!/^\d+$/u.test(contestId)) {
+            throw new TypeError(`Invalid yukicoder contest ID: "${contestId}".`);
+        }
+
+        const response = await request(`${YUKICODER_ORIGIN}/contests/${contestId}`, {
+            headers: { "User-Agent": USER_AGENT },
+        });
+        if (!response.ok) {
+            throw new Error(`yukicoder contest request failed (${response.status}).`);
+        }
+
+        return parseYukicoderContestPage(await response.text(), contestId);
+    }
+
     /** Fetch a problem page and parse its samples. */
     async getProblem(url: string): Promise<YukicoderProblem> {
         const problemUrl = parseYukicoderProblemUrl(url);

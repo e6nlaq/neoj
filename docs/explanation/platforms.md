@@ -34,8 +34,8 @@ authenticate differently:
 
 Every credential is verified before `neoj` saves it.
 
-Aizu Online Judge (AOJ) is a download-only problem source. Its URLs are accepted
-by `download` and the other URL-driven commands, but it is not part of the login
+Aizu Online Judge (AOJ) is a download-only problem source. `neoj download`
+accepts its URLs, but it has no contest source and is not part of the login
 registry above: there is no session to check, and submissions are not automated
 yet.
 
@@ -53,6 +53,30 @@ Cloudflare or RCPC browser check; `neoj` detects that response and stops with
 instructions instead of retrying, and it never runs a headless browser.
 Cloudflare also redirects every automated POST to `/`, so submissions stay in
 the browser: `neoj submit` prints the submission page instead of posting.
+
+## Listing contest problems
+
+`neoj contest` needs a second, smaller registry: one contest source per
+platform, each knowing how to turn a contest ID into an ordered problem list.
+The source returns labels, titles, and problem URLs; the command handles the
+selector and then delegates to the normal download path. The contest URL is
+stored in `.neoj/problem.json` only after a successful download.
+
+- AtCoder scrapes the contest's tasks page with the saved session when one
+  exists, because some contests hide their tasks from signed-out visitors.
+- Codeforces scrapes the regular contest page's problem table. Gym and group
+  contests are rejected rather than guessed at.
+- yukicoder scrapes the contest page's problem table; its public API does not
+  expose a usable contest problem list.
+- ShareOJ uses the official public API and maps the ordered problems to the
+  contest problem labels (`A`, `B`, ..., `AA`, ...).
+
+Contest lists are not cached: `neoj contest` asks again so that a contest that
+has just started, or a task that was added, is visible immediately. A contest
+that is unavailable or not public produces an actionable error instead of an
+empty selector.
+
+AOJ remains download-only and has no contest source.
 
 ## Terminology
 

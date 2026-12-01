@@ -20,6 +20,7 @@ mock.module("@inquirer/prompts", () => ({
     confirm: confirmPrompt,
     input: inputPrompt,
     password: passwordPrompt,
+    select: mock(async () => ""),
 }));
 
 const { getShareOjAuth, loginToShareOj } = await import("@/feature/login/shareoj");
