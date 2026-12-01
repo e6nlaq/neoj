@@ -9,6 +9,7 @@ import {
     describeNoProblemUrl,
     getProblemKey,
     noRecordedProblemMessage,
+    normalizeProblemTitle,
     parseBlankWorkspaceArgument,
     parseProblemMetadata,
     readProblemMetadata,
@@ -351,5 +352,72 @@ describe("blank workspaces", () => {
             '"blank/scratch" is a blank workspace with no problem URL. Run "neoj download <url>" to work on a problem.',
         );
         expect(describeNoProblemUrl(createProblem())).toBe(noRecordedProblemMessage);
+    });
+});
+describe("problem title and contest name metadata", () => {
+    it("normalizes the platform suffix and records the contest name", async () => {
+        const projectRoot = await createProject();
+
+        await saveProblemMetadata(projectRoot, {
+            url: "https://yukicoder.me/problems/no/480",
+            title: " No.480 合計 - yukicoder ",
+            contestUrl: "https://yukicoder.me/contests/253",
+            contestName: "yukicoder contest 253",
+        });
+
+        await expect(Bun.file(join(projectRoot, ".neoj", "problem.json")).json()).resolves.toEqual({
+            url: "https://yukicoder.me/problems/no/480",
+            title: "No.480 合計",
+            contestUrl: "https://yukicoder.me/contests/253",
+            contestName: "yukicoder contest 253",
+        });
+    });
+
+    it("strips only the platform suffix", () => {
+        expect(normalizeProblemTitle("A - N-choice question")).toBe("A - N-choice question");
+        expect(normalizeProblemTitle("No.480 合計 - yukicoder")).toBe("No.480 合計");
+        expect(normalizeProblemTitle("Tasks - AtCoder")).toBe("Tasks");
+    });
+
+    it("rejects a title without a problem URL", () => {
+        expect(() =>
+            parseProblemMetadata(
+                { key: { platform: "blank", slug: "scratch" }, title: "Two Sum" },
+                "problem.json",
+            ),
+        ).toThrow("cannot record a problem title without a problem URL");
+    });
+
+    it("rejects an empty or non-string title", () => {
+        for (const title of ["", 1, null]) {
+            expect(() =>
+                parseProblemMetadata(
+                    { url: "https://atcoder.jp/contests/abc300/tasks/abc300_a", title },
+                    "problem.json",
+                ),
+            ).toThrow("must contain a problem title");
+        }
+    });
+
+    it("rejects a contest name without a contest URL", () => {
+        expect(() =>
+            parseProblemMetadata(
+                {
+                    url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+                    contestName: "AtCoder Beginner Contest 300",
+                },
+                "problem.json",
+            ),
+        ).toThrow("cannot record a contest name without a contest URL");
+        expect(() =>
+            parseProblemMetadata(
+                {
+                    url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+                    contestUrl: "https://atcoder.jp/contests/abc300",
+                    contestName: "",
+                },
+                "problem.json",
+            ),
+        ).toThrow("must contain a contest name");
     });
 });

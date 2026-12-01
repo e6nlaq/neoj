@@ -24,6 +24,7 @@ describe("buildCompletionModel", () => {
             "download",
             "contest",
             "open",
+            "pwd",
             "handmade",
             "generate",
             "login",
@@ -184,7 +185,7 @@ describe("renderCompletion", () => {
         const script = renderCompletion(model, "bash");
 
         expect(script).toContain("complete -F _neoj_completion neoj");
-        expect(script).toContain("d|contest|c|open|o|handmade|h|generate|g|login");
+        expect(script).toContain("d|contest|c|open|o|pwd|handmade|h|generate|g|login");
         expect(script).toContain('"login atcoder"');
         expect(script).toContain('"login yukicoder"');
         expect(script).toContain("token api-key");

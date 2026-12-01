@@ -236,7 +236,10 @@ describe("runContest", () => {
 
         expect(initialUrl).toBe(atCoderProblemUrl);
         expect(downloadedUrl).toBe(atCoderProblemUrlB);
-        expect(downloadOptions).toEqual({ contestUrl: atCoderContestUrl });
+        expect(downloadOptions).toEqual({
+            contestUrl: atCoderContestUrl,
+            contestName: "AtCoder Beginner Contest 300",
+        });
     });
 
     it("preselects the current problem when no URL is given", async () => {

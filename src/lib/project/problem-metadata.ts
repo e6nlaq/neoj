@@ -25,10 +25,17 @@ export interface ProblemMetadata {
      */
     key?: ProblemKey;
     /**
+     * The problem title recorded at download time, without the platform
+     * suffix a page title carries (such as " - yukicoder").
+     */
+    title?: string;
+    /**
      * The contest the problem was chosen from with `neoj contest`. Direct
      * downloads omit it, so `neoj open --contest` derives the URL again.
      */
     contestUrl?: string;
+    /** The contest name recorded with `contestUrl` by `neoj contest`. */
+    contestName?: string;
     contestrange?: { start: string; end: string };
 }
 
@@ -38,6 +45,18 @@ function getMetadataDirectory(projectRoot: string): string {
 
 /** The same shape the stash layout accepts for a platform and slug segment. */
 const KEY_SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
+
+/**
+ * Strip the suffix a platform page title carries, such as ` - yukicoder`.
+ *
+ * The title is recorded once at download time so `neoj pwd` shows the same
+ * string offline. A title that is only a suffix is kept as it is.
+ */
+export function normalizeProblemTitle(title: string): string {
+    const trimmed = title.trim();
+    const stripped = trimmed.replace(/\s+-\s+(?:AtCoder|yukicoder)$/u, "").trim();
+    return stripped === "" ? trimmed : stripped;
+}
 
 /** Whether a key belongs to a blank workspace rather than a downloaded problem. */
 export function isBlankProblemKey(key: ProblemKey | undefined): boolean {
@@ -96,7 +115,10 @@ export function parseProblemMetadata(value: unknown, path: string): ProblemMetad
         throw new Error(`Problem metadata "${path}" must contain a JSON object.`);
     }
 
-    const { url, key, contestUrl, contestrange } = value as Record<string, unknown>;
+    const { url, key, title, contestUrl, contestName, contestrange } = value as Record<
+        string,
+        unknown
+    >;
     if (url !== undefined && (typeof url !== "string" || url.length === 0)) {
         throw new Error(`Problem metadata "${path}" must contain a problem URL.`);
     }
@@ -124,6 +146,19 @@ export function parseProblemMetadata(value: unknown, path: string): ProblemMetad
         throw new Error(`Problem metadata "${path}" must contain a problem URL.`);
     }
 
+    let storedTitle: string | undefined;
+    if (title !== undefined) {
+        if (typeof title !== "string" || title.length === 0) {
+            throw new Error(`Problem metadata "${path}" must contain a problem title.`);
+        }
+        if (url === undefined) {
+            throw new Error(
+                `Problem metadata "${path}" cannot record a problem title without a problem URL.`,
+            );
+        }
+        storedTitle = title;
+    }
+
     let storedContestUrl: string | undefined;
     if (contestUrl !== undefined) {
         if (typeof contestUrl !== "string" || contestUrl.length === 0) {
@@ -141,6 +176,19 @@ export function parseProblemMetadata(value: unknown, path: string): ProblemMetad
                 cause: error,
             });
         }
+    }
+
+    let storedContestName: string | undefined;
+    if (contestName !== undefined) {
+        if (typeof contestName !== "string" || contestName.length === 0) {
+            throw new Error(`Problem metadata "${path}" must contain a contest name.`);
+        }
+        if (storedContestUrl === undefined) {
+            throw new Error(
+                `Problem metadata "${path}" cannot record a contest name without a contest URL.`,
+            );
+        }
+        storedContestName = contestName;
     }
 
     let range: { start: string; end: string } | undefined;
@@ -172,8 +220,14 @@ export function parseProblemMetadata(value: unknown, path: string): ProblemMetad
     if (problemKey !== undefined) {
         metadata.key = problemKey;
     }
+    if (storedTitle !== undefined) {
+        metadata.title = storedTitle;
+    }
     if (storedContestUrl !== undefined) {
         metadata.contestUrl = storedContestUrl;
+    }
+    if (storedContestName !== undefined) {
+        metadata.contestName = storedContestName;
     }
     if (range !== undefined) {
         metadata.contestrange = range;
@@ -256,8 +310,12 @@ export async function removeProblemMetadata(projectRoot: string): Promise<void> 
 export interface ProblemMetadataInput {
     url?: string;
     key?: ProblemKey;
+    /** The problem title; the platform suffix is removed before it is stored. */
+    title?: string;
     /** The contest URL to record for `neoj contest`; omitted by direct downloads. */
     contestUrl?: string;
+    /** The contest name recorded with `contestUrl`. */
+    contestName?: string;
     startTime?: Temporal.Instant;
     endTime?: Temporal.Instant;
 }
@@ -276,6 +334,17 @@ export async function saveProblemMetadata(
         throw new Error("A blank workspace cannot record a contest range.");
     }
 
+    let title: string | undefined;
+    if (problem.title !== undefined) {
+        if (problem.url === undefined) {
+            throw new Error("A blank workspace cannot record a problem title.");
+        }
+        const normalized = normalizeProblemTitle(problem.title);
+        if (normalized !== "") {
+            title = normalized;
+        }
+    }
+
     let contestUrl: string | undefined;
     if (problem.contestUrl !== undefined) {
         if (problem.url === undefined) {
@@ -286,6 +355,14 @@ export async function saveProblemMetadata(
         } catch (error) {
             throw new Error(`Invalid contest URL "${problem.contestUrl}".`, { cause: error });
         }
+    }
+
+    let contestName: string | undefined;
+    if (problem.contestName !== undefined) {
+        if (contestUrl === undefined) {
+            throw new Error("A contest name requires a contest URL.");
+        }
+        contestName = problem.contestName;
     }
 
     const metadataDirectory = getMetadataDirectory(projectRoot);
@@ -320,8 +397,14 @@ export async function saveProblemMetadata(
     if (problem.key !== undefined) {
         metadata.key = problem.key;
     }
+    if (title !== undefined) {
+        metadata.title = title;
+    }
     if (contestUrl !== undefined) {
         metadata.contestUrl = contestUrl;
+    }
+    if (contestName !== undefined) {
+        metadata.contestName = contestName;
     }
     if ((problem.startTime === undefined) !== (problem.endTime === undefined)) {
         throw new Error("Problem contest range requires both a start and an end time.");

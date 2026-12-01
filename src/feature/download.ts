@@ -145,6 +145,8 @@ export interface DownloadProblemOptions {
      * downloads omit it, which clears any previously recorded contest URL.
      */
     contestUrl?: string;
+    /** The contest name recorded with `contestUrl`; omitted when unknown. */
+    contestName?: string;
 }
 
 export async function downloadProblem(
@@ -246,6 +248,7 @@ export async function downloadProblem(
         await saveProblemMetadata(projectRoot, {
             ...result.problem,
             ...(options.contestUrl === undefined ? {} : { contestUrl: options.contestUrl }),
+            ...(options.contestName === undefined ? {} : { contestName: options.contestName }),
         });
     } catch (error) {
         try {

@@ -355,6 +355,7 @@ export async function runContest(options: ContestRunOptions = {}): Promise<void>
 
     await (options.download ?? downloadProblem)(selected.url, {
         contestUrl: resolution.route.url,
+        ...(contest.name === undefined ? {} : { contestName: contest.name }),
         ...(options.stderr === undefined ? {} : { stderr: options.stderr }),
     });
 }

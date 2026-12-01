@@ -305,6 +305,7 @@ describe("downloadProblem", () => {
 
         await expect(Bun.file(join(projectRoot, ".neoj", "problem.json")).json()).resolves.toEqual({
             url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            title: "A - Example",
             contestrange: {
                 start: "2026-10-30T00:00:00Z",
                 end: "2026-10-30T01:00:00Z",
@@ -366,6 +367,7 @@ describe("downloadProblem", () => {
         await expect(readProblemMetadata(projectRoot)).resolves.toEqual({
             url: "https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN/A",
             key: { platform: "shareoj", slug: "3sBzHki3excsv1h6ecBczO" },
+            title: "Welcome to ShareOJ!",
         });
     });
 
@@ -458,6 +460,7 @@ describe("downloadProblem", () => {
         await expect(readProblemMetadata(projectRoot)).resolves.toEqual({
             url: "https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN/A",
             key: { platform: "shareoj", slug: "3sBzHki3excsv1h6ecBczO" },
+            title: "Welcome to ShareOJ!",
         });
     });
 
@@ -521,6 +524,7 @@ describe("downloadProblem", () => {
         );
         await expect(Bun.file(join(projectRoot, ".neoj", "problem.json")).json()).resolves.toEqual({
             url: "https://yukicoder.me/problems/no/480",
+            title: "No.480 合計",
         });
     });
 
