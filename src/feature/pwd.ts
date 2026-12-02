@@ -300,7 +300,7 @@ export function createPwdCommand(): Command {
                     consola.warn(warning);
                 }
                 for (const line of formatPwd(info)) {
-                    process.stdout.write(`${line}\n`);
+                    consola.info(line);
                 }
             } catch (error) {
                 consola.error(error instanceof Error ? error.message : String(error));
