@@ -53,14 +53,14 @@ export const contestSources: Record<ContestPlatform, ContestSource> = {
         displayName: "Codeforces",
         fetchContest: (route) => new CodeforcesClient().getContest(route.id),
     },
-    yukicoder: {
-        name: "yukicoder",
-        displayName: "yukicoder",
-        fetchContest: (route) => new YukicoderClient().getContest(route.id),
-    },
     shareoj: {
         name: "shareoj",
         displayName: "ShareOJ",
         fetchContest: (route) => new ShareOjClient().getContest(route.id),
+    },
+    yukicoder: {
+        name: "yukicoder",
+        displayName: "yukicoder",
+        fetchContest: (route) => new YukicoderClient().getContest(route.id),
     },
 };

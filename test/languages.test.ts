@@ -279,13 +279,13 @@ describe("resolveLanguagesPlatform", () => {
             }),
         ).toBe("codeforces");
         expect(() => resolveLanguagesPlatform("aoj", undefined)).toThrow(
-            'Unsupported platform "aoj". Supported platforms: atcoder, yukicoder, shareoj, codeforces.',
+            'Unsupported platform "aoj". Supported platforms: atcoder, codeforces, shareoj, yukicoder.',
         );
     });
 
     it("asks for a platform when no problem is recorded", () => {
         expect(() => resolveLanguagesPlatform(undefined, undefined)).toThrow(
-            'No problem is recorded. Pass a platform: "neoj languages atcoder", "neoj languages yukicoder", "neoj languages shareoj", or "neoj languages codeforces".',
+            'No problem is recorded. Pass a platform: "neoj languages atcoder", "neoj languages codeforces", "neoj languages shareoj", or "neoj languages yukicoder".',
         );
     });
 });

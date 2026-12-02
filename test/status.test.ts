@@ -23,9 +23,9 @@ describe("getLoginStatuses", () => {
 
         await expect(getLoginStatuses({})).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
         expect(fetched).toBe(false);
     });
@@ -44,9 +44,9 @@ describe("getLoginStatuses", () => {
             getLoginStatuses({ atcoder: { revelSession: "saved-session" } }),
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-in" },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
         expect(requests).toEqual([
             {
@@ -70,9 +70,9 @@ describe("getLoginStatuses", () => {
                 status: "error",
                 error: "Failed to connect to AtCoder.",
             },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
     });
 
@@ -84,9 +84,9 @@ describe("getLoginStatuses", () => {
                 status: "error",
                 error: "Saved AtCoder authentication data is invalid.",
             },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
     });
 
@@ -101,9 +101,9 @@ describe("getLoginStatuses", () => {
             getLoginStatuses({ atcoder: { revelSession: "saved-session" } }, true),
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-in" },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
         expect(fetched).toBe(false);
     });
@@ -117,9 +117,9 @@ describe("getLoginStatuses", () => {
 
         await expect(getLoginStatuses({}, true)).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
         expect(fetched).toBe(false);
     });
@@ -132,9 +132,9 @@ describe("getLoginStatuses", () => {
                 status: "error",
                 error: "Saved AtCoder authentication data is invalid.",
             },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
     });
 
@@ -155,9 +155,9 @@ describe("getLoginStatuses", () => {
             }),
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-in" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-in" },
         ]);
         expect(requests).toEqual([
             {
@@ -174,9 +174,9 @@ describe("getLoginStatuses", () => {
             getLoginStatuses({ yukicoder: { method: "api-key", apiKey: "api-key" } }),
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-in" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-in" },
         ]);
     });
 
@@ -197,9 +197,9 @@ describe("getLoginStatuses", () => {
             }),
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
         expect(fetched).toBe(false);
     });
@@ -211,9 +211,9 @@ describe("getLoginStatuses", () => {
             getLoginStatuses({ yukicoder: { method: "api-key", apiKey: "api-key" } }),
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
     });
 
@@ -222,14 +222,14 @@ describe("getLoginStatuses", () => {
             getLoginStatuses({ yukicoder: { method: "token", token: "ysb_token" } }),
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
+            { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             {
                 platform: "yukicoder",
                 displayName: "yukicoder",
                 status: "error",
                 error: "Saved yukicoder authentication data is invalid.",
             },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
-            { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
         ]);
     });
 
@@ -245,14 +245,14 @@ describe("getLoginStatuses", () => {
             }),
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
+            { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             {
                 platform: "yukicoder",
                 displayName: "yukicoder",
                 status: "error",
                 error: "Failed to connect to yukicoder.",
             },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
-            { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
         ]);
     });
 
@@ -271,9 +271,9 @@ describe("getLoginStatuses", () => {
             ),
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
-            { platform: "yukicoder", displayName: "yukicoder", status: "logged-in" },
-            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-in" },
         ]);
         expect(fetched).toBe(false);
     });

@@ -5,6 +5,11 @@ import { consola } from "consola";
 import { platforms } from "@/feature/platforms";
 import { clearAuth, readAuth, removeAuth } from "@/lib/auth";
 
+/** Orders service names as the CLI lists them: ascending by name. */
+function compareServiceNames(a: string, b: string): number {
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
 function getDisplayName(name: string): string {
     return platforms.find((platform) => platform.name === name)?.displayName ?? name;
 }
@@ -12,7 +17,7 @@ function getDisplayName(name: string): string {
 export async function logoutServices(serviceNames?: readonly string[]): Promise<void> {
     const auth = await readAuth();
     if (serviceNames === undefined) {
-        const savedServices = Object.keys(auth);
+        const savedServices = Object.keys(auth).sort(compareServiceNames);
         if (savedServices.length === 0) {
             consola.info("No saved login information.");
             return;
@@ -33,7 +38,7 @@ export async function logoutServices(serviceNames?: readonly string[]): Promise<
         return;
     }
 
-    const uniqueServiceNames = [...new Set(serviceNames)];
+    const uniqueServiceNames = [...new Set(serviceNames)].sort(compareServiceNames);
     const unknownServices = uniqueServiceNames.filter(
         (name) => !platforms.some((platform) => platform.name === name),
     );

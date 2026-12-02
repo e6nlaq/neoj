@@ -1140,13 +1140,13 @@ describe("downloadProblem", () => {
 
     it("treats only the exact lowercase blank argument as a blank workspace", async () => {
         await expect(downloadProblem("BLANK")).rejects.toThrow(
-            "Expected a problem URL from a supported platform (AtCoder, yukicoder, Aizu Online Judge, Codeforces, ShareOJ).",
+            "Expected a problem URL from a supported platform (Aizu Online Judge, AtCoder, Codeforces, ShareOJ, yukicoder).",
         );
     });
 
     it("rejects unsupported problem URLs", async () => {
         await expect(downloadProblem("https://example.com/problems/no/480")).rejects.toThrow(
-            "Expected a problem URL from a supported platform (AtCoder, yukicoder, Aizu Online Judge, Codeforces, ShareOJ).",
+            "Expected a problem URL from a supported platform (Aizu Online Judge, AtCoder, Codeforces, ShareOJ, yukicoder).",
         );
     });
 });

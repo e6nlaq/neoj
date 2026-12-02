@@ -98,6 +98,6 @@ export function deriveProblemKey(url: string): ProblemKey {
     }
 
     throw new TypeError(
-        "Expected a problem URL from a supported platform (AtCoder, yukicoder, Aizu Online Judge, Codeforces, ShareOJ).",
+        "Expected a problem URL from a supported platform (Aizu Online Judge, AtCoder, Codeforces, ShareOJ, yukicoder).",
     );
 }

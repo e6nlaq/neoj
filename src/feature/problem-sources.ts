@@ -99,22 +99,16 @@ function matchesUrl(parse: (value: string) => unknown, url: string): boolean {
 
 export const problemSources: ProblemSource[] = [
     {
-        name: "atcoder",
-        displayName: "AtCoder",
-        matches: matchesAtCoderProblem,
-        fetchProblem: fetchAtCoderProblem,
-    },
-    {
-        name: "yukicoder",
-        displayName: "yukicoder",
-        matches: matchesYukicoderProblem,
-        fetchProblem: fetchYukicoderProblem,
-    },
-    {
         name: "aoj",
         displayName: "Aizu Online Judge",
         matches: matchesAojProblem,
         fetchProblem: fetchAojProblem,
+    },
+    {
+        name: "atcoder",
+        displayName: "AtCoder",
+        matches: matchesAtCoderProblem,
+        fetchProblem: fetchAtCoderProblem,
     },
     {
         name: "codeforces",
@@ -128,13 +122,19 @@ export const problemSources: ProblemSource[] = [
         matches: matchesShareOjProblem,
         fetchProblem: fetchShareOjProblem,
     },
+    {
+        name: "yukicoder",
+        displayName: "yukicoder",
+        matches: matchesYukicoderProblem,
+        fetchProblem: fetchYukicoderProblem,
+    },
 ];
 
 export function findProblemSource(url: string): ProblemSource {
     const source = problemSources.find((candidate) => candidate.matches(url));
     if (source === undefined) {
         throw new TypeError(
-            "Expected a problem URL from a supported platform (AtCoder, yukicoder, Aizu Online Judge, Codeforces, ShareOJ).",
+            "Expected a problem URL from a supported platform (Aizu Online Judge, AtCoder, Codeforces, ShareOJ, yukicoder).",
         );
     }
 

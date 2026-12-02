@@ -174,12 +174,12 @@ describe("contest URL parsers", () => {
 
     it("rejects unsupported hosts and a standalone ShareOJ problem", () => {
         expect(() => parseContestUrl("https://example.com/contest/1")).toThrow(
-            "Expected a contest URL from AtCoder, AtCoder Problems, Codeforces, yukicoder, or ShareOJ.",
+            "Expected a contest URL from AtCoder, AtCoder Problems, Codeforces, ShareOJ, or yukicoder.",
         );
         expect(() =>
             parseContestUrl("https://www.share-oj.net/problems/04N9rxR9eGNCjAvBNfjU8Z"),
         ).toThrow(
-            "Expected a contest URL from AtCoder, AtCoder Problems, Codeforces, yukicoder, or ShareOJ.",
+            "Expected a contest URL from AtCoder, AtCoder Problems, Codeforces, ShareOJ, or yukicoder.",
         );
     });
 });

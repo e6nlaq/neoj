@@ -24,7 +24,7 @@ stay the same and only the registry grows.
 the URL parser decides which integration handles it. The parser rejects URLs that
 do not belong to a supported platform rather than attempting a best-effort fetch.
 
-The login registry contains AtCoder, yukicoder, ShareOJ, and Codeforces. They
+The login registry contains AtCoder, Codeforces, ShareOJ, and yukicoder. They
 authenticate differently:
 
 - AtCoder reuses a browser session cookie (`REVEL_SESSION`).

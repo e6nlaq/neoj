@@ -11,7 +11,7 @@
 | `neoj pwd [--offline]`                                     | Print the current problem and its contest with their URLs.                                                                              |
 | `neoj handmade` (alias: `neoj h`)                          | Create a handmade test case from interactive input.                                                                                     |
 | `neoj generate` (alias: `neoj g`)                          | Create random test cases with a generator and a naive solution.                                                                         |
-| `neoj login <platform>`                                    | Log in to a platform and print the account name when it can be read. The names are `atcoder`, `codeforces`, `yukicoder`, and `shareoj`. |
+| `neoj login <platform>`                                    | Log in to a platform and print the account name when it can be read. The names are `atcoder`, `codeforces`, `shareoj`, and `yukicoder`. |
 | `neoj logout [--service <name...>]`                        | Log out of the given platforms, or of every platform when no name is given.                                                             |
 | `neoj status [--offline]`                                  | Show the login status of every supported platform.                                                                                      |
 | `neoj stash [save\|list\|apply\|pop\|drop\|clear]`         | Save and restore the working files of the current problem.                                                                              |
@@ -36,7 +36,7 @@ directory when none is found. The search stops at the repository root.
 
 | Argument            | Description                                                                                                                                                                                                        |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `<url\|blank[/id]>` | An AtCoder, yukicoder, Aizu Online Judge, Codeforces, or ShareOJ problem URL (ShareOJ also accepts its contest problem URLs), or `blank` for an empty workspace. `blank/<id>` records a stashable blank workspace. |
+| `<url\|blank[/id]>` | An Aizu Online Judge, AtCoder, Codeforces, ShareOJ, or yukicoder problem URL (ShareOJ also accepts its contest problem URLs), or `blank` for an empty workspace. `blank/<id>` records a stashable blank workspace. |
 
 Requires an initialized project. See
 [Download sample tests](../how-to/download-samples.md).
@@ -45,7 +45,7 @@ Requires an initialized project. See
 
 | Argument | Description                                                                                                                                                                                                |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[url]`  | A contest URL or a problem URL from AtCoder, AtCoder Problems, Codeforces, yukicoder, or ShareOJ. When omitted, the recorded contest URL is used, or the contest is derived from the recorded problem URL. |
+| `[url]`  | A contest URL or a problem URL from AtCoder, AtCoder Problems, Codeforces, ShareOJ, or yukicoder. When omitted, the recorded contest URL is used, or the contest is derived from the recorded problem URL. |
 
 | Option                    | Description                                             |
 | ------------------------- | ------------------------------------------------------- |
@@ -227,7 +227,7 @@ See [Generate random test cases](../how-to/generate-random-tests.md).
 
 | Argument     | Description                                                        |
 | ------------ | ------------------------------------------------------------------ |
-| `<platform>` | Platform name: `atcoder`, `codeforces`, `yukicoder`, or `shareoj`. |
+| `<platform>` | Platform name: `atcoder`, `codeforces`, `shareoj`, or `yukicoder`. |
 
 For yukicoder, `--method` selects the credential type:
 
@@ -383,7 +383,7 @@ Submits the solution to the problem recorded in `.neoj/problem.json`, so run
 name, a path, or `source.default`; `-l`, `--language <key>` chooses among several
 matching `[languages.<key>]` entries. The file is not compiled before submission.
 
-AtCoder, yukicoder, and ShareOJ accept automated submissions. Codeforces does not:
+AtCoder, ShareOJ, and yukicoder accept automated submissions. Codeforces does not:
 the command prints the submission page and asks you to submit in the browser
 (`--dry-run` still shows the preview).
 
@@ -476,7 +476,7 @@ the wait. See
 
 | Argument     | Description                                                                                         |
 | ------------ | --------------------------------------------------------------------------------------------------- |
-| `[platform]` | Platform name: `atcoder`, `codeforces`, `yukicoder`, or `shareoj`. Defaults to the current problem. |
+| `[platform]` | Platform name: `atcoder`, `codeforces`, `shareoj`, or `yukicoder`. Defaults to the current problem. |
 
 Prints the language IDs that `--platform-language` and
 `languages.<key>.submit.<platform>` accept. The header names the platform's
@@ -493,7 +493,7 @@ form, because `neoj submit` does not post there.
 
 When `[platform]` is omitted, the platform recorded in `.neoj/problem.json` is
 used; without a recorded problem the command asks for a platform instead.
-`yukicoder` and `shareoj` need no login for the language list. `atcoder` and
+`shareoj` and `yukicoder` need no login for the language list. `atcoder` and
 `codeforces` require a session and follow
 `login.auto_login`: cancelling the login exits with `0`, and a failed login
 exits with `1`. Without a recorded problem, AtCoder queries contest `abc100` and

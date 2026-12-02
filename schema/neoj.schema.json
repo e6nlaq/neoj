@@ -511,14 +511,14 @@
                     "submit": {
                         "type": "object",
                         "propertyNames": {
-                            "enum": ["atcoder", "yukicoder", "shareoj", "codeforces"],
+                            "enum": ["atcoder", "codeforces", "shareoj", "yukicoder"],
                             "type": "string"
                         },
                         "additionalProperties": {
                             "type": "string",
                             "minLength": 1
                         },
-                        "description": "Platform language ID used by neoj submit, keyed by platform name (atcoder, yukicoder, shareoj, codeforces)."
+                        "description": "Platform language ID used by neoj submit, keyed by platform name (atcoder, codeforces, shareoj, yukicoder)."
                     }
                 },
                 "required": ["source", "run"],

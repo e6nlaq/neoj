@@ -6,7 +6,7 @@ other tools can use the same clients without installing the CLI. The package
 never reads or writes credential files and has no CLI dependencies.
 
 `@neoj/api` is an unofficial client. It is not affiliated with or endorsed by
-AtCoder, AtCoder Problems, yukicoder, ShareOJ, Aizu Online Judge, or Codeforces.
+Aizu Online Judge, AtCoder, AtCoder Problems, Codeforces, ShareOJ, or yukicoder.
 Use it at your own risk, and follow each platform's terms of service and rate
 limits.
 
@@ -116,7 +116,7 @@ interface ContestRoute {
 ```
 
 `parseContestUrl(value)` accepts the contest URL forms of AtCoder, AtCoder
-Problems virtual contests, Codeforces, yukicoder, and ShareOJ and returns a
+Problems virtual contests, Codeforces, ShareOJ, and yukicoder and returns a
 canonical `ContestRoute`. Codeforces problem URLs are accepted too because they
 name a regular contest; other problem URLs are resolved to their contest page
 first. Gym and group contests, AOJ, and standalone ShareOJ problem URLs are
