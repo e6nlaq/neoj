@@ -40,6 +40,7 @@ export interface Platform {
     hasCredentials: (auth: unknown) => boolean;
 }
 
+/** The supported login services, in ascending name order. */
 export const platforms: Platform[] = [
     {
         name: "atcoder",
@@ -51,19 +52,13 @@ export const platforms: Platform[] = [
         hasCredentials: hasAtCoderCredentials,
     },
     {
-        name: "yukicoder",
-        displayName: "yukicoder",
-        description: "Log in to yukicoder",
-        login: loginToYukicoder,
-        loginOptions: [
-            {
-                flags: "--method <method>",
-                description: 'Authentication method: "token" (CLI token) or "api-key"',
-                defaultValue: "token",
-            },
-        ],
-        isLoggedIn: isYukicoderLoggedIn,
-        hasCredentials: hasYukicoderCredentials,
+        name: "codeforces",
+        displayName: "Codeforces",
+        description: "Log in to Codeforces",
+        login: loginToCodeforces,
+        loginOptions: [],
+        isLoggedIn: isCodeforcesLoggedIn,
+        hasCredentials: hasCodeforcesCredentials,
     },
     {
         name: "shareoj",
@@ -81,12 +76,18 @@ export const platforms: Platform[] = [
         hasCredentials: hasShareOjCredentials,
     },
     {
-        name: "codeforces",
-        displayName: "Codeforces",
-        description: "Log in to Codeforces",
-        login: loginToCodeforces,
-        loginOptions: [],
-        isLoggedIn: isCodeforcesLoggedIn,
-        hasCredentials: hasCodeforcesCredentials,
+        name: "yukicoder",
+        displayName: "yukicoder",
+        description: "Log in to yukicoder",
+        login: loginToYukicoder,
+        loginOptions: [
+            {
+                flags: "--method <method>",
+                description: 'Authentication method: "token" (CLI token) or "api-key"',
+                defaultValue: "token",
+            },
+        ],
+        isLoggedIn: isYukicoderLoggedIn,
+        hasCredentials: hasYukicoderCredentials,
     },
 ];

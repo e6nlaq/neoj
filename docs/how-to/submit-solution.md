@@ -8,7 +8,7 @@ neoj submits                  # alias
 ```
 
 `neoj submit` sends the solution to the problem recorded by `.neoj/problem.json`,
-so download the problem first. It works with AtCoder, yukicoder, and ShareOJ.
+so download the problem first. It works with AtCoder, ShareOJ, and yukicoder.
 Codeforces submissions stay in the browser: see [When automatic submission is
 blocked](#when-automatic-submission-is-blocked).
 

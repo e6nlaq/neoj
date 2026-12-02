@@ -108,7 +108,7 @@ describe("logoutServices", () => {
         await saveAuth("atcoder", { revelSession: "atcoder-session" });
 
         await expect(logoutServices(["atcoder", "unknown"])).rejects.toThrow(
-            "Unsupported service: unknown. Supported services: atcoder, yukicoder, shareoj, codeforces.",
+            "Unsupported service: unknown. Supported services: atcoder, codeforces, shareoj, yukicoder.",
         );
 
         expect(confirmPrompt).not.toHaveBeenCalled();

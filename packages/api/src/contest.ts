@@ -52,8 +52,8 @@ const CONTEST_PARSERS: ReadonlyArray<
     ["atcoder", parseAtCoderContestUrl],
     ["atcoder-problems", parseAtCoderProblemsContestUrl],
     ["codeforces", parseCodeforcesContestUrl],
-    ["yukicoder", parseYukicoderContestUrl],
     ["shareoj", parseShareOjContestUrl],
+    ["yukicoder", parseYukicoderContestUrl],
 ];
 
 /**
@@ -74,6 +74,6 @@ export function parseContestUrl(value: string): ContestRoute {
     }
 
     throw new TypeError(
-        "Expected a contest URL from AtCoder, AtCoder Problems, Codeforces, yukicoder, or ShareOJ.",
+        "Expected a contest URL from AtCoder, AtCoder Problems, Codeforces, ShareOJ, or yukicoder.",
     );
 }

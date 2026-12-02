@@ -137,7 +137,7 @@ describe("deriveProblemKey", () => {
 
     it("rejects URLs from unsupported platforms", () => {
         expect(() => deriveProblemKey("https://example.com/problems/no/480")).toThrow(
-            "Expected a problem URL from a supported platform (AtCoder, yukicoder, Aizu Online Judge, Codeforces, ShareOJ).",
+            "Expected a problem URL from a supported platform (Aizu Online Judge, AtCoder, Codeforces, ShareOJ, yukicoder).",
         );
     });
 });

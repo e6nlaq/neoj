@@ -5,9 +5,9 @@ API clients for the competitive programming platforms supported by
 requests, URL validation, and HTML/JSON parsing of the CLI; it does not read or
 write credentials and has no CLI dependencies.
 
-This is an unofficial client. It is not affiliated with or endorsed by AtCoder,
-AtCoder Problems, yukicoder, ShareOJ, Aizu Online Judge, or Codeforces. Use it
-at your own risk, and follow each platform's terms of service and rate limits.
+This is an unofficial client. It is not affiliated with or endorsed by Aizu
+Online Judge, AtCoder, AtCoder Problems, Codeforces, ShareOJ, or yukicoder. Use
+it at your own risk, and follow each platform's terms of service and rate limits.
 
 ## Install
 

@@ -228,7 +228,7 @@ describe("resolveContestUrl", () => {
 
     it("rejects an unsupported host", async () => {
         await expect(resolveContestUrl("https://example.com/contest/1")).rejects.toThrow(
-            '"neoj contest" supports AtCoder, AtCoder Problems, Codeforces, yukicoder, and ShareOJ contest or problem URLs.',
+            '"neoj contest" supports AtCoder, AtCoder Problems, Codeforces, ShareOJ, and yukicoder contest or problem URLs.',
         );
     });
 
@@ -429,7 +429,7 @@ describe("runContest", () => {
                 isInteractive: false,
             }),
         ).rejects.toThrow(
-            '"neoj contest" supports AtCoder, AtCoder Problems, Codeforces, yukicoder, and ShareOJ contest or problem URLs.',
+            '"neoj contest" supports AtCoder, AtCoder Problems, Codeforces, ShareOJ, and yukicoder contest or problem URLs.',
         );
     });
 });

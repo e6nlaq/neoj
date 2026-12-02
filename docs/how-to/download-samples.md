@@ -5,8 +5,8 @@ neoj download <url>
 neoj d <url>          # alias
 ```
 
-The command accepts an AtCoder, yukicoder, Aizu Online Judge, Codeforces, or
-ShareOJ problem URL and replaces the configured test-case directory with the
+The command accepts an Aizu Online Judge, AtCoder, Codeforces, ShareOJ, or
+yukicoder problem URL and replaces the configured test-case directory with the
 problem's samples. It also accepts `blank` and `blank/<id>`, which start an
 empty workspace without contacting a platform.
 
@@ -78,7 +78,7 @@ the same steps as `neoj download`, including replacing the test-case folder and
 reapplying the template.
 
 Supported contests are AtCoder, AtCoder Problems virtual contests, Codeforces
-(regular contests only), yukicoder, and ShareOJ. A contest URL or a problem URL
+(regular contests only), ShareOJ, and yukicoder. A contest URL or a problem URL
 may be passed; a problem URL also selects that problem first. When the URL is
 omitted, `neoj` uses the contest recorded by the previous `neoj contest`, then
 derives the contest from the recorded problem URL. Pass `--problem <label>`

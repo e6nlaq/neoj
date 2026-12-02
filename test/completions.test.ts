@@ -60,7 +60,7 @@ describe("buildCompletionModel", () => {
             model.commands
                 .find((command) => command.name === "login")
                 ?.commands.map((command) => command.name),
-        ).toEqual(["atcoder", "yukicoder", "shareoj", "codeforces"]);
+        ).toEqual(["atcoder", "codeforces", "shareoj", "yukicoder"]);
         expect(
             model.commands
                 .find((command) => command.name === "stash")
@@ -77,9 +77,9 @@ describe("buildCompletionModel", () => {
         expect(service?.variadic).toBe(true);
         expect(service?.valueCandidates.map((candidate) => candidate.value)).toEqual([
             "atcoder",
-            "yukicoder",
-            "shareoj",
             "codeforces",
+            "shareoj",
+            "yukicoder",
         ]);
 
         const yukicoder = entries.find((entry) => commandPathKey(entry.path) === "login yukicoder");
@@ -160,9 +160,9 @@ describe("buildCompletionModel", () => {
         expect(languages?.args.map((argument) => argument.name)).toEqual(["platform"]);
         expect(languages?.args[0]?.candidates.map((candidate) => candidate.value)).toEqual([
             "atcoder",
-            "yukicoder",
-            "shareoj",
             "codeforces",
+            "shareoj",
+            "yukicoder",
         ]);
     });
 
@@ -189,7 +189,7 @@ describe("renderCompletion", () => {
         expect(script).toContain('"login atcoder"');
         expect(script).toContain('"login yukicoder"');
         expect(script).toContain("token api-key");
-        expect(script).toContain("atcoder yukicoder shareoj codeforces");
+        expect(script).toContain("atcoder codeforces shareoj yukicoder");
         expect(script).not.toContain("\u001b");
     });
 

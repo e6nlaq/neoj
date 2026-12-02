@@ -105,8 +105,9 @@ export function resolveLanguagesPlatform(
         return parseLanguagePlatform(platform);
     }
     if (metadata === undefined) {
+        const hints = platformNames.map((name) => `"neoj languages ${name}"`);
         throw new Error(
-            'No problem is recorded. Pass a platform: "neoj languages atcoder", "neoj languages yukicoder", "neoj languages shareoj", or "neoj languages codeforces".',
+            `No problem is recorded. Pass a platform: ${hints.slice(0, -1).join(", ")}, or ${hints[hints.length - 1]}.`,
         );
     }
     if (metadata.url === undefined) {

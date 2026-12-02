@@ -661,10 +661,10 @@ submit = { atcoder = "5001", yukicoder = "5001" }
 | table of string values | none    | global or project |
 
 Platform language IDs for this language, keyed by platform name. The key must be
-one of `atcoder`, `yukicoder`, `shareoj`, or `codeforces`; an unknown platform
+one of `atcoder`, `codeforces`, `shareoj`, or `yukicoder`; an unknown platform
 fails config validation. `neoj submit` uses `submit.atcoder` for AtCoder,
-`submit.yukicoder` for yukicoder, and `submit.shareoj` for ShareOJ (a runtime ID
-from `neoj languages shareoj`). `submit.codeforces` is kept for
+`submit.shareoj` for ShareOJ (a runtime ID from `neoj languages shareoj`), and
+`submit.yukicoder` for yukicoder. `submit.codeforces` is kept for
 `neoj languages codeforces`, which marks the configured ID, but `neoj submit`
 does not post to Codeforces. `--platform-language <id>` overrides the value for
 one run. When the key is missing, the command lists the platform's available IDs
