@@ -78,40 +78,58 @@ uses the current setting and each stash's save time, so lowering
 
 ## What is saved
 
-A snapshot contains:
+A stash saves exactly the files that `stash.include` matches. The default is:
 
-- `source.folder` when it is configured, with every file and subdirectory.
-- The `testcase.folder` directory.
+```toml
+[stash]
+include = ["src/**/*", "judge/**/*", "test/**/*"]
+```
 
-Symbolic links and other special files are rejected with an error. Two logical
-directories are stored with fixed names inside the stash:
+Patterns are globs relative to the project root, and only regular files are
+saved. A matched symbolic link is an error. `source.folder`, `testcase.folder`,
+and `template.folder` are not saved implicitly, so a file outside every pattern
+is never part of a stash. Change the list to include other directories or to
+narrow the stash to a single folder.
+
+If no file matches, `neoj stash save` fails with an empty-stash error instead
+of writing an empty snapshot.
+
+The files keep their project-relative paths inside the stash:
 
 ```
 .neoj/stash/atcoder/abc300_a/
 ├── meta.json
-├── source/
-│   └── main.cpp
-└── testcase/
-    ├── sample-1.in
-    └── sample-1.out
+└── files/
+    ├── src/
+    │   └── main.cpp
+    └── test/
+        ├── sample-1.in
+        └── sample-1.out
 ```
 
 `meta.json` records the problem URL (omitted for blank workspaces), the platform
-and slug, the save time, and the configured folder names at save time. The slug comes from the problem URL
-(`abc300_a` for AtCoder, `no480` for yukicoder's `/problems/no/480` and
-`id1480` for `/problems/1480`), so the directory is readable.
+and slug, the save time, the `stash.include` patterns, and the file count. The
+slug comes from the problem URL (`abc300_a` for AtCoder, `no480` for yukicoder's
+`/problems/no/480` and `id1480` for `/problems/1480`), so the directory is
+readable.
+
+Stashes saved by an older `neoj` that stored `source/` and `testcase/` cannot be
+restored. `stash list` skips them, `apply`, `pop`, and `auto_apply` report that
+the stash was saved by an older version, and `drop` and `clear` still remove
+them.
 
 ## Restoring
 
-`apply` restores into the directories from your current configuration, not the
-paths recorded at save time. Renaming `testcase.folder` between `save` and
-`apply` therefore still works, and `neoj` warns when the name changed. When
-`source.folder` is no longer configured but the stash contains it, that part is
-skipped with a warning.
+`apply` writes the saved files back to their recorded paths under the project
+root; it does not consult `source.folder` or `testcase.folder`. Restoring is
+exact inside the current `stash.include` scope: files in the stash are written,
+and local files that the current patterns match but the stash does not contain
+are deleted. Files outside the patterns are left alone. When the patterns
+changed since the stash was saved, `neoj` still restores the saved files and
+warns that the two settings differ.
 
-Restoring is exact: files in the stash are written, and files that exist locally
-but not in the stash are removed. The command reports how many files were written
-and removed. The stash itself is kept until you run `pop`, `drop`, or `clear`.
+The command reports how many files were written and removed. The stash itself
+is kept until you run `pop`, `drop`, or `clear`.
 
 ## Automate it
 
@@ -121,6 +139,7 @@ auto_stash = true
 auto_apply = true
 force = true
 expire_days = 14
+include = ["src/**/*", "judge/**/*", "test/**/*"]
 ```
 
 With both options enabled, `neoj download` behaves like this:

@@ -577,7 +577,8 @@ describe("downloadProblem", () => {
                         "stash",
                         "atcoder",
                         "abc300_a",
-                        "testcase",
+                        "files",
+                        "test",
                         "sample-1.in",
                     ),
                 ).text(),
@@ -599,7 +600,8 @@ describe("downloadProblem", () => {
                         "stash",
                         "atcoder",
                         "abc300_b",
-                        "testcase",
+                        "files",
+                        "test",
                         "sample-1.in",
                     ),
                 ).text(),
@@ -934,7 +936,8 @@ describe("downloadProblem", () => {
                     "stash",
                     "atcoder",
                     "abc300_a",
-                    "testcase",
+                    "files",
+                    "test",
                     "sample-1.in",
                 ),
             ).text(),
@@ -1098,12 +1101,21 @@ describe("downloadProblem", () => {
 
         await expect(
             Bun.file(
-                join(projectRoot, ".neoj", "stash", "blank", "scratch", "source", "main.cpp"),
+                join(projectRoot, ".neoj", "stash", "blank", "scratch", "files", "src", "main.cpp"),
             ).text(),
         ).resolves.toBe("scratch work");
         await expect(
             Bun.file(
-                join(projectRoot, ".neoj", "stash", "blank", "scratch", "testcase", "sample-1.in"),
+                join(
+                    projectRoot,
+                    ".neoj",
+                    "stash",
+                    "blank",
+                    "scratch",
+                    "files",
+                    "test",
+                    "sample-1.in",
+                ),
             ).text(),
         ).resolves.toBe("1 2");
         await expect(readProblemMetadata(projectRoot)).resolves.toBeUndefined();

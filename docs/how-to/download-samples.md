@@ -129,8 +129,9 @@ must start with a letter or digit. The workspace still has no problem URL, so
 `neoj open` and `neoj reset --testcase` refuse to run, while `neoj submit`
 copies the source to the clipboard.
 
-With `stash.auto_stash = true`, the previous problem's working files are saved
-before the test-case directory is cleared. For `blank/<id>`, `stash.auto_apply`
+With `stash.auto_stash = true`, the previous problem's files matched by
+`stash.include` are saved before the test-case directory is cleared. For
+`blank/<id>`, `stash.auto_apply`
 restores that workspace's stash when the previous problem was different, so
 `neoj d blank/scratch` brings the scratch work back.
 

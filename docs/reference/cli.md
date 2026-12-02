@@ -268,9 +268,11 @@ See [Log in, check status, and log out](../how-to/manage-sessions.md).
 | `-f`, `--force` | `clear` | Required; deletes every saved stash. |
 
 Every subcommand except `list` and `clear` works on the problem recorded in
-`.neoj/problem.json`, so run `neoj download <url>` first. `apply` restores the
-saved files and removes other files inside the saved directories, so the
-directories match the stash exactly. `drop <id>` (for example
+`.neoj/problem.json`, so run `neoj download <url>` first. A stash saves the
+files matched by `stash.include` (`src/**/*`, `judge/**/*`, and `test/**/*` by
+default). `apply` writes the saved files and removes other files that the
+current `stash.include` matches, so the stash's scope matches exactly; files
+outside the patterns are left alone. `drop <id>` (for example
 `neoj stash drop atcoder/abc300_a`) removes a stash without a recorded problem;
 the id is the `platform/slug` shown by `list`. With `stash.expire_days`, expired
 stashes are removed instead of restored and `list` reports the removals. See
@@ -541,7 +543,7 @@ examples. PowerShell completion requires `pwsh` 7.2 or later.
 | `<testcase.folder>/` | Sample and handmade inputs and outputs; `test/` by default.                                                                                                                                                                                                                                                                                      |
 | `.neoj/build/`       | Compiled programs, one directory per cache key when `test.cache` is enabled; shared by `test` and `run`. Delete with `neoj prune`.                                                                                                                                                                                                               |
 | `.neoj/problem.json` | URL and title of the last successful download. AtCoder also stores its contest window; yukicoder stores no contest window. A download made with `neoj contest` records the contest URL and name, and `neoj pwd` fills in a missing title or contest name. `neoj d blank` removes it, while `neoj d blank/<id>` stores a blank key without a URL. |
-| `.neoj/stash/`       | Per-problem snapshots of `source.folder` and the test-case directory.                                                                                                                                                                                                                                                                            |
+| `.neoj/stash/`       | Per-problem snapshots of the files matched by `stash.include`.                                                                                                                                                                                                                                                                                   |
 | `neoj.toml`          | Project configuration.                                                                                                                                                                                                                                                                                                                           |
 | `~/.neoj.toml`       | Global configuration.                                                                                                                                                                                                                                                                                                                            |
 

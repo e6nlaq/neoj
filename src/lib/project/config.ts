@@ -61,6 +61,9 @@ const globListSchema = v.union([
     v.pipe(v.array(v.pipe(v.string(), v.minLength(1))), v.minLength(1)),
 ]);
 
+/** Globs that `stash.include` saves when the project does not set it. */
+export const defaultStashInclude = ["src/**/*", "judge/**/*", "test/**/*"];
+
 const languageSchema = v.pipe(
     v.strictObject({
         source: v.pipe(
@@ -737,10 +740,26 @@ export const configSchema = v.pipe(
                         ),
                         0,
                     ),
+                    include: v.optional(
+                        v.pipe(
+                            v.array(v.pipe(v.string(), v.minLength(1))),
+                            v.minLength(1),
+                            v.description(
+                                "Globs for the files a stash saves, relative to the project root. Only regular files are saved; symbolic links are rejected.",
+                            ),
+                        ),
+                        () => [...defaultStashInclude],
+                    ),
                 }),
                 v.description("How neoj keeps per-problem work in sync with downloads."),
             ),
-            { auto_stash: false, auto_apply: false, force: true, expire_days: 0 },
+            {
+                auto_stash: false,
+                auto_apply: false,
+                force: true,
+                expire_days: 0,
+                include: [...defaultStashInclude],
+            },
         ),
         template: v.optional(
             v.pipe(

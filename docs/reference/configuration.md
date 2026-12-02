@@ -693,18 +693,31 @@ themselves.
 
 Save the working files of the current problem before `download` replaces the
 test-case directory. `neoj` only writes the stash when the downloaded problem
-differs from the URL in `.neoj/problem.json`. The snapshot contains
-`source.folder` when it is configured, plus `testcase.folder`.
+differs from the URL in `.neoj/problem.json`. The stash saves exactly the files
+`stash.include` matches; `source.folder`, `testcase.folder`, and
+`template.folder` are not saved implicitly.
+
+### `stash.include`
+
+| Type           | Default                                   | Scope             |
+| -------------- | ----------------------------------------- | ----------------- |
+| array of globs | `["src/**/*", "judge/**/*", "test/**/*"]` | global or project |
+
+The files a stash saves, as glob patterns relative to the project root. This
+setting is the only definition of a stash's contents: a file outside every
+pattern is never saved, and a stash for a project without `src/`, `judge/`, or
+`test/` simply contains fewer files. Only regular files are saved; a matched
+symbolic link is an error. Patterns must stay inside the project and may not
+target `.git` or `.neoj`. `neoj stash save` fails with an empty-stash error when
+no file matches.
+
+`neoj stash apply` mirrors the stash inside the same scope: it writes the saved
+files and deletes local files that `stash.include` matches but the stash does
+not contain. Files outside the current patterns are left alone. When the
+patterns changed since the stash was saved, the restore writes the saved files
+and warns that the two settings differ.
 
 ### `stash.auto_apply`
-
-| Type    | Default | Scope             |
-| ------- | ------- | ----------------- |
-| boolean | `false` | global or project |
-
-After a download that changes the problem, restore the new problem's stash when
-one exists. The stash is kept, so downloading another problem and coming back
-restores it again.
 
 ### `stash.force`
 
@@ -884,6 +897,7 @@ auto_stash = false
 auto_apply = false
 force = true
 expire_days = 0
+include = ["src/**/*", "judge/**/*", "test/**/*"]
 
 [template]
 enable = false

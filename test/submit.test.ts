@@ -118,7 +118,13 @@ function createConfig(overrides: Partial<Config["submit"]> = {}): Config {
         },
         update: { enabled: true, interval: 259_200 },
         download: { show_sample: false },
-        stash: { auto_stash: false, auto_apply: false, force: true, expire_days: 0 },
+        stash: {
+            auto_stash: false,
+            auto_apply: false,
+            force: true,
+            expire_days: 0,
+            include: ["src/**/*", "judge/**/*", "test/**/*"],
+        },
         template: { enable: false, exclude: [], mode: "overlay" },
     };
 }
