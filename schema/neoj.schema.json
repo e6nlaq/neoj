@@ -567,6 +567,16 @@
                     "minimum": 0,
                     "description": "Treat stashes saved more than this many days ago as expired: skip and delete them. 0 disables expiration.",
                     "default": 0
+                },
+                "include": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "minItems": 1,
+                    "description": "Globs for the files a stash saves, relative to the project root. Only regular files are saved; symbolic links are rejected.",
+                    "default": ["src/**/*", "judge/**/*", "test/**/*"]
                 }
             },
             "required": [],
@@ -576,7 +586,8 @@
                 "auto_stash": false,
                 "auto_apply": false,
                 "force": true,
-                "expire_days": 0
+                "expire_days": 0,
+                "include": ["src/**/*", "judge/**/*", "test/**/*"]
             }
         },
         "template": {

@@ -19,7 +19,10 @@ import { resolveProjectDirectories } from "@/lib/project/project-path";
 import {
     applyStash,
     EmptyStashError,
+    formatLegacyStashMessage,
     formatStashExpiredMessage,
+    getStashSnapshotRoots,
+    isLegacyStashMeta,
     lookupStash,
     saveStash,
 } from "@/lib/project/stash";
@@ -208,6 +211,12 @@ export async function downloadProblem(
         ...(sourceDirectory !== undefined && (config.template.enable || config.stash.auto_apply)
             ? [{ path: sourceDirectory, name: "source.folder" }]
             : []),
+        ...(config.stash.auto_apply
+            ? (await getStashSnapshotRoots(projectRoot, config.stash.include)).map((path) => ({
+                  path,
+                  name: "stash.include",
+              }))
+            : []),
     ]);
 
     let result: DownloadedSamples;
@@ -231,15 +240,19 @@ export async function downloadProblem(
                 consola.warn(formatStashExpiredMessage(currentKey, lookup.expired));
             }
             if (lookup.entry !== undefined) {
-                const applied = await applyStash(projectRoot, config, currentKey, {
-                    expireDays: config.stash.expire_days,
-                });
-                for (const warning of applied.warnings) {
-                    consola.warn(warning);
+                if (isLegacyStashMeta(lookup.entry.meta)) {
+                    consola.warn(formatLegacyStashMessage(currentKey));
+                } else {
+                    const applied = await applyStash(projectRoot, config, currentKey, {
+                        expireDays: config.stash.expire_days,
+                    });
+                    for (const warning of applied.warnings) {
+                        consola.warn(warning);
+                    }
+                    consola.info(
+                        `Applied the stash for "${formatKey(currentKey)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
+                    );
                 }
-                consola.info(
-                    `Applied the stash for "${formatKey(currentKey)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
-                );
             }
         }
 
@@ -326,6 +339,12 @@ export async function createBlankWorkspace(key?: ProblemKey): Promise<void> {
         (config.template.enable || (key !== undefined && config.stash.auto_apply))
             ? [{ path: sourceDirectory, name: "source.folder" }]
             : []),
+        ...(key !== undefined && config.stash.auto_apply
+            ? (await getStashSnapshotRoots(projectRoot, config.stash.include)).map((path) => ({
+                  path,
+                  name: "stash.include",
+              }))
+            : []),
     ]);
 
     try {
@@ -348,15 +367,19 @@ export async function createBlankWorkspace(key?: ProblemKey): Promise<void> {
                 consola.warn(formatStashExpiredMessage(key, lookup.expired));
             }
             if (lookup.entry !== undefined) {
-                const applied = await applyStash(projectRoot, config, key, {
-                    expireDays: config.stash.expire_days,
-                });
-                for (const warning of applied.warnings) {
-                    consola.warn(warning);
+                if (isLegacyStashMeta(lookup.entry.meta)) {
+                    consola.warn(formatLegacyStashMessage(key));
+                } else {
+                    const applied = await applyStash(projectRoot, config, key, {
+                        expireDays: config.stash.expire_days,
+                    });
+                    for (const warning of applied.warnings) {
+                        consola.warn(warning);
+                    }
+                    consola.info(
+                        `Applied the stash for "${formatKey(key)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
+                    );
                 }
-                consola.info(
-                    `Applied the stash for "${formatKey(key)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
-                );
             }
         }
 

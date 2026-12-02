@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { lstat, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -57,7 +57,9 @@ async function createProject(): Promise<string> {
     return testRoot;
 }
 
-function createConfig(options: { sourceFolder?: string; folder?: string } = {}): Config {
+function createConfig(
+    options: { sourceFolder?: string; folder?: string; include?: string[] } = {},
+): Config {
     return {
         source: options.sourceFolder === undefined ? {} : { folder: options.sourceFolder },
         alias: {},
@@ -102,7 +104,13 @@ function createConfig(options: { sourceFolder?: string; folder?: string } = {}):
         languages: {},
         update: { enabled: true, interval: 259_200 },
         download: { show_sample: false },
-        stash: { auto_stash: false, auto_apply: false, force: true, expire_days: 0 },
+        stash: {
+            auto_stash: false,
+            auto_apply: false,
+            force: true,
+            expire_days: 0,
+            include: options.include ?? ["src/**/*", "judge/**/*", "test/**/*"],
+        },
         template: { enable: false, exclude: [], mode: "overlay" },
     };
 }
@@ -143,9 +151,11 @@ describe("deriveProblemKey", () => {
 });
 
 describe("saveStash", () => {
-    it("saves source.folder and the test-case directory with metadata", async () => {
+    it("saves the files matched by stash.include with metadata", async () => {
         const projectRoot = await createProject();
         await writeProblemFiles(projectRoot);
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await writeFile(join(projectRoot, "judge", "verify.cpp"), "judge");
 
         const result = await saveStash(
             projectRoot,
@@ -154,11 +164,11 @@ describe("saveStash", () => {
             { force: true, now: new Date("2026-10-30T12:00:00Z") },
         );
 
-        expect(result.fileCount).toBe(2);
+        expect(result.fileCount).toBe(3);
         expect(result.replacedAt).toBeUndefined();
         await expect(
             readdir(stashDirectory(projectRoot)).then((entries) => entries.sort()),
-        ).resolves.toEqual(["meta.json", "source", "testcase"]);
+        ).resolves.toEqual(["files", "meta.json"]);
         await expect(
             Bun.file(join(stashDirectory(projectRoot), "meta.json")).json(),
         ).resolves.toEqual({
@@ -166,42 +176,61 @@ describe("saveStash", () => {
             platform: "atcoder",
             slug: "abc300_a",
             saved_at: "2026-10-30T12:00:00.000Z",
-            slots: { source: "src", testcase: "test" },
-            file_count: 2,
+            include: ["src/**/*", "judge/**/*", "test/**/*"],
+            file_count: 3,
         });
         await expect(
-            Bun.file(join(stashDirectory(projectRoot), "testcase", "sample-1.in")).text(),
+            Bun.file(join(stashDirectory(projectRoot), "files", "test", "sample-1.in")).text(),
         ).resolves.toBe("1 2");
+        await expect(
+            Bun.file(join(stashDirectory(projectRoot), "files", "judge", "verify.cpp")).text(),
+        ).resolves.toBe("judge");
     });
 
-    it("rejects metadata written with the old src slot", async () => {
+    it("keeps but does not list stashes written by an older version", async () => {
+        const projectRoot = await createProject();
+        const directory = stashDirectory(projectRoot);
+        await mkdir(join(directory, "source"), { recursive: true });
+        await writeFile(join(directory, "source", "main.cpp"), "solution");
+        await writeFile(
+            join(directory, "meta.json"),
+            `${JSON.stringify({
+                url,
+                platform: "atcoder",
+                slug: "abc300_a",
+                saved_at: "2026-10-30T12:00:00.000Z",
+                slots: { source: "src" },
+                file_count: 1,
+            })}\n`,
+        );
+
+        await expect(listStashes(projectRoot)).resolves.toEqual([]);
+        await expect(applyStash(projectRoot, createConfig(), key)).rejects.toThrow(
+            "was saved by an older version of neoj",
+        );
+    });
+
+    it("saves only the files a custom stash.include matches", async () => {
         const projectRoot = await createProject();
         await writeProblemFiles(projectRoot);
-        await saveStash(
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await writeFile(join(projectRoot, "judge", "verify.cpp"), "judge");
+        await writeFile(join(projectRoot, "src", "notes.txt"), "notes");
+
+        const result = await saveStash(
             projectRoot,
-            createConfig({ sourceFolder: "src" }),
+            createConfig({ sourceFolder: "src", include: ["src/*.cpp"] }),
             { url, key },
             { force: true },
         );
-        const metaPath = join(stashDirectory(projectRoot), "meta.json");
-        const meta = (await Bun.file(metaPath).json()) as { slots: Record<string, string> };
-        meta.slots = { src: meta.slots.source! };
-        await Bun.write(metaPath, `${JSON.stringify(meta, null, 2)}\n`);
-
-        await expect(findStash(projectRoot, key)).rejects.toThrow("is invalid");
-    });
-
-    it("saves only the slots that exist", async () => {
-        const projectRoot = await createProject();
-        await writeProblemFiles(projectRoot);
-
-        const result = await saveStash(projectRoot, createConfig(), { url, key }, { force: true });
 
         expect(result.fileCount).toBe(1);
         await expect(findStash(projectRoot, key)).resolves.toMatchObject({
-            meta: { slots: { testcase: "test" }, file_count: 1 },
+            meta: { include: ["src/*.cpp"], file_count: 1 },
         });
-        await expect(readdir(stashDirectory(projectRoot))).resolves.not.toContain("source");
+        await expect(readdir(join(stashDirectory(projectRoot), "files", "src"))).resolves.toEqual([
+            "main.cpp",
+        ]);
     });
 
     it("saves a blank workspace without a URL", async () => {
@@ -222,7 +251,7 @@ describe("saveStash", () => {
             platform: "blank",
             slug: "scratch",
             saved_at: "2026-10-30T12:00:00.000Z",
-            slots: { source: "src", testcase: "test" },
+            include: ["src/**/*", "judge/**/*", "test/**/*"],
             file_count: 2,
         });
         await expect(findStash(projectRoot, blankKey)).resolves.toMatchObject({
@@ -267,123 +296,146 @@ describe("saveStash", () => {
         ).rejects.toBeInstanceOf(EmptyStashError);
     });
 
-    it("rejects unsafe folders and identical slots", async () => {
+    it("rejects globs that escape the project or target metadata", async () => {
         const projectRoot = await createProject();
         await writeProblemFiles(projectRoot);
 
         await expect(
             saveStash(
                 projectRoot,
-                createConfig({ folder: "../outside" }),
+                createConfig({ include: ["../**/*"] }),
                 { url, key },
                 { force: true },
             ),
-        ).rejects.toThrow("must resolve to a directory inside the project");
-
+        ).rejects.toThrow("must stay inside the project");
         await expect(
             saveStash(
                 projectRoot,
-                createConfig({ sourceFolder: "test" }),
+                createConfig({ include: [join(projectRoot, "src/**/*")] }),
                 { url, key },
                 { force: true },
             ),
-        ).rejects.toThrow("must not overlap");
-    });
-});
-
-describe("applyStash", () => {
-    it("restores an exact mirror and counts removed files", async () => {
-        const projectRoot = await createProject();
-        await writeProblemFiles(projectRoot);
-        const config = createConfig({ sourceFolder: "src" });
-        await saveStash(projectRoot, config, { url, key }, { force: true });
-
-        await writeFile(join(projectRoot, "src", "main.cpp"), "edited");
-        await writeFile(join(projectRoot, "src", "extra.cpp"), "extra");
-        await rm(join(projectRoot, "test"), { recursive: true });
-        await mkdir(join(projectRoot, "test"));
-        await writeFile(join(projectRoot, "test", "stale.in"), "stale");
-
-        const applied = await applyStash(projectRoot, config, key);
-
-        expect(applied.written).toBe(2);
-        expect(applied.removed).toBe(2);
-        expect(applied.warnings).toEqual([]);
-        await expect(readdir(join(projectRoot, "src"))).resolves.toEqual(["main.cpp"]);
-        await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe(
-            "solution",
-        );
-        await expect(readdir(join(projectRoot, "test"))).resolves.toEqual(["sample-1.in"]);
-    });
-
-    it("restores into the current configuration and warns about renamed folders", async () => {
-        const projectRoot = await createProject();
-        await writeProblemFiles(projectRoot);
-        await saveStash(
-            projectRoot,
-            createConfig({ sourceFolder: "src" }),
-            { url, key },
-            { force: true },
-        );
-
-        const applied = await applyStash(
-            projectRoot,
-            createConfig({ sourceFolder: "app", folder: "tests" }),
-            key,
-        );
-
-        expect(applied.warnings).toHaveLength(2);
-        expect(applied.warnings.join("\n")).toContain('restores it to "app"');
-        expect(applied.warnings.join("\n")).toContain('restores it to "tests"');
-        await expect(Bun.file(join(projectRoot, "app", "main.cpp")).text()).resolves.toBe(
-            "solution",
-        );
-        await expect(Bun.file(join(projectRoot, "tests", "sample-1.in")).text()).resolves.toBe(
-            "1 2",
-        );
-    });
-
-    it("skips a saved source slot when source.folder is no longer configured", async () => {
-        const projectRoot = await createProject();
-        await writeProblemFiles(projectRoot);
-        await saveStash(
-            projectRoot,
-            createConfig({ sourceFolder: "src" }),
-            { url, key },
-            { force: true },
-        );
-
-        const applied = await applyStash(projectRoot, createConfig(), key);
-
-        expect(applied.written).toBe(1);
-        expect(applied.warnings).toEqual([
-            'The stash contains "source", but source.folder is not configured. Skipped it.',
-        ]);
-        await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe(
-            "solution",
-        );
-    });
-
-    it("rejects a configuration where both slots resolve to the same directory", async () => {
-        const projectRoot = await createProject();
-        await writeProblemFiles(projectRoot);
-        await saveStash(
-            projectRoot,
-            createConfig({ sourceFolder: "src", folder: "test" }),
-            { url, key },
-            { force: true },
-        );
-
+        ).rejects.toThrow("must be relative to the project root");
         await expect(
-            applyStash(projectRoot, createConfig({ sourceFolder: "test", folder: "test" }), key),
-        ).rejects.toThrow("source.folder and testcase.folder must not overlap");
+            saveStash(
+                projectRoot,
+                createConfig({ include: [".git/**/*"] }),
+                { url, key },
+                { force: true },
+            ),
+        ).rejects.toThrow("cannot target the Git metadata directory");
+        await expect(
+            saveStash(projectRoot, createConfig({ include: [] }), { url, key }, { force: true }),
+        ).rejects.toThrow("must list at least one glob");
+    });
+    describe("applyStash", () => {
+        it("restores an exact mirror and counts removed files", async () => {
+            const projectRoot = await createProject();
+            await writeProblemFiles(projectRoot);
+            const config = createConfig({ sourceFolder: "src" });
+            await saveStash(projectRoot, config, { url, key }, { force: true });
 
-        await expect(Bun.file(join(projectRoot, "test", "sample-1.in")).text()).resolves.toBe(
-            "1 2",
-        );
-        await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe(
-            "solution",
-        );
+            await writeFile(join(projectRoot, "src", "main.cpp"), "edited");
+            await writeFile(join(projectRoot, "src", "extra.cpp"), "extra");
+            await rm(join(projectRoot, "test"), { recursive: true });
+            await mkdir(join(projectRoot, "test"));
+            await writeFile(join(projectRoot, "test", "stale.in"), "stale");
+
+            const applied = await applyStash(projectRoot, config, key);
+
+            expect(applied.written).toBe(2);
+            expect(applied.removed).toBe(2);
+            expect(applied.warnings).toEqual([]);
+            await expect(readdir(join(projectRoot, "src"))).resolves.toEqual(["main.cpp"]);
+            await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe(
+                "solution",
+            );
+            await expect(readdir(join(projectRoot, "test"))).resolves.toEqual(["sample-1.in"]);
+        });
+
+        it("restores the saved paths and warns when stash.include changed", async () => {
+            const projectRoot = await createProject();
+            await writeProblemFiles(projectRoot);
+            await saveStash(
+                projectRoot,
+                createConfig({ sourceFolder: "src" }),
+                { url, key },
+                { force: true },
+            );
+            await rm(join(projectRoot, "src"), { recursive: true });
+            await rm(join(projectRoot, "test"), { recursive: true });
+
+            const applied = await applyStash(
+                projectRoot,
+                createConfig({ include: ["app/**/*", "tests/**/*"] }),
+                key,
+            );
+
+            expect(applied.warnings).toHaveLength(1);
+            expect(applied.warnings[0]).toContain("but the current setting is");
+            expect(applied.written).toBe(2);
+            expect(applied.removed).toBe(0);
+            await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe(
+                "solution",
+            );
+            await expect(Bun.file(join(projectRoot, "test", "sample-1.in")).text()).resolves.toBe(
+                "1 2",
+            );
+        });
+
+        it("leaves files outside stash.include alone", async () => {
+            const projectRoot = await createProject();
+            await writeProblemFiles(projectRoot);
+            await writeFile(join(projectRoot, "README.md"), "readme");
+            await saveStash(
+                projectRoot,
+                createConfig({ sourceFolder: "src" }),
+                { url, key },
+                { force: true },
+            );
+            await writeFile(join(projectRoot, "src", "main.cpp"), "edited");
+
+            const applied = await applyStash(
+                projectRoot,
+                createConfig({ sourceFolder: "src" }),
+                key,
+            );
+
+            expect(applied.written).toBe(2);
+            expect(applied.removed).toBe(0);
+            await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe(
+                "solution",
+            );
+            await expect(Bun.file(join(projectRoot, "README.md")).text()).resolves.toBe("readme");
+        });
+
+        it("puts every touched path back when the restore fails", async () => {
+            const projectRoot = await createProject();
+            await writeProblemFiles(projectRoot);
+            await saveStash(
+                projectRoot,
+                createConfig({ sourceFolder: "src" }),
+                { url, key },
+                { force: true },
+            );
+
+            // A symbolic link where the stash has a directory makes the copy fail
+            // after the stale sample was already deleted and "src" was restored.
+            await rm(join(projectRoot, "test"), { recursive: true });
+            await writeFile(join(projectRoot, "stale.txt"), "stale");
+            await symlink(join(projectRoot, "stale.txt"), join(projectRoot, "test"), "file");
+
+            await expect(
+                applyStash(projectRoot, createConfig({ sourceFolder: "src" }), key),
+            ).rejects.toThrow("symbolic link");
+            await expect(Bun.file(join(projectRoot, "stale.txt")).text()).resolves.toBe("stale");
+            await expect(
+                lstat(join(projectRoot, "test")).then((stats) => stats.isSymbolicLink()),
+            ).resolves.toBe(true);
+            await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe(
+                "solution",
+            );
+        });
     });
 
     it("fails when the problem has no stash", async () => {

@@ -10,35 +10,41 @@ import {
     rmdir,
     writeFile,
 } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import type { ProblemKey } from "@neoj/api/problem";
 import * as v from "valibot";
 
 import type { Config } from "@/lib/project/config";
-import { assertDirectoriesDoNotOverlap, resolveProjectDirectory } from "@/lib/project/project-path";
+import { describeReservedSegment, isWithin } from "@/lib/project/project-path";
 import { commitStagedDirectory } from "@/lib/util/directory-replace";
 import { snapshotDirectories } from "@/lib/util/directory-snapshot";
 import { hasErrorCode } from "@/lib/util/errors";
-
-export const stashSlots = ["source", "testcase"] as const;
-
-export type StashSlot = (typeof stashSlots)[number];
-
 export interface StashMeta {
     /** Omitted for a blank workspace, which has no problem URL. */
     url?: string;
     platform: string;
     slug: string;
     saved_at: string;
-    slots: Partial<Record<StashSlot, string>>;
+    /** Globs, relative to the project root, that produced `file_count`. */
+    include: string[];
+    file_count: number;
+}
+
+/** Metadata written before `stash.include` replaced the directory slots. */
+export interface LegacyStashMeta {
+    url?: string;
+    platform: string;
+    slug: string;
+    saved_at: string;
+    slots: { source?: string; testcase?: string };
     file_count: number;
 }
 
 export interface StashEntry {
     key: ProblemKey;
     directory: string;
-    meta: StashMeta;
+    meta: StashMeta | LegacyStashMeta;
 }
 
 export interface StashTarget {
@@ -70,19 +76,35 @@ export interface ApplyStashResult {
 
 export class EmptyStashError extends Error {
     constructor() {
-        super('There is nothing to stash: "source.folder" and "testcase.folder" contain no files.');
+        super('There is nothing to stash: "stash.include" matched no files.');
         this.name = "EmptyStashError";
     }
 }
 
 export class ExpiredStashError extends Error {
-    constructor(key: ProblemKey, meta: StashMeta) {
+    constructor(key: ProblemKey, meta: Pick<StashMeta, "saved_at">) {
         super(formatStashExpiredMessage(key, meta));
         this.name = "ExpiredStashError";
     }
 }
 
+export class LegacyStashError extends Error {
+    constructor(key: ProblemKey) {
+        super(formatLegacyStashMessage(key));
+        this.name = "LegacyStashError";
+    }
+}
+
 const stashMetaSchema = v.strictObject({
+    url: v.optional(v.pipe(v.string(), v.minLength(1))),
+    platform: v.pipe(v.string(), v.minLength(1)),
+    slug: v.pipe(v.string(), v.minLength(1)),
+    saved_at: v.pipe(v.string(), v.minLength(1)),
+    include: v.pipe(v.array(v.pipe(v.string(), v.minLength(1))), v.minLength(1)),
+    file_count: v.pipe(v.number(), v.integer(), v.minValue(0)),
+});
+
+const legacyStashMetaSchema = v.strictObject({
     url: v.optional(v.pipe(v.string(), v.minLength(1))),
     platform: v.pipe(v.string(), v.minLength(1)),
     slug: v.pipe(v.string(), v.minLength(1)),
@@ -93,6 +115,13 @@ const stashMetaSchema = v.strictObject({
     }),
     file_count: v.pipe(v.number(), v.integer(), v.minValue(0)),
 });
+
+const stashMetaUnionSchema = v.union([stashMetaSchema, legacyStashMetaSchema]);
+
+/** Whether a stash entry predates `stash.include` and cannot be restored. */
+export function isLegacyStashMeta(meta: StashMeta | LegacyStashMeta): meta is LegacyStashMeta {
+    return !("include" in meta);
+}
 
 const SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const STAGING_PREFIX = ".";
@@ -105,8 +134,15 @@ function formatKey(key: ProblemKey): string {
     return `${key.platform}/${key.slug}`;
 }
 
-export function formatStashExpiredMessage(key: ProblemKey, meta: StashMeta): string {
+export function formatStashExpiredMessage(
+    key: ProblemKey,
+    meta: Pick<StashMeta, "saved_at">,
+): string {
     return `The stash for "${formatKey(key)}" expired (saved ${formatStashTimestamp(meta.saved_at)}) and was removed.`;
+}
+
+export function formatLegacyStashMessage(key: ProblemKey): string {
+    return `The stash for "${formatKey(key)}" was saved by an older version of neoj and cannot be restored. Run "neoj stash drop" and save it again.`;
 }
 
 /** How many days a stash may stay before it is treated as expired. 0 disables expiration. */
@@ -115,7 +151,11 @@ export interface StashExpiryOptions {
     now?: Date;
 }
 
-export function isStashExpired(meta: StashMeta, expireDays: number, now: Date): boolean {
+export function isStashExpired(
+    meta: Pick<StashMeta, "saved_at">,
+    expireDays: number,
+    now: Date,
+): boolean {
     if (expireDays <= 0) {
         return false;
     }
@@ -229,7 +269,151 @@ function fileKey(segments: readonly string[]): string {
     return segments.join("/");
 }
 
-async function readStashMeta(directory: string): Promise<StashMeta | undefined> {
+function compareSegments(left: readonly string[], right: readonly string[]): number {
+    const a = fileKey(left);
+    const b = fileKey(right);
+    if (a === b) {
+        return 0;
+    }
+    return a < b ? -1 : 1;
+}
+
+function formatInclude(patterns: readonly string[]): string {
+    return `[${patterns.map((pattern) => JSON.stringify(pattern)).join(", ")}]`;
+}
+
+/** Validate the globs in `stash.include` and return them unchanged. */
+function validateStashInclude(patterns: readonly string[]): string[] {
+    if (patterns.length === 0) {
+        throw new Error("stash.include must list at least one glob.");
+    }
+
+    for (const pattern of patterns) {
+        if (pattern.length === 0) {
+            throw new Error("stash.include contains an empty glob.");
+        }
+        if (isAbsolute(pattern)) {
+            throw new Error(
+                `stash.include pattern "${pattern}" must be relative to the project root.`,
+            );
+        }
+        for (const segment of pattern.split(/[\\/]/u)) {
+            if (segment === "..") {
+                throw new Error(`stash.include pattern "${pattern}" must stay inside the project.`);
+            }
+            const reserved = describeReservedSegment(segment);
+            if (reserved !== undefined) {
+                throw new Error(`stash.include pattern "${pattern}" cannot target ${reserved}.`);
+            }
+        }
+    }
+
+    return [...patterns];
+}
+
+function assertStashPath(segments: readonly string[], description: string): void {
+    for (const segment of segments) {
+        if (segment === "" || segment === "." || segment === "..") {
+            throw new Error(`${description} contains an unsafe path ("${fileKey(segments)}").`);
+        }
+        const reserved = describeReservedSegment(segment);
+        if (reserved !== undefined) {
+            throw new Error(`${description} cannot contain ${reserved} ("${fileKey(segments)}").`);
+        }
+    }
+}
+
+async function collectIncludedFiles(
+    projectRoot: string,
+    include: readonly string[],
+): Promise<string[][]> {
+    const root = resolve(projectRoot);
+    const files = new Map<string, string[]>();
+    for (const pattern of include) {
+        let matches: string[];
+        try {
+            matches = [...new Bun.Glob(pattern).scanSync({ cwd: root })];
+        } catch (error) {
+            throw new Error(`stash.include pattern "${pattern}" could not be read.`, {
+                cause: error,
+            });
+        }
+        for (const match of matches) {
+            const segments = match.split(/[\\/]/u).filter((segment) => segment !== "");
+            const path = fileKey(segments);
+            if (files.has(path)) {
+                continue;
+            }
+            assertStashPath(segments, "stash.include");
+            const stats = await lstat(join(root, ...segments));
+            if (stats.isSymbolicLink()) {
+                throw new Error(`stash.include matched a symbolic link ("${path}").`);
+            }
+            if (!stats.isFile()) {
+                throw new Error(`stash.include matched an unsupported file type ("${path}").`);
+            }
+            files.set(path, segments);
+        }
+    }
+
+    return [...files.values()].sort(compareSegments);
+}
+
+function ancestorDirectories(projectRoot: string, segments: readonly string[]): string[] {
+    const directories: string[] = [];
+    let directory = resolve(projectRoot);
+    for (const segment of segments.slice(0, -1)) {
+        directory = join(directory, segment);
+        directories.push(directory);
+    }
+    return directories;
+}
+
+/** Reject a symbolic link anywhere on the way to `segments`, so the restore never writes through it. */
+async function assertNoSymbolicLinkAncestors(
+    projectRoot: string,
+    segments: readonly string[],
+): Promise<void> {
+    for (const directory of ancestorDirectories(projectRoot, segments)) {
+        const stats = await lstatOptional(directory);
+        if (stats === undefined) {
+            return;
+        }
+        if (stats.isSymbolicLink()) {
+            throw new Error(
+                `Cannot restore "${fileKey(segments)}" because "${directory}" is a symbolic link.`,
+            );
+        }
+    }
+}
+
+async function pruneEmptyDirectories(
+    projectRoot: string,
+    directories: readonly string[],
+): Promise<void> {
+    const root = resolve(projectRoot);
+    const ordered = [...new Set(directories)].sort((left, right) => right.length - left.length);
+    for (const directory of ordered) {
+        if (!isWithin(root, directory) || resolve(directory) === root) {
+            continue;
+        }
+        try {
+            await rmdir(directory);
+        } catch (error) {
+            if (
+                !hasErrorCode(error, "ENOTEMPTY") &&
+                !hasErrorCode(error, "EEXIST") &&
+                !hasErrorCode(error, "ENOENT") &&
+                !hasErrorCode(error, "EPERM") &&
+                !hasErrorCode(error, "ENOTDIR")
+            ) {
+                throw error;
+            }
+        }
+    }
+}
+
+async function readStashMeta(directory: string): Promise<StashMeta | LegacyStashMeta | undefined> {
     const metaPath = join(directory, "meta.json");
     const stats = await lstatOptional(metaPath);
     if (stats === undefined) {
@@ -246,11 +430,15 @@ async function readStashMeta(directory: string): Promise<StashMeta | undefined> 
         throw new Error(`Stash metadata "${metaPath}" is not valid JSON.`, { cause: error });
     }
 
-    const result = v.safeParse(stashMetaSchema, parsed);
+    const result = v.safeParse(stashMetaUnionSchema, parsed);
     if (!result.success) {
         throw new Error(`Stash metadata "${metaPath}" is invalid.`, { cause: result.issues });
     }
-    if (result.output.slots.source === undefined && result.output.slots.testcase === undefined) {
+    if (
+        !("include" in result.output) &&
+        result.output.slots.source === undefined &&
+        result.output.slots.testcase === undefined
+    ) {
         throw new Error(`Stash metadata "${metaPath}" does not record any saved directory.`);
     }
 
@@ -314,7 +502,7 @@ export async function findStash(
 export interface StashLookupResult {
     entry?: StashEntry;
     /** Present when an expired stash was found and removed instead of returned. */
-    expired?: StashMeta;
+    expired?: StashMeta | LegacyStashMeta;
 }
 
 /** Look up a stash, reporting whether an expired stash was found and removed instead. */
@@ -371,7 +559,7 @@ export async function listStashes(projectRoot: string): Promise<StashEntry[]> {
             }
 
             const meta = await readStashMeta(directory);
-            if (meta === undefined) {
+            if (meta === undefined || isLegacyStashMeta(meta)) {
                 continue;
             }
 
@@ -395,21 +583,6 @@ export async function listStashes(projectRoot: string): Promise<StashEntry[]> {
     return entries;
 }
 
-interface SlotSource {
-    slot: StashSlot;
-    name: string;
-    folder: string;
-}
-
-function getSlotSources(config: Config): SlotSource[] {
-    const sources: SlotSource[] = [];
-    if (config.source.folder !== undefined) {
-        sources.push({ slot: "source", name: "source.folder", folder: config.source.folder });
-    }
-    sources.push({ slot: "testcase", name: "testcase.folder", folder: config.testcase.folder });
-    return sources;
-}
-
 export async function saveStash(
     projectRoot: string,
     config: Config,
@@ -417,43 +590,16 @@ export async function saveStash(
     options: SaveStashOptions,
 ): Promise<SaveStashResult> {
     const { key } = target;
-    const slotSources = getSlotSources(config);
-    const resolvedDirectories: Array<{ path: string; name: string }> = [];
-    const slotFiles = new Map<
-        StashSlot,
-        { folder: string; directory: string; files: string[][] }
-    >();
-    let fileCount = 0;
-
-    for (const source of slotSources) {
-        const directory = await resolveProjectDirectory(projectRoot, source.folder, source.name);
-        for (const resolved of resolvedDirectories) {
-            assertDirectoriesDoNotOverlap(resolved, { path: directory, name: source.name });
-        }
-        resolvedDirectories.push({ path: directory, name: source.name });
-
-        const stats = await lstatOptional(directory);
-        if (stats === undefined) {
-            continue;
-        }
-        if (!stats.isDirectory()) {
-            throw new Error(`${source.name} "${directory}" is not a directory.`);
-        }
-
-        const files = await collectFiles(directory, source.name);
-        if (files.length === 0) {
-            continue;
-        }
-
-        slotFiles.set(source.slot, { folder: source.folder, directory, files });
-        fileCount += files.length;
-    }
+    const include = validateStashInclude(config.stash.include);
+    const root = resolve(projectRoot);
+    const files = await collectIncludedFiles(root, include);
+    const fileCount = files.length;
 
     if (fileCount === 0) {
         throw new EmptyStashError();
     }
 
-    const metadataDirectory = join(resolve(projectRoot), ".neoj");
+    const metadataDirectory = join(root, ".neoj");
     await ensureDirectory(metadataDirectory);
     const stashRoot = getStashRoot(projectRoot);
     await ensureDirectory(stashRoot);
@@ -468,7 +614,7 @@ export async function saveStash(
             throw new Error(`Stash "${directory}" is not a directory.`);
         }
 
-        let previousMeta: StashMeta | undefined;
+        let previousMeta: StashMeta | LegacyStashMeta | undefined;
         try {
             previousMeta = await readStashMeta(directory);
         } catch {
@@ -499,16 +645,11 @@ export async function saveStash(
 
     const stagingDirectory = await mkdtemp(join(platformDirectory, `.${key.slug}-stash-`));
     try {
-        const slots: StashMeta["slots"] = {};
-        for (const [slot, source] of slotFiles) {
-            const slotDirectory = join(stagingDirectory, slot);
-            await mkdir(slotDirectory, { recursive: true });
-            for (const segments of source.files) {
-                const destination = join(slotDirectory, ...segments);
-                await mkdir(dirname(destination), { recursive: true });
-                await copyFile(join(source.directory, ...segments), destination);
-            }
-            slots[slot] = source.folder;
+        const filesDirectory = join(stagingDirectory, "files");
+        for (const segments of files) {
+            const destination = join(filesDirectory, ...segments);
+            await mkdir(dirname(destination), { recursive: true });
+            await copyFile(join(root, ...segments), destination);
         }
 
         const meta: StashMeta = {
@@ -516,7 +657,7 @@ export async function saveStash(
             platform: key.platform,
             slug: key.slug,
             saved_at: (options.now ?? new Date()).toISOString(),
-            slots,
+            include,
             file_count: fileCount,
         };
         await writeFile(join(stagingDirectory, "meta.json"), `${JSON.stringify(meta, null, 2)}\n`, {
@@ -546,124 +687,71 @@ export async function applyStash(
     if (entry === undefined) {
         throw new Error(`No stash found for "${formatKey(key)}".`);
     }
+    if (isLegacyStashMeta(entry.meta)) {
+        throw new LegacyStashError(key);
+    }
 
+    const include = validateStashInclude(config.stash.include);
+    const root = resolve(projectRoot);
     const warnings: string[] = [];
-    let written = 0;
-    let removed = 0;
-
-    interface ApplyOperation {
-        slot: StashSlot;
-        name: string;
-        sourceDirectory: string;
-        targetDirectory: string;
-        files: string[][];
-        existing: boolean;
-        existingFiles: Set<string>;
-        stashFiles: Set<string>;
+    const savedInclude = [...entry.meta.include].sort();
+    if (JSON.stringify(savedInclude) !== JSON.stringify([...include].sort())) {
+        warnings.push(
+            `The stash was saved with stash.include = ${formatInclude(entry.meta.include)}, but the current setting is ${formatInclude(include)}.`,
+        );
     }
 
-    const operations: ApplyOperation[] = [];
-    for (const slot of stashSlots) {
-        const savedFolder = entry.meta.slots[slot];
-        if (savedFolder === undefined) {
-            continue;
-        }
-
-        const name = slot === "source" ? "source.folder" : "testcase.folder";
-        const configured = slot === "source" ? config.source.folder : config.testcase.folder;
-        if (configured === undefined) {
-            warnings.push(
-                'The stash contains "source", but source.folder is not configured. Skipped it.',
-            );
-            continue;
-        }
-        if (configured !== savedFolder) {
-            warnings.push(
-                `The stash saved "${name}" from "${savedFolder}" and restores it to "${configured}".`,
-            );
-        }
-
-        const sourceDirectory = join(entry.directory, slot);
-        const sourceStats = await lstatOptional(sourceDirectory);
-        if (
-            sourceStats === undefined ||
-            sourceStats.isSymbolicLink() ||
-            !sourceStats.isDirectory()
-        ) {
-            throw new Error(`Stash "${entry.directory}" is missing the "${slot}" directory.`);
-        }
-        const files = await collectFiles(sourceDirectory, `Stash "${slot}"`);
-
-        const targetDirectory = await resolveProjectDirectory(projectRoot, configured, name);
-        const existingStats = await lstatOptional(targetDirectory);
-        const existingFiles = new Set<string>();
-        if (existingStats !== undefined) {
-            if (existingStats.isSymbolicLink() || !existingStats.isDirectory()) {
-                throw new Error(`${name} "${targetDirectory}" is not a directory.`);
-            }
-            for (const file of await collectFiles(targetDirectory, name)) {
-                existingFiles.add(fileKey(file));
-            }
-        }
-
-        operations.push({
-            slot,
-            name,
-            sourceDirectory,
-            targetDirectory,
-            files,
-            existing: existingStats !== undefined,
-            existingFiles,
-            stashFiles: new Set(files.map((file) => fileKey(file))),
-        });
+    const filesDirectory = join(entry.directory, "files");
+    const filesStats = await lstatOptional(filesDirectory);
+    if (filesStats === undefined || filesStats.isSymbolicLink() || !filesStats.isDirectory()) {
+        throw new Error(`Stash "${entry.directory}" is missing the "files" directory.`);
     }
 
-    // A configuration change can make two slots resolve to the same directory.
-    // Reject that before the first commit instead of restoring twice.
-    for (let index = 0; index < operations.length; index += 1) {
-        const left = operations[index]!;
-        for (const right of operations.slice(index + 1)) {
-            assertDirectoriesDoNotOverlap(
-                { path: left.targetDirectory, name: left.name },
-                { path: right.targetDirectory, name: right.name },
-            );
-        }
+    const stashFiles = (await collectFiles(filesDirectory, `Stash "${entry.directory}"`)).sort(
+        compareSegments,
+    );
+    for (const segments of stashFiles) {
+        assertStashPath(segments, `Stash "${entry.directory}"`);
     }
+    const stashPaths = new Set(stashFiles.map((segments) => fileKey(segments)));
 
+    const existingFiles = await collectIncludedFiles(root, include);
+    const removedFiles = existingFiles.filter((segments) => !stashPaths.has(fileKey(segments)));
+
+    const topLevelNames = new Set<string>();
+    for (const segments of [...stashFiles, ...removedFiles]) {
+        topLevelNames.add(segments[0]!);
+    }
     const snapshot = await snapshotDirectories(
-        operations.map((operation) => ({
-            path: operation.targetDirectory,
-            name: operation.name,
-        })),
+        [...topLevelNames].map((name) => ({ path: join(root, name), name })),
     );
 
+    let written = 0;
+    let removed = 0;
     try {
-        for (const operation of operations) {
-            const parentDirectory = dirname(operation.targetDirectory);
-            await mkdir(parentDirectory, { recursive: true });
-            const stagingDirectory = await mkdtemp(
-                join(parentDirectory, `.${basename(operation.targetDirectory)}-stash-`),
-            );
-            try {
-                for (const segments of operation.files) {
-                    const destination = join(stagingDirectory, ...segments);
-                    await mkdir(dirname(destination), { recursive: true });
-                    await copyFile(join(operation.sourceDirectory, ...segments), destination);
-                }
+        const emptiedDirectories: string[] = [];
+        for (const segments of removedFiles) {
+            await rm(join(root, ...segments));
+            removed += 1;
+            emptiedDirectories.push(...ancestorDirectories(root, segments));
+        }
+        await pruneEmptyDirectories(root, emptiedDirectories);
 
-                await commitStagedDirectory(
-                    stagingDirectory,
-                    operation.targetDirectory,
-                    operation.existing,
+        for (const segments of stashFiles) {
+            await assertNoSymbolicLinkAncestors(root, segments);
+            const destination = join(root, ...segments);
+            await mkdir(dirname(destination), { recursive: true });
+            const destinationStats = await lstatOptional(destination);
+            if (
+                destinationStats !== undefined &&
+                (destinationStats.isSymbolicLink() || !destinationStats.isFile())
+            ) {
+                throw new Error(
+                    `Cannot restore "${fileKey(segments)}" because a directory or symbolic link exists at that path.`,
                 );
-            } finally {
-                await rm(stagingDirectory, { recursive: true, force: true });
             }
-
-            written += operation.files.length;
-            removed += [...operation.existingFiles].filter(
-                (path) => !operation.stashFiles.has(path),
-            ).length;
+            await copyFile(join(filesDirectory, ...segments), destination);
+            written += 1;
         }
     } catch (error) {
         try {
@@ -680,6 +768,28 @@ export async function applyStash(
     }
 
     return { key, savedAt: entry.meta.saved_at, written, removed, warnings };
+}
+
+/** Absolute top-level project paths that `stash.include` can write to. */
+export async function getStashSnapshotRoots(
+    projectRoot: string,
+    include: readonly string[],
+): Promise<string[]> {
+    const root = resolve(projectRoot);
+    const names = new Set<string>();
+    for (const segments of await collectIncludedFiles(root, validateStashInclude(include))) {
+        names.add(segments[0]!);
+    }
+    for (const pattern of include) {
+        const segments = pattern.split(/[\\/]/u);
+        const wildcardIndex = segments.findIndex((segment) => segment.includes("*"));
+        const literal = wildcardIndex === -1 ? segments : segments.slice(0, wildcardIndex);
+        const name = literal[0];
+        if (name !== undefined && name !== "" && name !== ".") {
+            names.add(name);
+        }
+    }
+    return [...names].map((name) => join(root, name));
 }
 
 export async function dropStash(projectRoot: string, key: ProblemKey): Promise<boolean> {

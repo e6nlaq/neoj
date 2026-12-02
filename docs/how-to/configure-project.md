@@ -62,14 +62,16 @@ successfully.
 auto_stash = true
 auto_apply = true
 force = true
+include = ["src/**/*", "judge/**/*", "test/**/*"]
 ```
 
-`auto_stash` saves the previous problem's `source.folder` and test-case directory
-before a download replaces them, and `auto_apply` restores the downloaded
-problem's stash after the download. Both only run when the downloaded problem
-differs from the one in `.neoj/problem.json`. `stash.force` (default `true`)
-controls whether `neoj stash save` may replace an existing stash. See
-[Stash and restore work per problem](stash-work.md).
+`auto_stash` saves the previous problem's working files before a download
+replaces them, and `auto_apply` restores the downloaded problem's stash after
+the download. Both only run when the downloaded problem differs from the one in
+`.neoj/problem.json`. `stash.include` lists the globs a stash saves from the
+project root; the defaults cover `src/`, `judge/`, and `test/`. `stash.force`
+(default `true`) controls whether `neoj stash save` may replace an existing
+stash. See [Stash and restore work per problem](stash-work.md).
 
 ## Set the default source file
 

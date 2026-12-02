@@ -3,11 +3,17 @@ import { isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { hasErrorCode } from "@/lib/util/errors";
 
-/** Directory segments whose contents neoj must never replace or download into. */
 const reservedSegments = new Map([
     [".git", "the Git metadata directory"],
     [".neoj", "the neoj metadata directory"],
 ]);
+
+/** Directory segments whose contents neoj must never replace or download into. */
+
+/** Description of a reserved metadata segment, or undefined for a normal name. */
+export function describeReservedSegment(segment: string): string | undefined {
+    return reservedSegments.get(segment.toLowerCase());
+}
 
 /** Whether `candidate` is `parent` itself or lives below it. */
 export function isWithin(parent: string, candidate: string): boolean {
