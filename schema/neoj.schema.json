@@ -15,7 +15,7 @@
                 "default": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Source file that neoj test, neoj run, and neoj submit use when no source is passed, relative to the project root. Must be inside source.folder."
+                    "description": "Source file that neoj test, neoj run, neoj submit, and neoj generate --stress use when no source is passed, relative to the project root. Must be inside source.folder."
                 }
             },
             "required": [],
@@ -133,6 +133,12 @@
                     "description": "Time limit in seconds for each run of the generator and the naive solution.",
                     "default": 10
                 },
+                "stress_timeout": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "description": "Seconds allowed to pass after the last kept case while neoj generate --stress searches for a differing case; the run stops when no new case appears in time.",
+                    "default": 10
+                },
                 "output_limit": {
                     "type": "integer",
                     "minimum": 1,
@@ -152,6 +158,7 @@
                 "filename": "random-{}",
                 "count": 1,
                 "timeout": 10,
+                "stress_timeout": 10,
                 "output_limit": 64,
                 "parallel": true
             }

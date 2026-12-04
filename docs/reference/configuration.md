@@ -30,9 +30,11 @@ not overlap `template.folder` or `testcase.folder`.
 | ----------- | ------- | ------- |
 | string path | none    | project |
 
-Source file that `neoj test`, `neoj run`, and `neoj submit` use when no source is
-passed on the command line. It is resolved from the project root, must be a plain
-path that exists, and must be strictly inside `source.folder`. Pass a source path
+Source file that `neoj test`, `neoj run`, `neoj submit`, and
+`neoj generate --stress` use when no source is passed on the command line. It is
+resolved from the project root, must be a plain path that exists, and must be
+strictly inside `source.folder`. A `--stress` value overrides it, and the default
+is a literal path, so it is never matched against `[alias]`. Pass a source path
 on the command line to override it for one run. The file is not derived from
 `source.folder`, so commands still fail with a hint when it is unset.
 
@@ -179,6 +181,17 @@ Number of test cases `neoj generate` creates per run. `--count` overrides it.
 
 Time limit in seconds for each run of the generator and of the naive solution.
 A tool that exceeds it stops the run.
+
+### `generate.stress_timeout`
+
+| Type   | Default | Scope             |
+| ------ | ------- | ----------------- |
+| number | `10`    | global or project |
+
+Seconds allowed to pass after the last saved case while `neoj generate --stress`
+searches for a differing case. When no new differing case appears in time, the
+run stops with a warning and keeps the cases saved so far. Raise it to search
+longer.
 
 ### `generate.output_limit`
 

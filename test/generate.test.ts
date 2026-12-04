@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { formatGeneratedCases, formatStressStopped } from "@/feature/generate";
 import type { Config } from "@/lib/project/config";
 import {
     findFreeCaseSpecs,
@@ -34,13 +35,15 @@ async function createProject(): Promise<string> {
 function createConfig(options: {
     gen?: string;
     naive?: string;
+    alias?: Config["alias"];
+    source?: Config["source"];
     generate?: Partial<Config["generate"]>;
     languages?: Config["languages"];
     testcase?: Partial<Config["testcase"]>;
 }): Config {
     return {
-        source: {},
-        alias: {},
+        source: options.source ?? {},
+        alias: options.alias ?? {},
         login: { open_browser: true, auto_login: true },
         submit: {
             confirm: true,
@@ -61,6 +64,7 @@ function createConfig(options: {
             filename: "random-{}",
             count: 1,
             timeout: 10,
+            stress_timeout: 10,
             output_limit: 64,
             parallel: true,
             ...options.generate,
@@ -467,6 +471,313 @@ describe("runGenerate", () => {
         expect(await exists(join(projectRoot, ".neoj", "build"))).toBe(true);
         await runGenerate({ projectRoot, config: config(1) });
         expect(await readdir(join(projectRoot, ".neoj", "build"))).toEqual([]);
+    });
+
+    it("keeps only the cases whose output differs from the stress solution", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await Bun.write(
+            join(projectRoot, "judge", "stress.ts"),
+            `const input = (await Bun.stdin.text()).trim();
+if (input === "seed 2" || input === "seed 4") {
+    console.log("wrong");
+} else {
+    console.log("answer " + input);
+}
+`,
+        );
+        const stderr = capture();
+
+        const result = await runGenerate({
+            projectRoot,
+            config: createConfig({
+                gen: "judge/gen.ts",
+                naive: "judge/naive.ts",
+                generate: { count: 2, parallel: false },
+            }),
+            stress: "judge/stress.ts",
+            stderr: stderr.stream,
+        });
+
+        const directory = join(projectRoot, "test");
+        expect(result.cases.map((testCase) => testCase.baseName)).toEqual(["random-2", "random-4"]);
+        expect(result.attempts).toBe(4);
+        expect(result.stressTimedOut).toBe(false);
+        expect(await readFile(join(directory, "random-2.in"), "utf8")).toBe("seed 2\n");
+        expect(await readFile(join(directory, "random-2.out"), "utf8")).toBe("answer seed 2\n");
+        expect(readdirSyncNames(directory).sort()).toEqual([
+            "random-2.in",
+            "random-2.out",
+            "random-4.in",
+            "random-4.out",
+        ]);
+        expect(stderr.text()).toBe("");
+    });
+
+    it("uses source.default when --stress has no value", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await Bun.write(
+            join(projectRoot, "judge", "stress.ts"),
+            'const input = await Bun.stdin.text();\nconsole.log("different");\n',
+        );
+
+        const result = await runGenerate({
+            projectRoot,
+            config: createConfig({
+                gen: "judge/gen.ts",
+                naive: "judge/naive.ts",
+                source: { folder: "judge", default: "judge/stress.ts" },
+                generate: { count: 1 },
+            }),
+            stress: true,
+        });
+
+        expect(result.cases.map((testCase) => testCase.baseName)).toEqual(["random-1"]);
+        expect(result.attempts).toBe(1);
+    });
+
+    it("treats source.default as a literal path, not an alias", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await Bun.write(
+            join(projectRoot, "judge", "stress.ts"),
+            'const input = await Bun.stdin.text();\nconsole.log("different");\n',
+        );
+
+        await expect(
+            runGenerate({
+                projectRoot,
+                config: createConfig({
+                    gen: "judge/gen.ts",
+                    naive: "judge/naive.ts",
+                    alias: { solution: "judge/stress.ts" },
+                    source: { folder: "judge", default: "solution" },
+                }),
+                stress: true,
+            }),
+        ).rejects.toThrow('Stress solution "solution" does not exist.');
+    });
+
+    it("resolves the stress solution through an alias", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await Bun.write(
+            join(projectRoot, "judge", "stress.ts"),
+            'const input = await Bun.stdin.text();\nconsole.log("different");\n',
+        );
+
+        const result = await runGenerate({
+            projectRoot,
+            config: createConfig({
+                gen: "judge/gen.ts",
+                naive: "judge/naive.ts",
+                alias: { solution: "judge/stress.ts" },
+                generate: { count: 1 },
+            }),
+            stress: "solution",
+        });
+
+        expect(result.cases.map((testCase) => testCase.baseName)).toEqual(["random-1"]);
+    });
+
+    it("compares outputs exactly instead of using the test tolerance", async () => {
+        const projectRoot = await createProject();
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await Bun.write(join(projectRoot, "judge", "gen.ts"), 'console.log("0.5");\n');
+        await Bun.write(join(projectRoot, "judge", "naive.ts"), 'console.log("1.000000");\n');
+        await Bun.write(join(projectRoot, "judge", "stress.ts"), 'console.log("1.0000001");\n');
+
+        const result = await runGenerate({
+            projectRoot,
+            config: createConfig({
+                gen: "judge/gen.ts",
+                naive: "judge/naive.ts",
+                generate: { count: 1, parallel: false },
+            }),
+            stress: "judge/stress.ts",
+        });
+
+        expect(result.cases.map((testCase) => testCase.baseName)).toEqual(["random-1"]);
+    });
+
+    it("rejects --stress with --input", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+
+        await expect(
+            runGenerate({
+                projectRoot,
+                config: createConfig({ gen: "judge/gen.ts", naive: "judge/naive.ts" }),
+                inputOnly: true,
+                stress: "judge/naive.ts",
+            }),
+        ).rejects.toThrow(
+            "neoj generate --stress compares outputs, so it cannot be combined with --input.",
+        );
+    });
+
+    it("reports a missing source.default for a bare --stress", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+
+        await expect(
+            runGenerate({
+                projectRoot,
+                config: createConfig({ gen: "judge/gen.ts", naive: "judge/naive.ts" }),
+                stress: true,
+            }),
+        ).rejects.toThrow(
+            'neoj generate --stress needs a solution to compare with. Set source.default in neoj.toml, or pass a file or alias after --stress:\n\n  [source]\n  default = "judge/solution.cpp"',
+        );
+    });
+
+    it("stops when the stress solution fails and keeps completed cases", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+        const directory = join(projectRoot, "test");
+        await Bun.write(
+            join(projectRoot, "judge", "stress.ts"),
+            `const input = (await Bun.stdin.text()).trim();
+if (input === "seed 2") {
+    console.error("boom");
+    process.exit(1);
+}
+console.log(input === "seed 1" ? "wrong" : "answer " + input);
+`,
+        );
+
+        await expect(
+            runGenerate({
+                projectRoot,
+                config: createConfig({
+                    gen: "judge/gen.ts",
+                    naive: "judge/naive.ts",
+                    generate: { count: 5, parallel: false },
+                }),
+                stress: "judge/stress.ts",
+            }),
+        ).rejects.toThrow('Stress solution failed on "random-2" (exit code 1).\n\nboom');
+
+        expect(readdirSyncNames(directory).sort()).toEqual(["random-1.in", "random-1.out"]);
+    });
+
+    it("stops when no differing case appears within stress_timeout", async () => {
+        const projectRoot = await createProject();
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await Bun.write(
+            join(projectRoot, "judge", "gen.ts"),
+            'await Bun.sleep(80);\nconsole.log("same");\n',
+        );
+        await Bun.write(
+            join(projectRoot, "judge", "naive.ts"),
+            'const input = await Bun.stdin.text();\nconsole.log("answer " + input.trim());\n',
+        );
+        await Bun.write(
+            join(projectRoot, "judge", "stress.ts"),
+            'const input = await Bun.stdin.text();\nconsole.log("answer " + input.trim());\n',
+        );
+
+        const result = await runGenerate({
+            projectRoot,
+            config: createConfig({
+                gen: "judge/gen.ts",
+                naive: "judge/naive.ts",
+                generate: { count: 3, parallel: false, stress_timeout: 0.05 },
+            }),
+            stress: "judge/stress.ts",
+        });
+
+        expect(result.cases).toEqual([]);
+        expect(result.attempts).toBe(1);
+        expect(result.stressTimedOut).toBe(true);
+        expect(readdirSyncNames(join(projectRoot, "test"))).toEqual([]);
+    });
+
+    it("keeps exactly count cases when every candidate differs", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await Bun.write(
+            join(projectRoot, "judge", "stress.ts"),
+            'const input = await Bun.stdin.text();\nconsole.log("different");\n',
+        );
+        const stderr = capture();
+
+        const result = await runGenerate({
+            projectRoot,
+            config: createConfig({
+                gen: "judge/gen.ts",
+                naive: "judge/naive.ts",
+                generate: { count: 3, parallel: true },
+            }),
+            stress: "judge/stress.ts",
+            stderr: stderr.stream,
+        });
+
+        const directory = join(projectRoot, "test");
+        expect(result.cases.map((testCase) => testCase.baseName)).toEqual([
+            "random-1",
+            "random-2",
+            "random-3",
+        ]);
+        expect(readdirSyncNames(directory).sort()).toEqual([
+            "random-1.in",
+            "random-1.out",
+            "random-2.in",
+            "random-2.out",
+            "random-3.in",
+            "random-3.out",
+        ]);
+    });
+});
+
+describe("generate report", () => {
+    const cases = [
+        {
+            number: 2,
+            baseName: "random-2",
+            inputPath: "test/random-2.in",
+            outputPath: "test/random-2.out",
+        },
+    ];
+
+    it("reports the number of tried candidates after a stress run", () => {
+        expect(formatGeneratedCases(cases, { inputOnly: false, attempts: 5 })).toBe(
+            "Created 1 test case(s): random-2. Tried 5 candidate(s).",
+        );
+    });
+
+    it("omits the names once the kept cases exceed the list limit", () => {
+        expect(formatGeneratedCases(cases, { inputOnly: false, attempts: 9, listLimit: 0 })).toBe(
+            "Created 1 test case(s). Tried 9 candidate(s).",
+        );
+    });
+
+    it("reports the timeout and the cases kept so far", () => {
+        expect(
+            formatStressStopped(
+                { directory: "test", cases, attempts: 5, stressTimedOut: true },
+                { timeoutSeconds: 10 },
+            ),
+        ).toBe(
+            "Stopped after 10 s without a new differing case: kept 1 test case(s): random-2. Tried 5 candidate(s). Raise generate.stress_timeout to search longer.",
+        );
+    });
+
+    it("reports a timeout that kept no case", () => {
+        expect(
+            formatStressStopped(
+                { directory: "test", cases: [], attempts: 3, stressTimedOut: true },
+                { timeoutSeconds: 0.05 },
+            ),
+        ).toBe(
+            "Stopped after 0.05 s without a new differing case: no test case was kept. Tried 3 candidate(s). Raise generate.stress_timeout to search longer.",
+        );
     });
 });
 

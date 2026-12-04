@@ -147,7 +147,7 @@ export const configSchema = v.pipe(
                             v.string(),
                             v.minLength(1),
                             v.description(
-                                "Source file that neoj test, neoj run, and neoj submit use when no source is passed, relative to the project root. Must be inside source.folder.",
+                                "Source file that neoj test, neoj run, neoj submit, and neoj generate --stress use when no source is passed, relative to the project root. Must be inside source.folder.",
                             ),
                         ),
                     ),
@@ -281,6 +281,16 @@ export const configSchema = v.pipe(
                         ),
                         10,
                     ),
+                    stress_timeout: v.optional(
+                        v.pipe(
+                            v.number(),
+                            v.minValue(0.001),
+                            v.description(
+                                "Seconds allowed to pass after the last kept case while neoj generate --stress searches for a differing case; the run stops when no new case appears in time.",
+                            ),
+                        ),
+                        10,
+                    ),
                     output_limit: v.optional(
                         v.pipe(
                             v.number(),
@@ -299,7 +309,14 @@ export const configSchema = v.pipe(
                 }),
                 v.description("How neoj generate creates random test cases."),
             ),
-            { filename: "random-{}", count: 1, timeout: 10, output_limit: 64, parallel: true },
+            {
+                filename: "random-{}",
+                count: 1,
+                timeout: 10,
+                stress_timeout: 10,
+                output_limit: 64,
+                parallel: true,
+            },
         ),
         test: v.optional(
             v.pipe(

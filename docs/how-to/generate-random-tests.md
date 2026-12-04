@@ -55,13 +55,48 @@ estimated remaining time once the first case finishes.
 - `-c 20` (`--count`) creates more cases per run. `generate.count` sets the
   default.
 - `-i` (`--input`) only creates `.in` files and skips the naive solution, which
-  is useful to stress-test a slow solution before paying for the outputs.
+  is useful when the expected outputs are not needed yet.
 - `-J 4` (`--jobs`) caps how many cases are generated at once, and
   `--no-parallel` generates one at a time.
 
 The file names come from `generate.filename` (default `random-{}`), and the
 directory from `testcase.folder`. Run `neoj test` afterwards to try the
 solution on the new cases.
+
+## Stress-test the naive solution
+
+`--stress` adds a third program, the **stress solution**, which receives every
+generated input. Its output is compared with the naive solution's output, and
+only the cases whose outputs differ are written:
+
+```text
+$ neoj generate --stress judge/stress.cpp
+✔ Created 2 test case(s): random-2, random-4. Tried 4 candidate(s).
+```
+
+Omit the value to use `source.default`, the same default that `neoj test`,
+`neoj run`, and `neoj submit` use:
+
+```console
+$ neoj generate --stress
+```
+
+With a value, it accepts a path relative to the project root or an alias from
+`[alias]`, just like `generate.gen`. `source.default` is always a literal path,
+so a bare `--stress` never matches an alias by that name. `--stress` cannot be
+combined with `--input`, because the comparison needs both the naive and the
+stress outputs.
+
+Matching candidates are discarded, so the kept case numbers can have gaps; the
+next candidate still takes a new number, which keeps every candidate's seed
+different. The search stops after `generate.count` cases are saved. When no new
+differing case appears for `generate.stress_timeout` seconds, the run stops with
+a warning, keeps the cases saved so far, and still exits with `0`. Raise that
+setting to search longer.
+
+The comparison is exact, apart from `test.ignore_trailing_space` and
+`test.ignore_trailing_newline`: `test.error` does not apply, so a naive solution
+that is off by a rounding error counts as a differing case.
 
 ## Failure and interruption
 
@@ -74,7 +109,7 @@ atomically. This means:
 - A tool that exits with a non-zero status, times out after `generate.timeout`
   seconds, or writes more than `generate.output_limit` stops the whole run with
   an error that names the case and shows the tool's stderr. Completed cases stay
-  on disk.
+  on disk. This also applies to the stress solution in a `--stress` run.
 
 A timeout usually means the naive solution is too slow for the inputs the
 generator produces — either tune the generator's constraints or raise
