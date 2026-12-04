@@ -30,9 +30,11 @@ not overlap `template.folder` or `testcase.folder`.
 | ----------- | ------- | ------- |
 | string path | none    | project |
 
-Source file that `neoj test`, `neoj run`, and `neoj submit` use when no source is
-passed on the command line. It is resolved from the project root, must be a plain
-path that exists, and must be strictly inside `source.folder`. Pass a source path
+Source file that `neoj test`, `neoj run`, `neoj submit`, and
+`neoj generate --stress` use when no source is passed on the command line. It is
+resolved from the project root, must be a plain path that exists, and must be
+strictly inside `source.folder`. A `--stress` value overrides it, and the default
+is a literal path, so it is never matched against `[alias]`. Pass a source path
 on the command line to override it for one run. The file is not derived from
 `source.folder`, so commands still fail with a hint when it is unset.
 
@@ -150,19 +152,6 @@ Source file of the naive solution used by `neoj generate`, relative to the
 project root. It receives a generated input on standard input, and its standard
 output becomes the case's `.out` file. Required unless `neoj generate --input`
 only creates inputs.
-
-### `generate.stress`
-
-| Type   | Default | Scope             |
-| ------ | ------- | ----------------- |
-| string | —       | global or project |
-
-Source file or alias of the stress solution used by `neoj generate --stress`.
-It receives every generated input on standard input, and a case is kept only
-when its output differs from the naive solution's output. A file is resolved
-relative to the project root like `generate.gen`, while an alias name uses the
-`[alias]` table. `--stress <source>` overrides it; `--stress` without a value
-uses it.
 
 ### `generate.filename`
 

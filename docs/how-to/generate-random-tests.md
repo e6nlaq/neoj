@@ -74,16 +74,18 @@ $ neoj generate --stress judge/stress.cpp
 ✔ Created 2 test case(s): random-2, random-4. Tried 4 candidate(s).
 ```
 
-Set the default in `neoj.toml` and pass a bare `-s` to use it:
+Omit the value to use `source.default`, the same default that `neoj test`,
+`neoj run`, and `neoj submit` use:
 
-```toml
-[generate]
-stress = "judge/stress.cpp"
+```console
+$ neoj generate --stress
 ```
 
-The value can also be an alias from the `[alias]` table, just like
-`generate.gen`. `--stress` cannot be combined with `--input`, because the
-comparison needs both the naive and the stress outputs.
+With a value, it accepts a path relative to the project root or an alias from
+`[alias]`, just like `generate.gen`. `source.default` is always a literal path,
+so a bare `--stress` never matches an alias by that name. `--stress` cannot be
+combined with `--input`, because the comparison needs both the naive and the
+stress outputs.
 
 Matching candidates are discarded, so the kept case numbers can have gaps; the
 next candidate still takes a new number, which keeps every candidate's seed

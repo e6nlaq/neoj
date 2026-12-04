@@ -68,7 +68,7 @@ export function createGenerateCommand(): Command {
         .option("-i, --input", "Only create input files; do not run the naive solution")
         .option(
             "-s, --stress [source]",
-            "Only keep cases whose output differs from this solution or alias (default: generate.stress)",
+            "Only keep cases whose output differs from this solution or alias (default: source.default)",
         )
         .option(
             "-c, --count <count>",

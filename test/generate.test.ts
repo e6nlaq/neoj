@@ -36,12 +36,13 @@ function createConfig(options: {
     gen?: string;
     naive?: string;
     alias?: Config["alias"];
+    source?: Config["source"];
     generate?: Partial<Config["generate"]>;
     languages?: Config["languages"];
     testcase?: Partial<Config["testcase"]>;
 }): Config {
     return {
-        source: {},
+        source: options.source ?? {},
         alias: options.alias ?? {},
         login: { open_browser: true, auto_login: true },
         submit: {
@@ -60,7 +61,6 @@ function createConfig(options: {
         generate: {
             gen: options.gen,
             naive: options.naive,
-            stress: undefined,
             filename: "random-{}",
             count: 1,
             timeout: 10,
@@ -515,7 +515,7 @@ if (input === "seed 2" || input === "seed 4") {
         expect(stderr.text()).toBe("");
     });
 
-    it("uses generate.stress when --stress has no value", async () => {
+    it("uses source.default when --stress has no value", async () => {
         const projectRoot = await createProject();
         await writeTools(projectRoot);
         await mkdir(join(projectRoot, "judge"), { recursive: true });
@@ -529,13 +529,37 @@ if (input === "seed 2" || input === "seed 4") {
             config: createConfig({
                 gen: "judge/gen.ts",
                 naive: "judge/naive.ts",
-                generate: { stress: "judge/stress.ts", count: 1 },
+                source: { folder: "judge", default: "judge/stress.ts" },
+                generate: { count: 1 },
             }),
             stress: true,
         });
 
         expect(result.cases.map((testCase) => testCase.baseName)).toEqual(["random-1"]);
         expect(result.attempts).toBe(1);
+    });
+
+    it("treats source.default as a literal path, not an alias", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await Bun.write(
+            join(projectRoot, "judge", "stress.ts"),
+            'const input = await Bun.stdin.text();\nconsole.log("different");\n',
+        );
+
+        await expect(
+            runGenerate({
+                projectRoot,
+                config: createConfig({
+                    gen: "judge/gen.ts",
+                    naive: "judge/naive.ts",
+                    alias: { solution: "judge/stress.ts" },
+                    source: { folder: "judge", default: "solution" },
+                }),
+                stress: true,
+            }),
+        ).rejects.toThrow('Stress solution "solution" does not exist.');
     });
 
     it("resolves the stress solution through an alias", async () => {
@@ -597,7 +621,7 @@ if (input === "seed 2" || input === "seed 4") {
         );
     });
 
-    it("reports a missing generate.stress for a bare --stress", async () => {
+    it("reports a missing source.default for a bare --stress", async () => {
         const projectRoot = await createProject();
         await writeTools(projectRoot);
 
@@ -607,7 +631,9 @@ if (input === "seed 2" || input === "seed 4") {
                 config: createConfig({ gen: "judge/gen.ts", naive: "judge/naive.ts" }),
                 stress: true,
             }),
-        ).rejects.toThrow("neoj generate --stress needs a solution to compare with");
+        ).rejects.toThrow(
+            'neoj generate --stress needs a solution to compare with. Set source.default in neoj.toml, or pass a file or alias after --stress:\n\n  [source]\n  default = "judge/solution.cpp"',
+        );
     });
 
     it("stops when the stress solution fails and keeps completed cases", async () => {

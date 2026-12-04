@@ -44,7 +44,7 @@ export interface RunGenerateOptions {
     inputOnly?: boolean;
     /**
      * Stress mode: save only the cases whose output differs from this source or
-     * alias. `true` uses `generate.stress`; the naive solution is still needed.
+     * alias. `true` uses `source.default`; the naive solution is still needed.
      */
     stress?: string | true;
     /** Number of cases to create; defaults to `generate.count`. */
@@ -98,16 +98,28 @@ export function requireGenerateSettings(config: Config, inputOnly: boolean): Gen
     return { gen, naive: inputOnly ? undefined : naive };
 }
 
-/** The source `--stress` compares with, taken from `generate.stress` when the flag has no value. */
-function requireStressSpec(config: Config, stress: string | true): string {
-    const spec = stress === true ? config.generate.stress : stress;
+/**
+ * The source `--stress` compares with: the flag value, or `source.default` when
+ * the flag has no value.
+ *
+ * `source.default` is a literal path, so it is never matched against `[alias]`.
+ */
+function requireStressSpec(
+    config: Config,
+    stress: string | true,
+): { spec: string; useAlias: boolean } {
+    if (stress !== true) {
+        return { spec: stress, useAlias: true };
+    }
+
+    const spec = config.source.default;
     if (spec === undefined || spec.trim() === "") {
         throw new Error(
-            'neoj generate --stress needs a solution to compare with. Add generate.stress to neoj.toml, or pass a file or alias after --stress:\n\n  [generate]\n  stress = "judge/solution.cpp"',
+            'neoj generate --stress needs a solution to compare with. Set source.default in neoj.toml, or pass a file or alias after --stress:\n\n  [source]\n  default = "judge/solution.cpp"',
         );
     }
 
-    return spec;
+    return { spec, useAlias: false };
 }
 
 /** Resolve the stress solution as an alias or as a path inside the project. */
@@ -115,9 +127,11 @@ async function resolveStressSource(
     projectRoot: string,
     config: Config,
     spec: string,
+    useAlias: boolean,
 ): Promise<ResolvedSource> {
     const name = spec.trim();
-    const aliasTarget = Object.hasOwn(config.alias, name) ? config.alias[name] : undefined;
+    const aliasTarget =
+        useAlias && Object.hasOwn(config.alias, name) ? config.alias[name] : undefined;
     if (aliasTarget !== undefined) {
         return resolveAliasSource(projectRoot, name, aliasTarget);
     }
@@ -136,7 +150,9 @@ async function resolveStressSource(
         }
         case "missing": {
             throw new Error(
-                `Neither a file nor an alias matches "${spec}" for --stress. ${describeAliases(config.alias)}`,
+                useAlias
+                    ? `Neither a file nor an alias matches "${spec}" for --stress. ${describeAliases(config.alias)}`
+                    : `Stress solution "${spec}" does not exist.`,
             );
         }
         case "resolves-outside": {
@@ -387,7 +403,12 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
     const stressSource =
         stressSpec === undefined
             ? undefined
-            : await resolveStressSource(projectRoot, options.config, stressSpec);
+            : await resolveStressSource(
+                  projectRoot,
+                  options.config,
+                  stressSpec.spec,
+                  stressSpec.useAlias,
+              );
     const stress = stressSource !== undefined;
     const count = options.count ?? options.config.generate.count;
     const filenamePattern = options.config.generate.filename;

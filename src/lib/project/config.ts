@@ -147,7 +147,7 @@ export const configSchema = v.pipe(
                             v.string(),
                             v.minLength(1),
                             v.description(
-                                "Source file that neoj test, neoj run, and neoj submit use when no source is passed, relative to the project root. Must be inside source.folder.",
+                                "Source file that neoj test, neoj run, neoj submit, and neoj generate --stress use when no source is passed, relative to the project root. Must be inside source.folder.",
                             ),
                         ),
                     ),
@@ -251,15 +251,6 @@ export const configSchema = v.pipe(
                             v.minLength(1),
                             v.description(
                                 "Naive solution source that turns a generated input into the expected output, relative to the project root. Required unless generate is run with --input.",
-                            ),
-                        ),
-                    ),
-                    stress: v.optional(
-                        v.pipe(
-                            v.string(),
-                            v.minLength(1),
-                            v.description(
-                                "Solution source or alias that neoj generate --stress compares with the naive solution; only the cases whose output differs are kept. Passing --stress without a value uses it.",
                             ),
                         ),
                     ),

@@ -221,18 +221,21 @@ written. The run keeps trying candidate after candidate until it saves
 saved case; a discarded candidate is not written but the next candidate still
 takes a new case number, so the saved case numbers can have gaps.
 
-`--stress` without a value uses `generate.stress`; with a value it accepts the
-same file or alias spellings as the other source settings.
+`--stress` without a value uses `source.default`, the same default that
+`neoj test`, `neoj run`, and `neoj submit` use. With a value it accepts a path
+relative to the project root or an alias from `[alias]`; `source.default` itself
+is always a literal path, so a bare `--stress` never matches an alias by that
+name.
 
-| Option                         | Description                                                                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `-i`, `--input`                | Only create `.in` files; `generate.naive` is not needed.                                                                        |
-| `-c`, `--count <count>`        | Number of cases to create (default: `generate.count`).                                                                          |
-| `-s`, `--stress [source]`      | Keep only cases whose output differs from this stress solution (default: `generate.stress`). Cannot be combined with `--input`. |
-| `-J`, `--jobs <count>`         | Number of cases to generate at once.                                                                                            |
-| `--no-parallel`                | Generate one case at a time.                                                                                                    |
-| `--cache` / `--no-cache`       | Keep or delete the compiled programs under `.neoj/build/`.                                                                      |
-| `--progress` / `--no-progress` | Draw or hide the progress bar and the compile spinner.                                                                          |
+| Option                         | Description                                                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `-i`, `--input`                | Only create `.in` files; `generate.naive` is not needed.                                                                       |
+| `-c`, `--count <count>`        | Number of cases to create (default: `generate.count`).                                                                         |
+| `-s`, `--stress [source]`      | Keep only cases whose output differs from this stress solution (default: `source.default`). Cannot be combined with `--input`. |
+| `-J`, `--jobs <count>`         | Number of cases to generate at once.                                                                                           |
+| `--no-parallel`                | Generate one case at a time.                                                                                                   |
+| `--cache` / `--no-cache`       | Keep or delete the compiled programs under `.neoj/build/`.                                                                     |
+| `--progress` / `--no-progress` | Draw or hide the progress bar and the compile spinner.                                                                         |
 
 See [Generate random test cases](../how-to/generate-random-tests.md).
 
