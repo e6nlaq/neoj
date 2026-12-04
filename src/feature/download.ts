@@ -7,10 +7,11 @@ import { findProblemSource } from "@/feature/problem-sources";
 import { loadConfig, type Config } from "@/lib/project/config";
 import {
     blankPlatformName,
+    blankWorkspaceDefaultId,
     getProblemKey,
+    isStashableProblemKey,
     parseBlankWorkspaceArgument,
     readProblemMetadata,
-    removeProblemMetadata,
     saveProblemMetadata,
     type ProblemMetadata,
 } from "@/lib/project/problem-metadata";
@@ -157,7 +158,9 @@ export async function downloadProblem(
     options: DownloadProblemOptions = {},
 ): Promise<void> {
     if (url === blankProblemArgument) {
-        await createBlankWorkspace();
+        await createBlankWorkspace(
+            parseBlankWorkspaceArgument(`${blankPlatformName}/${blankWorkspaceDefaultId}`),
+        );
         return;
     }
     if (url.startsWith(`${blankPlatformName}/`)) {
@@ -200,7 +203,7 @@ export async function downloadProblem(
         config.stash.auto_stash &&
         problemChanged &&
         previous !== undefined &&
-        previousKey !== undefined
+        isStashableProblemKey(previousKey)
     ) {
         await stashWorkingFiles(projectRoot, config, previous, previousKey);
     }
@@ -299,12 +302,13 @@ export async function downloadProblem(
  * Start an empty workspace: clear the test-case directory, apply the template,
  * and record the workspace so it can own a stash.
  *
- * `key` is the blank workspace key (`blank/<id>`). Without it the recorded
- * problem is removed, so plain `blank` cannot be stashed. With a key, the
- * workspace participates in `stash.auto_stash` and `stash.auto_apply` like a
- * downloaded problem.
+ * `key` is the blank workspace key (`blank/<id>`), or `blank/default` for a
+ * plain `blank`. The key is always recorded, so the workspace stays
+ * distinguishable from a project that never ran `neoj download`, and it
+ * participates in `stash.auto_stash` and `stash.auto_apply` like a downloaded
+ * problem.
  */
-export async function createBlankWorkspace(key?: ProblemKey): Promise<void> {
+export async function createBlankWorkspace(key: ProblemKey): Promise<void> {
     const projectRoot = await requireInitializedProject(process.cwd());
     const config = await loadConfig();
 
@@ -318,7 +322,6 @@ export async function createBlankWorkspace(key?: ProblemKey): Promise<void> {
     const previous = await readProblemMetadata(projectRoot);
     const previousKey = previous === undefined ? undefined : getProblemKey(previous);
     const problemChanged =
-        key === undefined ||
         previousKey === undefined ||
         previousKey.platform !== key.platform ||
         previousKey.slug !== key.slug;
@@ -327,19 +330,21 @@ export async function createBlankWorkspace(key?: ProblemKey): Promise<void> {
         config.stash.auto_stash &&
         problemChanged &&
         previous !== undefined &&
-        previousKey !== undefined
+        isStashableProblemKey(previousKey)
     ) {
         await stashWorkingFiles(projectRoot, config, previous, previousKey);
     }
+    // Plain "blank" records "blank/default", which has no problem identity and
+    // therefore cannot own a stash.
+    const stashable = isStashableProblemKey(key);
 
     const sourceDirectory = projectDirectories.get("source.folder");
     const snapshot = await snapshotDirectories([
         { path: testcaseDirectory, name: "testcase.folder" },
-        ...(sourceDirectory !== undefined &&
-        (config.template.enable || (key !== undefined && config.stash.auto_apply))
+        ...(sourceDirectory !== undefined && (config.template.enable || config.stash.auto_apply)
             ? [{ path: sourceDirectory, name: "source.folder" }]
             : []),
-        ...(key !== undefined && config.stash.auto_apply
+        ...(stashable && config.stash.auto_apply
             ? (await getStashSnapshotRoots(projectRoot, config.stash.include)).map((path) => ({
                   path,
                   name: "stash.include",
@@ -352,14 +357,14 @@ export async function createBlankWorkspace(key?: ProblemKey): Promise<void> {
 
         if (config.template.enable) {
             await applyConfiguredTemplate(projectRoot, config);
-            if (key !== undefined && !problemChanged) {
+            if (!problemChanged) {
                 consola.warn(
                     `Re-applied the template to "${config.source.folder}" (mode: ${config.template.mode}) because the same blank workspace was downloaded again; working files in "source.folder" may have been overwritten or removed.`,
                 );
             }
         }
 
-        if (key !== undefined && config.stash.auto_apply && problemChanged) {
+        if (stashable && config.stash.auto_apply && problemChanged) {
             const lookup = await lookupStash(projectRoot, key, {
                 expireDays: config.stash.expire_days,
             });
@@ -383,14 +388,9 @@ export async function createBlankWorkspace(key?: ProblemKey): Promise<void> {
             }
         }
 
-        // Record or remove the problem only after every file operation
-        // succeeded, so a failure cannot pair a new workspace with the previous
-        // problem.
-        if (key === undefined) {
-            await removeProblemMetadata(projectRoot);
-        } else {
-            await saveProblemMetadata(projectRoot, { key });
-        }
+        // Record the workspace only after every file operation succeeded, so a
+        // failure cannot pair a new workspace with the previous problem.
+        await saveProblemMetadata(projectRoot, { key });
     } catch (error) {
         try {
             await snapshot.restore();
@@ -406,7 +406,9 @@ export async function createBlankWorkspace(key?: ProblemKey): Promise<void> {
     }
 
     const label =
-        key === undefined ? "a blank workspace" : `the blank workspace "${formatKey(key)}"`;
+        key.slug === blankWorkspaceDefaultId
+            ? "a blank workspace"
+            : `the blank workspace "${formatKey(key)}"`;
     consola.success(
         `Created ${label}: "${config.testcase.folder}" is empty and no problem URL is recorded.`,
     );

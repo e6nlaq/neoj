@@ -83,6 +83,14 @@ async function writeProblemMetadata(projectRoot: string, url: string): Promise<v
     await Bun.write(join(projectRoot, ".neoj", "problem.json"), `${JSON.stringify({ url })}\n`);
 }
 
+async function writeBlankWorkspaceMetadata(projectRoot: string, slug: string): Promise<void> {
+    await mkdir(join(projectRoot, ".neoj"), { recursive: true });
+    await Bun.write(
+        join(projectRoot, ".neoj", "problem.json"),
+        `${JSON.stringify({ key: { platform: "blank", slug } })}\n`,
+    );
+}
+
 function mockAtCoderFetch(input: string, output: string): void {
     Object.defineProperty(globalThis, "fetch", {
         configurable: true,
@@ -219,6 +227,53 @@ folder = "test"
         expect(confirmPrompt.mock.calls[0]?.[0]?.message).toContain(
             'This will overwrite "source.folder" with the template and replace every file in "test" with the freshly downloaded samples.',
         );
+    });
+
+    it("clears the test cases without the network in a blank/<id> workspace", async () => {
+        const projectRoot = await createProject(templateConfig);
+        await writeSeedFiles(projectRoot);
+        await Bun.write(join(projectRoot, "test", "handmade-1.in"), "handmade\n");
+        await writeBlankWorkspaceMetadata(projectRoot, "scratch");
+        Object.defineProperty(globalThis, "fetch", {
+            configurable: true,
+            writable: true,
+            value: () => {
+                throw new Error("fetch must not be called in a blank workspace");
+            },
+        });
+
+        const { resetWorkspace } = await import("@/feature/reset");
+        await resetWorkspace({ testcase: true }, { confirm: confirmPrompt });
+
+        expect(confirmPrompt.mock.calls[0]?.[0]?.message).toContain(
+            'This will delete every file in "test".',
+        );
+        expect(await readdir(join(projectRoot, "test"))).toEqual([]);
+        expect(await readText(join(projectRoot, ".neoj", "problem.json"))).toContain("blank");
+        expect(await readText(join(projectRoot, "src", "main.cpp"))).toBe("modified\n");
+    });
+
+    it("clears the test cases in a plain blank workspace", async () => {
+        const projectRoot = await createProject(templateConfig);
+        await writeSeedFiles(projectRoot);
+        await writeBlankWorkspaceMetadata(projectRoot, "default");
+
+        const { resetWorkspace } = await import("@/feature/reset");
+        await resetWorkspace({ testcase: true, yes: true }, { confirm: confirmPrompt });
+
+        expect(await readdir(join(projectRoot, "test"))).toEqual([]);
+    });
+
+    it("clears the test cases in a blank/<id> workspace with --all", async () => {
+        const projectRoot = await createProject(templateConfig);
+        await writeSeedFiles(projectRoot);
+        await writeBlankWorkspaceMetadata(projectRoot, "scratch");
+
+        const { resetWorkspace } = await import("@/feature/reset");
+        await resetWorkspace({ all: true, yes: true }, { confirm: confirmPrompt });
+
+        expect(await readText(join(projectRoot, "src", "main.cpp"))).toBe("template\n");
+        expect(await readdir(join(projectRoot, "test"))).toEqual([]);
     });
 
     it("fails when --testcase has no recorded problem", async () => {

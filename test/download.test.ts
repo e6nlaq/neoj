@@ -9,7 +9,7 @@ import { AtCoderProblemRequestError } from "@neoj/api/atcoder";
 import { downloadProblem, formatSamples, getProblemWithLoginHint } from "@/feature/download";
 import { loadConfig } from "@/lib/project/config";
 import { readProblemMetadata, saveProblemMetadata } from "@/lib/project/problem-metadata";
-import { saveStash } from "@/lib/project/stash";
+import { findStash, saveStash } from "@/lib/project/stash";
 import { downloadSamples } from "@/lib/project/testcase";
 import { createAnsiStyles } from "@/lib/util/ansi";
 
@@ -884,7 +884,9 @@ describe("downloadProblem", () => {
 
         expect(fetched).toBe(false);
         await expect(readdir(join(projectRoot, "test"))).resolves.toEqual([]);
-        await expect(readProblemMetadata(projectRoot)).resolves.toBeUndefined();
+        await expect(readProblemMetadata(projectRoot)).resolves.toEqual({
+            key: { platform: "blank", slug: "default" },
+        });
     });
 
     it("applies the template when creating a blank workspace", async () => {
@@ -908,7 +910,9 @@ describe("downloadProblem", () => {
         await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe(
             "template",
         );
-        await expect(readProblemMetadata(projectRoot)).resolves.toBeUndefined();
+        await expect(readProblemMetadata(projectRoot)).resolves.toEqual({
+            key: { platform: "blank", slug: "default" },
+        });
     });
 
     it("stashes the previous problem before creating a blank workspace", async () => {
@@ -943,7 +947,9 @@ describe("downloadProblem", () => {
             ).text(),
         ).resolves.toBe("custom");
         await expect(readdir(join(projectRoot, "test"))).resolves.toEqual([]);
-        await expect(readProblemMetadata(projectRoot)).resolves.toBeUndefined();
+        await expect(readProblemMetadata(projectRoot)).resolves.toEqual({
+            key: { platform: "blank", slug: "default" },
+        });
     });
 
     it("records a blank problem key for blank/<id>", async () => {
@@ -1118,8 +1124,76 @@ describe("downloadProblem", () => {
                 ),
             ).text(),
         ).resolves.toBe("1 2");
-        await expect(readProblemMetadata(projectRoot)).resolves.toBeUndefined();
+        await expect(readProblemMetadata(projectRoot)).resolves.toEqual({
+            key: { platform: "blank", slug: "default" },
+        });
         await expect(readdir(join(projectRoot, "test"))).resolves.toEqual([]);
+    });
+
+    it("does not stash the plain blank workspace when switching to another blank", async () => {
+        const projectRoot = await createProject();
+        const homeDirectory = join(projectRoot, "home");
+        await mkdir(homeDirectory);
+        await mkdir(join(projectRoot, "src"));
+        await mkdir(join(projectRoot, "test"));
+        await Bun.write(
+            join(projectRoot, "neoj.toml"),
+            '[source]\nfolder = "src"\n[stash]\nauto_stash = true\nauto_apply = true\n',
+        );
+        await Bun.write(join(projectRoot, "src", "main.cpp"), "scratch work");
+        await Bun.write(join(projectRoot, "test", "sample-1.in"), "1 2");
+        await saveProblemMetadata(projectRoot, {
+            key: { platform: "blank", slug: "default" },
+        });
+        process.env.USERPROFILE = homeDirectory;
+        process.env.HOME = homeDirectory;
+        process.env.LOCALAPPDATA = join(projectRoot, "local-app-data");
+        process.chdir(projectRoot);
+
+        await downloadProblem("blank/scratch");
+
+        await expect(readProblemMetadata(projectRoot)).resolves.toEqual({
+            key: { platform: "blank", slug: "scratch" },
+        });
+        await expect(
+            findStash(projectRoot, { platform: "blank", slug: "default" }),
+        ).resolves.toBeUndefined();
+    });
+
+    it("does not restore a stash recorded for the plain blank workspace", async () => {
+        const projectRoot = await createProject();
+        const homeDirectory = join(projectRoot, "home");
+        await mkdir(homeDirectory);
+        await mkdir(join(projectRoot, "src"));
+        await mkdir(join(projectRoot, "test"));
+        await Bun.write(
+            join(projectRoot, "neoj.toml"),
+            '[source]\nfolder = "src"\n[stash]\nauto_apply = true\n',
+        );
+        await Bun.write(join(projectRoot, "src", "main.cpp"), "working");
+        const stashDirectory = join(projectRoot, ".neoj", "stash", "blank", "default");
+        await mkdir(join(stashDirectory, "files", "src"), { recursive: true });
+        await Bun.write(join(stashDirectory, "files", "src", "main.cpp"), "stashed");
+        await Bun.write(
+            join(stashDirectory, "meta.json"),
+            `${JSON.stringify({
+                platform: "blank",
+                slug: "default",
+                saved_at: new Date().toISOString(),
+                include: ["src/**/*"],
+                file_count: 1,
+            })}\n`,
+        );
+        process.env.USERPROFILE = homeDirectory;
+        process.env.HOME = homeDirectory;
+        process.env.LOCALAPPDATA = join(projectRoot, "local-app-data");
+        process.chdir(projectRoot);
+
+        await downloadProblem("blank");
+
+        await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe(
+            "working",
+        );
     });
 
     it("restores the previous files and metadata when the blank template fails", async () => {

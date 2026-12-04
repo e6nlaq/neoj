@@ -15,6 +15,16 @@ export const noRecordedProblemMessage =
 /** The platform name recorded for a blank workspace such as `blank/scratch`. */
 export const blankPlatformName = "blank";
 
+/**
+ * The id recorded by a plain `neoj download blank`.
+ *
+ * Recording a key for plain `blank` keeps the workspace distinguishable from a
+ * project that has no recorded problem at all. The key needs a non-empty slug,
+ * so the reserved `default` id stands in for "no id was given"; it is not a
+ * stash id users can select by hand.
+ */
+export const blankWorkspaceDefaultId = "default";
+
 export interface ProblemMetadata {
     /** The problem URL. Omitted for a blank workspace. */
     url?: string;
@@ -61,6 +71,41 @@ export function normalizeProblemTitle(title: string): string {
 /** Whether a key belongs to a blank workspace rather than a downloaded problem. */
 export function isBlankProblemKey(key: ProblemKey | undefined): boolean {
     return key?.platform === blankPlatformName;
+}
+
+/**
+ * The id of the blank workspace recorded by the project, or `undefined` when
+ * the project records no blank workspace (a downloaded problem or nothing).
+ */
+export function readBlankWorkspaceId(metadata: ProblemMetadata | undefined): string | undefined {
+    if (metadata === undefined || !isBlankProblemKey(metadata.key)) {
+        return undefined;
+    }
+    return metadata.key!.slug;
+}
+
+/**
+ * The error shown by stash commands in a workspace that cannot own a stash.
+ *
+ * Plain `blank` records `blank/default` so it stays distinguishable from a
+ * project that never ran `neoj download`, but it has no problem identity, so no
+ * stash can be attached to it.
+ */
+export const unStashableWorkspaceMessage =
+    '"blank/default" is a plain blank workspace and cannot be stashed. Run "neoj download blank/<id>" to start a stashable blank workspace.';
+
+/**
+ * Whether a key can own a stash: any downloaded problem, and `blank/<id>`
+ * except the plain `blank` workspace (`blank/default`).
+ */
+export function isStashableProblemKey(key: ProblemKey | undefined): key is ProblemKey {
+    if (key === undefined) {
+        return false;
+    }
+    if (!isBlankProblemKey(key)) {
+        return true;
+    }
+    return key.slug !== blankWorkspaceDefaultId;
 }
 
 /**
@@ -272,39 +317,6 @@ export async function readProblemMetadata(
     }
 
     return parseProblemMetadata(parsed, metadataPath);
-}
-
-/**
- * Remove the recorded problem so the project no longer has a submission URL.
- *
- * A missing metadata directory or file is already the desired state, so both
- * are ignored. Anything else at those paths is rejected instead of deleted.
- */
-export async function removeProblemMetadata(projectRoot: string): Promise<void> {
-    const metadataDirectory = getMetadataDirectory(projectRoot);
-    try {
-        await assertMetadataDirectory(metadataDirectory);
-    } catch (error) {
-        if (hasErrorCode(error, "ENOENT")) {
-            return;
-        }
-        throw error;
-    }
-
-    const metadataPath = join(metadataDirectory, "problem.json");
-    try {
-        const metadataStat = await lstat(metadataPath);
-        if (metadataStat.isSymbolicLink() || !metadataStat.isFile()) {
-            throw new Error(`Problem metadata path "${metadataPath}" is not a regular file.`);
-        }
-    } catch (error) {
-        if (hasErrorCode(error, "ENOENT")) {
-            return;
-        }
-        throw error;
-    }
-
-    await rm(metadataPath);
 }
 
 export interface ProblemMetadataInput {

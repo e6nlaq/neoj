@@ -114,26 +114,39 @@ neoj d blank/scratch
 
 `blank` skips the network request, recreates the test-case directory (`test/`
 by default) as an empty directory, applies the template like a normal download,
-and removes `.neoj/problem.json`. The project then has no recorded problem URL,
-so `neoj open` and `neoj reset --testcase` report that no problem URL is
-recorded. `neoj submit` still works: it copies the source to the clipboard for a
-manual submission. Use it to start from a clean workspace before adding handmade
-tests, or when you do not have a problem to download yet.
+and records the workspace as `{ "platform": "blank", "slug": "default" }`. The
+key is always recorded, so a blank workspace is distinguishable from a project
+that never ran `neoj download`: `neoj pwd` shows `Workspace: blank/default`,
+`neoj open` reports that no problem URL is recorded, and `neoj reset --testcase`
+clears the test cases instead of failing. `neoj submit` still works: it copies
+the source to the clipboard for a manual submission. Use it to start from a
+clean workspace before adding handmade tests, or when you do not have a problem
+to download yet.
 
-`blank/<id>` does the same but records the blank workspace as
-`{ "platform": "blank", "slug": "<id>" }` instead of removing the metadata. The
-workspace then has a stash id, so `neoj stash save` stores its files under
-`.neoj/stash/blank/<id>/`, and `neoj stash list`, `apply`, `pop`, and `drop`
-work as usual. `<id>` must contain only letters, digits, `.`, `_`, or `-`, and
-must start with a letter or digit. The workspace still has no problem URL, so
-`neoj open` and `neoj reset --testcase` refuse to run, while `neoj submit`
-copies the source to the clipboard.
+`blank/default` has no problem identity and cannot be stashed: `neoj stash`
+(`save`, `apply`, `pop`, and `drop`) fails there, and `stash.auto_stash` and
+`stash.auto_apply` skip the workspace, so switching away from it saves nothing
+and `neoj d blank` never restores a stash. Run `neoj d blank/<id>` to work in a
+workspace that owns a stash.
+
+`blank/<id>` does the same but records the id you gave:
+`{ "platform": "blank", "slug": "<id>" }`. The workspace then has a stash id, so
+`neoj stash save` stores its files under `.neoj/stash/blank/<id>/`, and
+`neoj stash list`, `apply`, `pop`, and `drop` work as usual. `<id>` must contain
+only letters, digits, `.`, `_`, or `-`, and must start with a letter or digit.
+The workspace still has no problem URL, so `neoj open` reports it and
+`neoj reset --testcase` clears the test cases, while `neoj submit` copies the
+source to the clipboard.
+
+A project that never ran `neoj download` records no problem at all, so
+`neoj open`, `neoj stash`, and `neoj reset --testcase` report that no problem is
+recorded. Run `neoj d blank` to start a blank workspace there.
 
 With `stash.auto_stash = true`, the previous problem's files matched by
-`stash.include` are saved before the test-case directory is cleared. For
-`blank/<id>`, `stash.auto_apply`
-restores that workspace's stash when the previous problem was different, so
-`neoj d blank/scratch` brings the scratch work back.
+`stash.include` are saved before the test-case directory is cleared.
+`stash.auto_apply` restores that workspace's stash when the previous problem was
+different, so `neoj d blank/scratch` brings the scratch work back. Only the
+previous problem's stash is applied, so plain `blank` never restores one.
 
 ## Before you run it
 
