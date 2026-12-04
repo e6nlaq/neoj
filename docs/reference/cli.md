@@ -212,14 +212,27 @@ after `generate.timeout` seconds, or writes more than `generate.output_limit`
 stops the whole run;
 the cases completed before the failure stay on disk.
 
-| Option                         | Description                                                |
-| ------------------------------ | ---------------------------------------------------------- |
-| `-i`, `--input`                | Only create `.in` files; `generate.naive` is not needed.   |
-| `-c`, `--count <count>`        | Number of cases to create (default: `generate.count`).     |
-| `-J`, `--jobs <count>`         | Number of cases to generate at once.                       |
-| `--no-parallel`                | Generate one case at a time.                               |
-| `--cache` / `--no-cache`       | Keep or delete the compiled programs under `.neoj/build/`. |
-| `--progress` / `--no-progress` | Draw or hide the progress bar and the compile spinner.     |
+`--stress` adds a **stress solution** that receives every generated input as
+well. Its output is compared with the naive solution's output exactly (the
+`test.ignore_trailing_space` and `test.ignore_trailing_newline` settings still
+apply, but `test.error` is ignored), and only the cases whose outputs differ are
+written. The run keeps trying candidate after candidate until it saves
+`generate.count` cases or `generate.stress_timeout` seconds pass after the last
+saved case; a discarded candidate is not written but the next candidate still
+takes a new case number, so the saved case numbers can have gaps.
+
+`--stress` without a value uses `generate.stress`; with a value it accepts the
+same file or alias spellings as the other source settings.
+
+| Option                         | Description                                                                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| `-i`, `--input`                | Only create `.in` files; `generate.naive` is not needed.                                                                        |
+| `-c`, `--count <count>`        | Number of cases to create (default: `generate.count`).                                                                          |
+| `-s`, `--stress [source]`      | Keep only cases whose output differs from this stress solution (default: `generate.stress`). Cannot be combined with `--input`. |
+| `-J`, `--jobs <count>`         | Number of cases to generate at once.                                                                                            |
+| `--no-parallel`                | Generate one case at a time.                                                                                                    |
+| `--cache` / `--no-cache`       | Keep or delete the compiled programs under `.neoj/build/`.                                                                      |
+| `--progress` / `--no-progress` | Draw or hide the progress bar and the compile spinner.                                                                          |
 
 See [Generate random test cases](../how-to/generate-random-tests.md).
 
@@ -559,7 +572,9 @@ lookup fails. Partial failures, such as an unreadable template file, also set `1
 
 `neoj generate` sets `1` for configuration, compile, and tool failures, and
 `130` when Ctrl-C interrupts it; the cases completed before the interruption
-stay on disk.
+stay on disk. A `--stress` run that stops without finding `generate.count`
+differing cases prints a warning and still exits with `0`, keeping the cases
+saved so far.
 
 `neoj test` uses three values: `0` when every case passed, `1` for a compile,
 configuration, or environment error, and `2` when at least one case failed

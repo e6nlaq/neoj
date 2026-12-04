@@ -92,6 +92,7 @@ function createConfig(overrides: Partial<Config["submit"]> = {}): Config {
             filename: "random-{}",
             count: 1,
             timeout: 10,
+            stress_timeout: 10,
             output_limit: 64,
             parallel: true,
         },

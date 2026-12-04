@@ -151,6 +151,19 @@ project root. It receives a generated input on standard input, and its standard
 output becomes the case's `.out` file. Required unless `neoj generate --input`
 only creates inputs.
 
+### `generate.stress`
+
+| Type   | Default | Scope             |
+| ------ | ------- | ----------------- |
+| string | —       | global or project |
+
+Source file or alias of the stress solution used by `neoj generate --stress`.
+It receives every generated input on standard input, and a case is kept only
+when its output differs from the naive solution's output. A file is resolved
+relative to the project root like `generate.gen`, while an alias name uses the
+`[alias]` table. `--stress <source>` overrides it; `--stress` without a value
+uses it.
+
 ### `generate.filename`
 
 | Type   | Default     | Scope             |
@@ -179,6 +192,17 @@ Number of test cases `neoj generate` creates per run. `--count` overrides it.
 
 Time limit in seconds for each run of the generator and of the naive solution.
 A tool that exceeds it stops the run.
+
+### `generate.stress_timeout`
+
+| Type   | Default | Scope             |
+| ------ | ------- | ----------------- |
+| number | `10`    | global or project |
+
+Seconds allowed to pass after the last saved case while `neoj generate --stress`
+searches for a differing case. When no new differing case appears in time, the
+run stops with a warning and keeps the cases saved so far. Raise it to search
+longer.
 
 ### `generate.output_limit`
 

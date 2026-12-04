@@ -3,13 +3,20 @@ import { consola } from "consola";
 
 import { parsePositiveInteger } from "@/feature/test";
 import { loadConfig } from "@/lib/project/config";
-import { GenerateInterruptedError, runGenerate, type GeneratedCase } from "@/lib/project/generate";
+import {
+    GenerateInterruptedError,
+    runGenerate,
+    type GeneratedCase,
+    type RunGenerateResult,
+} from "@/lib/project/generate";
 import { requireInitializedProject } from "@/lib/project/project";
 
 export interface FormatGeneratedCasesOptions {
     inputOnly: boolean;
     /** List the base names instead of only the count above this many cases. */
     listLimit?: number;
+    /** Stress mode: candidates tried, including the ones that were discarded. */
+    attempts?: number;
 }
 
 /** The success message for a finished run. */
@@ -19,12 +26,39 @@ export function formatGeneratedCases(
 ): string {
     const listLimit = options.listLimit ?? 10;
     const noun = options.inputOnly ? "input file(s)" : "test case(s)";
+    const tried = options.attempts === undefined ? "" : ` Tried ${options.attempts} candidate(s).`;
+    if (cases.length === 0) {
+        return `Created no ${noun}.${tried}`;
+    }
     if (cases.length <= listLimit) {
         const names = cases.map((testCase) => testCase.baseName).join(", ");
-        return `Created ${cases.length} ${noun}: ${names}.`;
+        return `Created ${cases.length} ${noun}: ${names}.${tried}`;
     }
 
-    return `Created ${cases.length} ${noun}.`;
+    return `Created ${cases.length} ${noun}.${tried}`;
+}
+
+export interface FormatStressStoppedOptions {
+    timeoutSeconds: number;
+    listLimit?: number;
+}
+
+/** The warning shown when `--stress` stops before it saves the requested count. */
+export function formatStressStopped(
+    result: RunGenerateResult,
+    options: FormatStressStoppedOptions,
+): string {
+    const listLimit = options.listLimit ?? 10;
+    const count = result.cases.length;
+    const kept =
+        count === 0
+            ? "no test case was kept"
+            : count <= listLimit
+              ? `kept ${count} test case(s): ${result.cases.map((testCase) => testCase.baseName).join(", ")}`
+              : `kept ${count} test case(s)`;
+    const tried = result.attempts ?? 0;
+
+    return `Stopped after ${options.timeoutSeconds} s without a new differing case: ${kept}. Tried ${tried} candidate(s). Raise generate.stress_timeout to search longer.`;
 }
 
 export function createGenerateCommand(): Command {
@@ -32,6 +66,10 @@ export function createGenerateCommand(): Command {
         .alias("g")
         .description("Generate random test cases with a generator and a naive solution")
         .option("-i, --input", "Only create input files; do not run the naive solution")
+        .option(
+            "-s, --stress [source]",
+            "Only keep cases whose output differs from this solution or alias (default: generate.stress)",
+        )
         .option(
             "-c, --count <count>",
             "Number of test cases to generate (default: generate.count)",
@@ -55,6 +93,7 @@ export function createGenerateCommand(): Command {
                     projectRoot,
                     config,
                     inputOnly: options.input,
+                    stress: options.stress,
                     count: options.count,
                     jobs: options.jobs,
                     parallel: options.parallel,
@@ -63,9 +102,20 @@ export function createGenerateCommand(): Command {
                     signal: controller.signal,
                     stderr: process.stderr,
                 });
-                consola.success(
-                    formatGeneratedCases(result.cases, { inputOnly: options.input === true }),
-                );
+                if (result.stressTimedOut === true) {
+                    consola.warn(
+                        formatStressStopped(result, {
+                            timeoutSeconds: config.generate.stress_timeout,
+                        }),
+                    );
+                } else {
+                    consola.success(
+                        formatGeneratedCases(result.cases, {
+                            inputOnly: options.input === true,
+                            attempts: result.attempts,
+                        }),
+                    );
+                }
             } catch (error) {
                 if (error instanceof GenerateInterruptedError) {
                     consola.warn(error.message);

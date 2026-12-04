@@ -1,14 +1,19 @@
 import { mkdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { compareOutput, type ComparisonOptions } from "@/lib/judge/judge";
 import {
     auxiliaryPlaceholderNames,
     buildAuxiliaryTool,
     cleanupBuild,
     defaultJobCount,
+    describeAliases,
     describeExit,
     expandTokens,
+    resolveAliasSource,
+    tryResolveSource,
     type BuiltInteractor,
+    type ResolvedSource,
 } from "@/lib/judge/test-runner";
 import type { Config } from "@/lib/project/config";
 import { collectExistingCaseNames } from "@/lib/project/handmade";
@@ -37,6 +42,11 @@ export interface RunGenerateOptions {
     config: Config;
     /** Create only `.in` files; `generate.naive` is not needed. */
     inputOnly?: boolean;
+    /**
+     * Stress mode: save only the cases whose output differs from this source or
+     * alias. `true` uses `generate.stress`; the naive solution is still needed.
+     */
+    stress?: string | true;
     /** Number of cases to create; defaults to `generate.count`. */
     count?: number;
     jobs?: number;
@@ -51,6 +61,10 @@ export interface RunGenerateOptions {
 export interface RunGenerateResult {
     directory: string;
     cases: GeneratedCase[];
+    /** Stress mode: candidates generated, including the ones that were discarded. */
+    attempts?: number;
+    /** Stress mode: the run stopped because no new differing case appeared in time. */
+    stressTimedOut?: boolean;
 }
 
 /** The run was aborted through the `signal` option. */
@@ -82,6 +96,70 @@ export function requireGenerateSettings(config: Config, inputOnly: boolean): Gen
     }
 
     return { gen, naive: inputOnly ? undefined : naive };
+}
+
+/** The source `--stress` compares with, taken from `generate.stress` when the flag has no value. */
+function requireStressSpec(config: Config, stress: string | true): string {
+    const spec = stress === true ? config.generate.stress : stress;
+    if (spec === undefined || spec.trim() === "") {
+        throw new Error(
+            'neoj generate --stress needs a solution to compare with. Add generate.stress to neoj.toml, or pass a file or alias after --stress:\n\n  [generate]\n  stress = "judge/solution.cpp"',
+        );
+    }
+
+    return spec;
+}
+
+/** Resolve the stress solution as an alias or as a path inside the project. */
+async function resolveStressSource(
+    projectRoot: string,
+    config: Config,
+    spec: string,
+): Promise<ResolvedSource> {
+    const name = spec.trim();
+    const aliasTarget = Object.hasOwn(config.alias, name) ? config.alias[name] : undefined;
+    if (aliasTarget !== undefined) {
+        return resolveAliasSource(projectRoot, name, aliasTarget);
+    }
+
+    const resolved = await tryResolveSource(projectRoot, projectRoot, name);
+    if (resolved.ok) {
+        return resolved.source;
+    }
+
+    switch (resolved.reason) {
+        case "empty": {
+            throw new Error("The stress solution must not be empty.");
+        }
+        case "outside": {
+            throw new Error(`Stress solution "${spec}" must be inside the project.`);
+        }
+        case "missing": {
+            throw new Error(
+                `Neither a file nor an alias matches "${spec}" for --stress. ${describeAliases(config.alias)}`,
+            );
+        }
+        case "resolves-outside": {
+            throw new Error(`Stress solution "${spec}" resolves outside the project.`);
+        }
+        case "not-a-file": {
+            throw new Error(`Stress solution "${spec}" is not a regular file.`);
+        }
+    }
+}
+
+/** Pick the first case number whose `.in` and `.out` files do not exist yet. */
+async function findFreeCaseSpec(
+    directory: string,
+    filenamePattern: string,
+): Promise<GenerateCaseSpec> {
+    const specs = await findFreeCaseSpecs(directory, filenamePattern, 1);
+    const spec = specs[0];
+    if (spec === undefined) {
+        throw new Error(`The generate file name pattern "${filenamePattern}" must contain {}.`);
+    }
+
+    return spec;
 }
 
 /**
@@ -141,11 +219,24 @@ interface ToolContext {
     directory: string;
     genArgv: readonly string[];
     naiveArgv: readonly string[] | undefined;
+    stressArgv: readonly string[] | undefined;
+    /** Decides whether a stress output differs from the naive solution output. */
+    comparison: ComparisonOptions;
     timeoutSeconds: number;
     outputLimitBytes: number;
     signal: AbortSignal | undefined;
     /** Files of cases that are not complete yet; removed when the run aborts. */
     pendingFiles: Set<string>;
+}
+
+/** A generated case held in memory until the run decides whether to write it. */
+interface GeneratedCandidate {
+    number: number;
+    baseName: string;
+    input: string;
+    output: string | undefined;
+    /** The stress solution output; only set in stress mode. */
+    stressOutput: string | undefined;
 }
 
 async function writeAtomically(
@@ -161,10 +252,18 @@ async function writeAtomically(
     context.pendingFiles.add(path);
 }
 
-async function generateCase(context: ToolContext, spec: GenerateCaseSpec): Promise<GeneratedCase> {
-    const genResult = await runCommand({
-        argv: [...context.genArgv, String(spec.number)],
+/** Run one auxiliary tool and return its standard output. */
+async function runTool(
+    context: ToolContext,
+    argv: readonly string[],
+    noun: string,
+    baseName: string,
+    stdinText?: string,
+): Promise<string> {
+    const result = await runCommand({
+        argv,
         cwd: context.projectRoot,
+        stdinText,
         timeoutMs: context.timeoutSeconds * 1000,
         outputLimitBytes: context.outputLimitBytes,
         signal: context.signal,
@@ -172,50 +271,61 @@ async function generateCase(context: ToolContext, spec: GenerateCaseSpec): Promi
     if (isAborted(context.signal)) {
         throw new GenerateInterruptedError();
     }
-    if (genResult.timedOut || genResult.outputLimitExceeded || genResult.exitCode !== 0) {
+    if (result.timedOut || result.outputLimitExceeded || result.exitCode !== 0) {
         throw formatToolFailure(
-            "Generator",
-            spec.baseName,
-            genResult,
+            noun,
+            baseName,
+            result,
             context.timeoutSeconds,
             context.outputLimitBytes,
         );
     }
-    const input = genResult.stdout;
+
+    return result.stdout;
+}
+
+async function generateCandidate(
+    context: ToolContext,
+    spec: GenerateCaseSpec,
+): Promise<GeneratedCandidate> {
+    const input = await runTool(
+        context,
+        [...context.genArgv, String(spec.number)],
+        "Generator",
+        spec.baseName,
+    );
 
     let output: string | undefined;
     if (context.naiveArgv !== undefined) {
-        const naiveResult = await runCommand({
-            argv: context.naiveArgv,
-            cwd: context.projectRoot,
-            stdinText: input,
-            timeoutMs: context.timeoutSeconds * 1000,
-            outputLimitBytes: context.outputLimitBytes,
-            signal: context.signal,
-        });
-        if (isAborted(context.signal)) {
-            throw new GenerateInterruptedError();
-        }
-        if (naiveResult.timedOut || naiveResult.outputLimitExceeded || naiveResult.exitCode !== 0) {
-            throw formatToolFailure(
-                "Naive solution",
-                spec.baseName,
-                naiveResult,
-                context.timeoutSeconds,
-                context.outputLimitBytes,
-            );
-        }
-        output = naiveResult.stdout;
+        output = await runTool(context, context.naiveArgv, "Naive solution", spec.baseName, input);
     }
 
+    let stressOutput: string | undefined;
+    if (context.stressArgv !== undefined) {
+        stressOutput = await runTool(
+            context,
+            context.stressArgv,
+            "Stress solution",
+            spec.baseName,
+            input,
+        );
+    }
+
+    return { number: spec.number, baseName: spec.baseName, input, output, stressOutput };
+}
+
+async function writeGeneratedCase(
+    context: ToolContext,
+    candidate: GeneratedCandidate,
+): Promise<GeneratedCase> {
     // Both parts are in memory before anything is written, and each file is
     // renamed into place, so a crash never leaves a half-written file behind.
-    const inputPath = join(context.directory, `${spec.baseName}.in`);
-    await writeAtomically(context, inputPath, input);
+    const inputPath = join(context.directory, `${candidate.baseName}.in`);
+    await writeAtomically(context, inputPath, candidate.input);
     let outputPath: string | undefined;
-    if (output !== undefined) {
-        outputPath = join(context.directory, `${spec.baseName}.out`);
-        await writeAtomically(context, outputPath, output);
+    if (candidate.output !== undefined) {
+        outputPath = join(context.directory, `${candidate.baseName}.out`);
+        await writeAtomically(context, outputPath, candidate.output);
     }
 
     context.pendingFiles.delete(inputPath);
@@ -223,7 +333,7 @@ async function generateCase(context: ToolContext, spec: GenerateCaseSpec): Promi
         context.pendingFiles.delete(outputPath);
     }
 
-    return { number: spec.number, baseName: spec.baseName, inputPath, outputPath };
+    return { number: candidate.number, baseName: candidate.baseName, inputPath, outputPath };
 }
 
 async function buildTool(
@@ -254,20 +364,42 @@ async function buildTool(
  * Build the generator (and the naive solution unless input-only), then create
  * the requested number of random test cases.
  *
+ * With `stress`, every candidate is also run through the stress solution and
+ * only the cases whose output differs are written, until `count` cases exist or
+ * `generate.stress_timeout` seconds pass without a new differing case.
+ *
  * Throws for configuration, compile, and tool problems; an aborted run throws
  * `GenerateInterruptedError` after removing the files of incomplete cases.
  */
 export async function runGenerate(options: RunGenerateOptions): Promise<RunGenerateResult> {
     const projectRoot = await realpath(options.projectRoot);
     const inputOnly = options.inputOnly === true;
+    if (options.stress !== undefined && inputOnly) {
+        throw new Error(
+            "neoj generate --stress compares outputs, so it cannot be combined with --input.",
+        );
+    }
     const settings = requireGenerateSettings(options.config, inputOnly);
+    const stressSpec =
+        options.stress === undefined
+            ? undefined
+            : requireStressSpec(options.config, options.stress);
+    const stressSource =
+        stressSpec === undefined
+            ? undefined
+            : await resolveStressSource(projectRoot, options.config, stressSpec);
+    const stress = stressSource !== undefined;
     const count = options.count ?? options.config.generate.count;
+    const filenamePattern = options.config.generate.filename;
     const directory = await resolveTestcaseDirectory(
         projectRoot,
         options.config.testcase.folder,
         options.config.source.folder,
     );
-    const specs = await findFreeCaseSpecs(directory, options.config.generate.filename, count);
+    const specs = stress
+        ? [await findFreeCaseSpec(directory, filenamePattern)]
+        : await findFreeCaseSpecs(directory, filenamePattern, count);
+    const existingNames = stress ? await collectExistingCaseNames(directory) : undefined;
     await mkdir(directory, { recursive: true });
 
     const stderr = options.stderr ?? process.stderr;
@@ -279,6 +411,7 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
         directory,
     );
     let builtNaive: BuiltInteractor | undefined;
+    let builtStress: BuiltInteractor | undefined;
     try {
         if (settings.naive !== undefined) {
             builtNaive = await buildTool(
@@ -286,6 +419,15 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
                 { source: settings.naive },
                 "generate.naive",
                 "Naive solution",
+                directory,
+            );
+        }
+        if (stressSource !== undefined) {
+            builtStress = await buildTool(
+                { ...options, projectRoot },
+                { source: stressSource.relativePath },
+                "generate.stress",
+                "Stress solution",
                 directory,
             );
         }
@@ -305,45 +447,118 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
                       "generate.naive.run",
                       auxiliaryPlaceholderNames,
                   );
+        const stressArgv =
+            builtStress === undefined
+                ? undefined
+                : expandTokens(
+                      builtStress.runTokens,
+                      { ...builtStress.placeholders, infile: "" },
+                      "generate.stress.run",
+                      auxiliaryPlaceholderNames,
+                  );
 
         const parallel = options.parallel ?? options.config.generate.parallel;
-        const jobCount = !parallel ? 1 : (options.jobs ?? defaultJobCount(specs.length));
-        const jobLimit = Math.max(1, Math.min(jobCount, specs.length));
+        const targetCount = stress ? count : specs.length;
+        const jobCount = !parallel ? 1 : (options.jobs ?? defaultJobCount(targetCount));
+        const jobLimit = Math.max(1, Math.min(jobCount, targetCount));
         const progress = createProgressBar({
-            total: specs.length,
+            total: targetCount,
             label: "Generating",
             stream: stderr,
             enabled: (options.progress ?? true) && stderr.isTTY === true,
         });
         // Show the bar before the first case finishes, not only on advances.
-        progress.update(0);
+        progress.update(0, stress ? "tried 0" : undefined);
 
         const context: ToolContext = {
             projectRoot,
             directory,
             genArgv,
             naiveArgv,
+            stressArgv,
+            comparison: {
+                ignoreTrailingSpace: options.config.test.ignore_trailing_space,
+                ignoreTrailingNewline: options.config.test.ignore_trailing_newline,
+            },
             timeoutSeconds: options.config.generate.timeout,
             outputLimitBytes: options.config.generate.output_limit * 1024 * 1024,
             signal: options.signal,
             pendingFiles: new Set(),
         };
 
-        const results: (GeneratedCase | undefined)[] = Array.from({ length: specs.length });
-        let nextIndex = 0;
+        const results: GeneratedCase[] = [];
+        const deadlineMs = options.config.generate.stress_timeout * 1000;
+        const now = (): number => performance.now();
+        const state = {
+            nextIndex: 0,
+            nextNumber: specs[0]!.number,
+            attempts: 0,
+            saved: 0,
+            lastKeptAtMs: now(),
+            deadlineReached: false,
+        };
         let firstError: unknown;
+
+        // A stress candidate takes the next free case number even when it is
+        // discarded, so the next candidate always gets a different seed.
+        const takeNext = (): GenerateCaseSpec | undefined => {
+            if (!stress) {
+                const spec = specs[state.nextIndex];
+                if (spec === undefined) {
+                    return undefined;
+                }
+                state.nextIndex += 1;
+                return spec;
+            }
+
+            while (true) {
+                if (isAborted(options.signal) || state.saved >= count) {
+                    return undefined;
+                }
+                if (now() - state.lastKeptAtMs >= deadlineMs) {
+                    state.deadlineReached = true;
+                    return undefined;
+                }
+                const number = state.nextNumber;
+                state.nextNumber += 1;
+                const baseName = filenamePattern.replace("{}", String(number));
+                if (existingNames?.has(baseName) !== true) {
+                    return { number, baseName };
+                }
+            }
+        };
+
+        const runCase = async (spec: GenerateCaseSpec): Promise<void> => {
+            const candidate = await generateCandidate(context, spec);
+            if (!stress) {
+                results.push(await writeGeneratedCase(context, candidate));
+                progress.advance();
+                return;
+            }
+
+            state.attempts += 1;
+            const matched = compareOutput(
+                candidate.output ?? "",
+                candidate.stressOutput ?? "",
+                context.comparison,
+            ).matched;
+            if (!matched && state.saved < count) {
+                state.saved += 1;
+                state.lastKeptAtMs = now();
+                results.push(await writeGeneratedCase(context, candidate));
+            }
+            progress.update(state.saved, `tried ${state.attempts}`);
+        };
 
         const worker = async (): Promise<void> => {
             while (firstError === undefined && options.signal?.aborted !== true) {
-                const index = nextIndex;
-                nextIndex += 1;
-                if (index >= specs.length) {
+                const spec = takeNext();
+                if (spec === undefined) {
                     return;
                 }
 
                 try {
-                    results[index] = await generateCase(context, specs[index]!);
-                    progress.advance();
+                    await runCase(spec);
                 } catch (error) {
                     // Stop scheduling work, but let in-flight cases settle so
                     // their files are tracked before the cleanup runs.
@@ -369,12 +584,17 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
 
         return {
             directory,
-            cases: results.map((result) => result!),
+            cases: [...results].sort((left, right) => left.number - right.number),
+            attempts: stress ? state.attempts : undefined,
+            stressTimedOut: stress ? state.deadlineReached && state.saved < count : undefined,
         };
     } finally {
         await cleanupBuild(builtGen);
         if (builtNaive !== undefined) {
             await cleanupBuild(builtNaive);
+        }
+        if (builtStress !== undefined) {
+            await cleanupBuild(builtStress);
         }
     }
 }

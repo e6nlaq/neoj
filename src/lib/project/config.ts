@@ -254,6 +254,15 @@ export const configSchema = v.pipe(
                             ),
                         ),
                     ),
+                    stress: v.optional(
+                        v.pipe(
+                            v.string(),
+                            v.minLength(1),
+                            v.description(
+                                "Solution source or alias that neoj generate --stress compares with the naive solution; only the cases whose output differs are kept. Passing --stress without a value uses it.",
+                            ),
+                        ),
+                    ),
                     filename: v.optional(
                         createFilenamePatternSchema(
                             "Base name for each generated test case. Must contain exactly one {} that is replaced by the case number.",
@@ -281,6 +290,16 @@ export const configSchema = v.pipe(
                         ),
                         10,
                     ),
+                    stress_timeout: v.optional(
+                        v.pipe(
+                            v.number(),
+                            v.minValue(0.001),
+                            v.description(
+                                "Seconds allowed to pass after the last kept case while neoj generate --stress searches for a differing case; the run stops when no new case appears in time.",
+                            ),
+                        ),
+                        10,
+                    ),
                     output_limit: v.optional(
                         v.pipe(
                             v.number(),
@@ -299,7 +318,14 @@ export const configSchema = v.pipe(
                 }),
                 v.description("How neoj generate creates random test cases."),
             ),
-            { filename: "random-{}", count: 1, timeout: 10, output_limit: 64, parallel: true },
+            {
+                filename: "random-{}",
+                count: 1,
+                timeout: 10,
+                stress_timeout: 10,
+                output_limit: 64,
+                parallel: true,
+            },
         ),
         test: v.optional(
             v.pipe(

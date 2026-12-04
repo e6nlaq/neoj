@@ -115,6 +115,11 @@
                     "minLength": 1,
                     "description": "Naive solution source that turns a generated input into the expected output, relative to the project root. Required unless generate is run with --input."
                 },
+                "stress": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "Solution source or alias that neoj generate --stress compares with the naive solution; only the cases whose output differs are kept. Passing --stress without a value uses it."
+                },
                 "filename": {
                     "type": "string",
                     "description": "Base name for each generated test case. Must contain exactly one {} that is replaced by the case number.",
@@ -131,6 +136,12 @@
                     "type": "number",
                     "minimum": 0.001,
                     "description": "Time limit in seconds for each run of the generator and the naive solution.",
+                    "default": 10
+                },
+                "stress_timeout": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "description": "Seconds allowed to pass after the last kept case while neoj generate --stress searches for a differing case; the run stops when no new case appears in time.",
                     "default": 10
                 },
                 "output_limit": {
@@ -152,6 +163,7 @@
                 "filename": "random-{}",
                 "count": 1,
                 "timeout": 10,
+                "stress_timeout": 10,
                 "output_limit": 64,
                 "parallel": true
             }
