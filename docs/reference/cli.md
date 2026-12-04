@@ -34,11 +34,13 @@ directory when none is found. The search stops at the repository root.
 
 ### `download`
 
-| Argument            | Description                                                                                                                                                                                                        |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `<url\|blank[/id]>` | An Aizu Online Judge, AtCoder, Codeforces, ShareOJ, or yukicoder problem URL (ShareOJ also accepts its contest problem URLs), or `blank` for an empty workspace. `blank/<id>` records a stashable blank workspace. |
+| Argument            | Description                                                                                                                                                                                                                                                                                     |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<url\|blank[/id]>` | An Aizu Online Judge, AtCoder, Codeforces, ShareOJ, or yukicoder problem URL (ShareOJ also accepts its contest problem URLs), or `blank` for an empty workspace. `blank` records `blank/default`; `blank/<id>` records the id you give and owns a stash, while plain `blank` cannot be stashed. |
 
-Requires an initialized project. See
+Requires an initialized project. A blank workspace is recorded in
+`.neoj/problem.json`, so `neoj pwd`, `neoj open`, and `neoj reset --testcase`
+tell it apart from a project that never ran `neoj download`. See
 [Download sample tests](../how-to/download-samples.md).
 
 ### `contest`
@@ -291,7 +293,10 @@ current `stash.include` matches, so the stash's scope matches exactly; files
 outside the patterns are left alone. `drop <id>` (for example
 `neoj stash drop atcoder/abc300_a`) removes a stash without a recorded problem;
 the id is the `platform/slug` shown by `list`. With `stash.expire_days`, expired
-stashes are removed instead of restored and `list` reports the removals. See
+stashes are removed instead of restored and `list` reports the removals. A plain
+`neoj d blank` workspace records `blank/default`, which has no problem identity
+and cannot own a stash: `save`, `apply`, `pop`, and `drop` fail there, and
+`stash.auto_stash` / `stash.auto_apply` skip it. See
 [Stash and restore work per problem](../how-to/stash-work.md).
 
 ### `reset`
@@ -312,6 +317,13 @@ samples of the problem recorded in `.neoj/problem.json`, so run
 `neoj download <url>` first. Handmade test cases in the same directory are
 deleted, and the confirmation prompt names them when they exist. A failure
 after the first write restores the previous files.
+
+In a blank workspace (`neoj download blank` or `neoj download blank/<id>`) there
+is no problem URL and therefore no samples to download, so `--testcase` and
+`--all` delete every file in the test-case directory instead of failing. This
+path never uses the network and always runs. A project that never ran
+`neoj download` records no problem, so it still reports that no problem is
+recorded; run `neoj d blank` first.
 
 ### `test`
 

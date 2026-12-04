@@ -16,6 +16,7 @@ import type { ProblemKey } from "@neoj/api/problem";
 import * as v from "valibot";
 
 import type { Config } from "@/lib/project/config";
+import { isStashableProblemKey, unStashableWorkspaceMessage } from "@/lib/project/problem-metadata";
 import { describeReservedSegment, isWithin } from "@/lib/project/project-path";
 import { commitStagedDirectory } from "@/lib/util/directory-replace";
 import { snapshotDirectories } from "@/lib/util/directory-snapshot";
@@ -132,6 +133,19 @@ export function getStashRoot(projectRoot: string): string {
 
 function formatKey(key: ProblemKey): string {
     return `${key.platform}/${key.slug}`;
+}
+
+/**
+ * Reject a workspace that cannot own a stash.
+ *
+ * Plain `blank` (`blank/default`) is the only such workspace: it has no
+ * problem identity, so saving, applying, and dropping stashes for it would
+ * create an entry that no later download can address.
+ */
+function assertStashableKey(key: ProblemKey): void {
+    if (!isStashableProblemKey(key)) {
+        throw new Error(unStashableWorkspaceMessage);
+    }
 }
 
 export function formatStashExpiredMessage(
@@ -562,6 +576,9 @@ export async function listStashes(projectRoot: string): Promise<StashEntry[]> {
             if (meta === undefined || isLegacyStashMeta(meta)) {
                 continue;
             }
+            if (!isStashableProblemKey({ platform: platformEntry.name, slug: slugEntry.name })) {
+                continue;
+            }
 
             entries.push({
                 key: { platform: platformEntry.name, slug: slugEntry.name },
@@ -590,6 +607,7 @@ export async function saveStash(
     options: SaveStashOptions,
 ): Promise<SaveStashResult> {
     const { key } = target;
+    assertStashableKey(key);
     const include = validateStashInclude(config.stash.include);
     const root = resolve(projectRoot);
     const files = await collectIncludedFiles(root, include);
@@ -679,6 +697,7 @@ export async function applyStash(
     key: ProblemKey,
     options?: StashExpiryOptions,
 ): Promise<ApplyStashResult> {
+    assertStashableKey(key);
     const lookup = await lookupStash(projectRoot, key, options);
     if (lookup.expired !== undefined) {
         throw new ExpiredStashError(key, lookup.expired);
@@ -793,6 +812,7 @@ export async function getStashSnapshotRoots(
 }
 
 export async function dropStash(projectRoot: string, key: ProblemKey): Promise<boolean> {
+    assertStashableKey(key);
     const entry = await findStash(projectRoot, key);
     if (entry === undefined) {
         return false;

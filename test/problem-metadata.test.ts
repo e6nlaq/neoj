@@ -12,8 +12,8 @@ import {
     normalizeProblemTitle,
     parseBlankWorkspaceArgument,
     parseProblemMetadata,
+    readBlankWorkspaceId,
     readProblemMetadata,
-    removeProblemMetadata,
     saveProblemMetadata,
 } from "@/lib/project/problem-metadata";
 
@@ -202,32 +202,21 @@ describe("saveProblemMetadata", () => {
     });
 });
 
-describe("removeProblemMetadata", () => {
-    it("removes the recorded problem and keeps other metadata files", async () => {
-        const projectRoot = await createProject();
-        const metadataDirectory = join(projectRoot, ".neoj");
-        await saveProblemMetadata(projectRoot, createProblem());
-        await Bun.write(join(metadataDirectory, "other.json"), '{"keep":true}');
-
-        await removeProblemMetadata(projectRoot);
-
-        await expect(readProblemMetadata(projectRoot)).resolves.toBeUndefined();
-        await expect(readdir(metadataDirectory)).resolves.toEqual(["other.json"]);
+describe("readBlankWorkspaceId", () => {
+    it("returns the id of a recorded blank workspace", () => {
+        expect(readBlankWorkspaceId({ key: { platform: "blank", slug: "scratch" } })).toBe(
+            "scratch",
+        );
+        expect(readBlankWorkspaceId({ key: { platform: "blank", slug: "default" } })).toBe(
+            "default",
+        );
     });
 
-    it("does nothing when no problem is recorded", async () => {
-        const projectRoot = await createProject();
-
-        await expect(removeProblemMetadata(projectRoot)).resolves.toBeUndefined();
-        await expect(readProblemMetadata(projectRoot)).resolves.toBeUndefined();
-    });
-
-    it("rejects a non-file problem.json path without deleting it", async () => {
-        const projectRoot = await createProject();
-        const metadataPath = join(projectRoot, ".neoj", "problem.json");
-        await mkdir(metadataPath, { recursive: true });
-
-        await expect(removeProblemMetadata(projectRoot)).rejects.toThrow("is not a regular file");
+    it("returns undefined without a blank workspace", () => {
+        expect(readBlankWorkspaceId(undefined)).toBeUndefined();
+        expect(
+            readBlankWorkspaceId({ url: "https://atcoder.jp/contests/abc300/tasks/abc300_a" }),
+        ).toBeUndefined();
     });
 });
 

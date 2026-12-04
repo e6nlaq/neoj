@@ -8,13 +8,14 @@ import { findProblemSource } from "@/feature/problem-sources";
 import { loadConfig } from "@/lib/project/config";
 import {
     describeNoProblemUrl,
+    isBlankProblemKey,
     noRecordedProblemMessage,
     readProblemMetadata,
 } from "@/lib/project/problem-metadata";
 import { requireInitializedProject } from "@/lib/project/project";
 import { resolveProjectDirectories } from "@/lib/project/project-path";
 import { applyProjectTemplate } from "@/lib/project/template-apply";
-import { fetchSamples, writeSamples } from "@/lib/project/testcase";
+import { clearTestcaseDirectory, fetchSamples, writeSamples } from "@/lib/project/testcase";
 import { snapshotDirectories } from "@/lib/util/directory-snapshot";
 import { hasErrorCode } from "@/lib/util/errors";
 
@@ -84,6 +85,11 @@ function buildConfirmMessage(actions: readonly string[], handmadeWarning?: strin
  * `source.folder` and optionally re-download the samples recorded by the last
  * `neoj download`.
  *
+ * A blank workspace (`neoj download blank` / `neoj download blank/<id>`) has no
+ * problem URL, so its test cases are cleared instead of re-downloaded. Clearing
+ * never needs the network, so it also runs when the download itself fails; the
+ * reset is the only way to empty a blank workspace's test cases.
+ *
  * Without flags only the source folder is restored. `--testcase` re-downloads
  * the test cases only, and `--all` restores both. Nothing is written before the
  * confirmation prompt, and a failure after the first write restores the
@@ -115,17 +121,28 @@ export async function resetWorkspace(
     const sourceRestore = sourceRequested && templateUsable;
 
     let problemUrl: string | undefined;
+    let inBlankWorkspace = false;
     if (testcaseRequested) {
         const metadata = await readProblemMetadata(projectRoot);
         if (metadata === undefined) {
             throw new Error(noRecordedProblemMessage);
         }
         if (metadata.url === undefined) {
-            throw new Error(describeNoProblemUrl(metadata));
+            if (!isBlankProblemKey(metadata.key)) {
+                throw new Error(describeNoProblemUrl(metadata));
+            }
+            inBlankWorkspace = true;
+            // A blank workspace has no samples to re-download; always clear the
+            // test cases instead of refusing to reset them.
+            consola.info(
+                "This is a blank workspace with no problem URL. The test cases are cleared instead of re-downloaded.",
+            );
+        } else {
+            problemUrl = metadata.url;
         }
-        problemUrl = metadata.url;
     }
     const testcaseRestore = problemUrl !== undefined;
+    const testcaseClear = testcaseRequested && problemUrl === undefined && inBlankWorkspace;
 
     const resolved = await resolveProjectDirectories(projectRoot, [
         ...(sourceRestore && config.source.folder !== undefined
@@ -134,7 +151,9 @@ export async function resetWorkspace(
         ...(sourceRestore && config.template.folder !== undefined
             ? [{ folder: config.template.folder, name: "template.folder" }]
             : []),
-        ...(testcaseRestore ? [{ folder: config.testcase.folder, name: "testcase.folder" }] : []),
+        ...(testcaseRestore || testcaseClear
+            ? [{ folder: config.testcase.folder, name: "testcase.folder" }]
+            : []),
     ]);
 
     const actions: string[] = [];
@@ -142,15 +161,19 @@ export async function resetWorkspace(
         actions.push('overwrite "source.folder" with the template');
     }
     let handmadeWarning: string | undefined;
-    if (testcaseRestore) {
-        const folder = formatFolder(config.testcase.folder);
-        actions.push(`replace every file in "${folder}" with the freshly downloaded samples`);
+    const testcaseFolder = formatFolder(config.testcase.folder);
+    if (testcaseRestore || testcaseClear) {
+        actions.push(
+            testcaseRestore
+                ? `replace every file in "${testcaseFolder}" with the freshly downloaded samples`
+                : `delete every file in "${testcaseFolder}"`,
+        );
         const handmadeNames = await findHandmadeNames(
             resolved.get("testcase.folder")!,
             config.handmade.filename,
         );
         if (handmadeNames.length > 0) {
-            handmadeWarning = `The ${handmadeNames.length} handmade test case file(s) in "${folder}" will also be deleted.`;
+            handmadeWarning = `The ${handmadeNames.length} handmade test case file(s) in "${testcaseFolder}" will also be deleted.`;
         }
     }
 
@@ -167,7 +190,7 @@ export async function resetWorkspace(
 
     const snapshot = await snapshotDirectories([
         ...(sourceRestore ? [{ path: resolved.get("source.folder")!, name: "source.folder" }] : []),
-        ...(testcaseRestore
+        ...(testcaseRestore || testcaseClear
             ? [{ path: resolved.get("testcase.folder")!, name: "testcase.folder" }]
             : []),
     ]);
@@ -189,6 +212,10 @@ export async function resetWorkspace(
                 config.template.mode,
                 config.template.exclude,
             );
+        }
+
+        if (testcaseClear) {
+            await clearTestcaseDirectory(resolved.get("testcase.folder")!);
         }
 
         if (testcaseRestore) {
@@ -222,6 +249,11 @@ export async function resetWorkspace(
     if (sourceRestore) {
         consola.success(
             `Restored "source.folder" from the template (mode: ${config.template.mode}).`,
+        );
+    }
+    if (testcaseClear) {
+        consola.success(
+            `Cleared "${testcaseFolder}": this blank workspace has no samples to download.`,
         );
     }
     if (testcaseRestore) {

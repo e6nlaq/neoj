@@ -6,8 +6,10 @@ import type { Config } from "@/lib/project/config";
 import { loadConfig } from "@/lib/project/config";
 import {
     getProblemKey,
+    isStashableProblemKey,
     noRecordedProblemMessage,
     readProblemMetadata,
+    unStashableWorkspaceMessage,
 } from "@/lib/project/problem-metadata";
 import { requireInitializedProject } from "@/lib/project/project";
 import {
@@ -55,10 +57,15 @@ export async function loadCurrentProblem(): Promise<CurrentProblem> {
         throw new Error(noRecordedProblemMessage);
     }
 
+    const key = getProblemKey(metadata);
+    if (!isStashableProblemKey(key)) {
+        throw new Error(unStashableWorkspaceMessage);
+    }
+
     return {
         projectRoot,
         config,
-        key: getProblemKey(metadata),
+        key,
         url: metadata.url,
     };
 }
@@ -134,7 +141,8 @@ export async function listProblemStashes(): Promise<StashListResult> {
     let current: ProblemKey | undefined;
     if (metadata !== undefined) {
         try {
-            current = getProblemKey(metadata);
+            const key = getProblemKey(metadata);
+            current = isStashableProblemKey(key) ? key : undefined;
         } catch {
             current = undefined;
         }

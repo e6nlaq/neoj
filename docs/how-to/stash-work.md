@@ -49,9 +49,11 @@ neoj d blank/other
 neoj d blank/scratch            # restores the stash when stash.auto_apply = true
 ```
 
-Plain `neoj d blank` removes `.neoj/problem.json`, so it cannot be stashed. The
-id must contain only letters, digits, `.`, `_`, or `-`, and must start with a
-letter or digit.
+Plain `neoj d blank` records `blank/default`, which has no problem identity, so
+it cannot be stashed: `save`, `apply`, `pop`, and `drop` fail there, and
+`stash.auto_stash` / `stash.auto_apply` skip it. Use `blank/<id>` when you want
+the workspace to own a stash. The id must contain only letters, digits, `.`,
+`_`, or `-`, and must start with a letter or digit.
 
 `save` replaces an existing stash of the same problem. That is allowed by default
 and can be disabled with `stash.force = false`, which makes `save` fail until you
