@@ -103,7 +103,7 @@
         "typecheck": "bun check"
     },
     "dependencies": {
-        "node-html-parser": "^9.0.7",
+        "node-html-parser": "^9.0.14",
         "valibot": "^1.5.0"
     },
     "devDependencies": {
