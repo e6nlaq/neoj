@@ -34,6 +34,7 @@
         "neoj": "cd tmp && bun run ../src/index.ts",
         "docs:dev": "bun run --filter @neoj/docs dev",
         "docs:build": "bun run --filter @neoj/docs build",
+        "docs:preview": "bun run --filter @neoj/docs preview",
         "schema": "bun run scripts/generate-schema.ts",
         "set-version": "bun run scripts/set-version.ts",
         "template-assets": "bun run scripts/generate-template-assets.ts",

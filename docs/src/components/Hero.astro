@@ -35,34 +35,34 @@ if (image) {
 ---
 
 <div class="hero">
-    <h1 id="_top" data-page-title set:html={title} />
-
     {
         darkImage && (
             <Image
                 src={darkImage}
                 fetchpriority={lightImage ? undefined : "high"}
-                width={400}
-                height={400}
+                width={darkImage.width}
+                height={darkImage.height}
                 alt={image?.alt || ""}
                 loading="eager"
                 decoding="async"
-                class:list={{ "light:sl-hidden": Boolean(lightImage) }}
+                class:list={["hero-logo", { "light:sl-hidden": Boolean(lightImage) }]}
             />
         )
     }
     {lightImage && (
         <Image
             src={lightImage}
-            width={400}
-            height={400}
+            width={lightImage.width}
+            height={lightImage.height}
             alt={image?.alt || ""}
             loading="eager"
             decoding="async"
-            class="dark:sl-hidden"
+            class="hero-logo dark:sl-hidden"
         />
     )}
     {rawHtml && <div class="hero-html" set:html={rawHtml} />}
+
+    <h1 id="_top" data-page-title set:html={title} />
 
     <div class="hero-body">
         <div class="lede">
@@ -100,8 +100,15 @@ if (image) {
         padding: 4.5rem 0 3rem;
     }
 
+    .hero-logo {
+        display: block;
+        width: clamp(14rem, 32vw, 28rem);
+        height: auto;
+        margin-bottom: 2rem;
+    }
+
     h1 {
-        max-width: 22ch;
+        max-width: none;
         margin: 0;
         color: var(--ink);
         font-size: clamp(2.35rem, 6.2vw, 4.75rem);
@@ -219,8 +226,13 @@ if (image) {
 
     @media (max-width: 49.99rem) {
         .hero {
-            padding-top: 3rem;
+            padding-top: 2.5rem;
             padding-bottom: 2.5rem;
+        }
+
+        .hero-logo {
+            width: clamp(12rem, 52vw, 16rem);
+            margin-bottom: 1.5rem;
         }
 
         h1 {

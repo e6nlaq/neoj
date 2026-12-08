@@ -1,9 +1,8 @@
 /* neoj docs — monochrome, editorial, built for prose. */
 
-@import "@fontsource-variable/ibm-plex-sans/wght.css";
-@import "@fontsource/ibm-plex-mono/latin-400.css";
-@import "@fontsource/ibm-plex-mono/latin-400-italic.css";
-@import "@fontsource/ibm-plex-mono/latin-600.css";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+@import "@fontsource-variable/noto-sans-jp/wght.css";
 
 /* -------------------------------------------------------------------------
    Tokens
@@ -12,13 +11,15 @@
 :root {
     color-scheme: light;
 
+    /* Geist covers Latin; Noto Sans JP carries the Japanese glyphs that Geist
+       lacks, so a translated page keeps one rhythm. */
     --font-sans:
-        "IBM Plex Sans Variable", "IBM Plex Sans", "IBM Plex Sans JP", "Hiragino Sans",
-        "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Noto Sans JP", "BIZ UDPGothic",
-        system-ui, sans-serif;
+        "Geist Variable", "Geist", "Noto Sans JP Variable", "Noto Sans JP", ui-sans-serif,
+        system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Hiragino Kaku Gothic ProN",
+        "Yu Gothic UI", "Yu Gothic", "BIZ UDPGothic", sans-serif;
     --font-mono:
-        "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
-        "Courier New", monospace;
+        "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+        "Liberation Mono", "Courier New", monospace;
 
     --paper: #ffffff;
     --ink: #000000;
@@ -208,8 +209,21 @@ hr {
     background-color: var(--paper);
 }
 
+/* The inner wrapper shares the class name, so only the outer element keeps
+   the rule; otherwise the border doubles into a stray line under the logo. */
+.header .header {
+    border-bottom-width: 0;
+}
+
 .site-title {
     gap: 0;
+}
+
+/* Starlight hides one logo per theme through a layered utility; the
+   unlayered display rule above would otherwise reveal both. */
+[data-theme="light"] .hero-logo.light\:sl-hidden,
+[data-theme="dark"] .hero-logo.dark\:sl-hidden {
+    display: none;
 }
 
 .site-title img {
@@ -666,6 +680,7 @@ html[data-has-hero] .content-panel {
 
 /* Tables: a spec sheet, not a spreadsheet. */
 .sl-markdown-content table {
+    position: relative;
     display: block;
     width: 100%;
     overflow-x: auto;
@@ -953,6 +968,7 @@ footer .meta p {
 }
 
 .pagefind-ui__search-input {
+    height: 3.5rem;
     border-radius: 0 !important;
     font-family: var(--font-sans);
     font-size: 0.9375rem;
@@ -980,7 +996,36 @@ footer .meta p {
 }
 
 .pagefind-ui__result-excerpt {
+    margin-top: 0.15rem;
     color: var(--muted);
+    font-size: 0.875rem;
+    line-height: 1.55;
+}
+
+/* A search result should read like a list, not a full page. */
+site-search dialog[open] {
+    width: min(35rem, calc(100vw - 2rem));
+    margin-inline: auto;
+}
+
+.pagefind-ui__result-title {
+    padding: 0.6rem 1rem 0.6rem 3.25rem;
+    border-radius: 0;
+    font-size: 1.0625rem;
+    line-height: 1.35;
+}
+
+.pagefind-ui__result-nested {
+    padding: 0.5rem 1rem 0.5rem 3.25rem;
+}
+
+.pagefind-ui__result-nested .pagefind-ui__result-title {
+    padding: 0;
+}
+
+.pagefind-ui__message {
+    padding: 0.85rem 0;
+    font-size: 0.875rem;
 }
 
 mark {
