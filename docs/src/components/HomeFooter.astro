@@ -1,0 +1,53 @@
+<footer class="home-footer">
+    <p class="note">
+        neoj is MIT-licensed. Commands and output formats may change between releases.
+    </p>
+    <nav class="links" aria-label="Elsewhere">
+        <a href="https://github.com/e6nlaq/neoj">GitHub</a>
+        <a href="https://www.npmjs.com/package/@neoj/cli">npm</a>
+        <a href="https://github.com/e6nlaq/neoj/releases">Releases</a>
+        <a href="https://github.com/e6nlaq/neoj/issues">Issues</a>
+    </nav>
+</footer>
+
+<style>
+    .home-footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 1rem 3rem;
+        margin-top: 4.5rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--line);
+    }
+
+    .note {
+        color: var(--faint);
+        font-size: 0.8125rem;
+        line-height: 1.55;
+    }
+
+    .links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1.5rem;
+    }
+
+    .links a {
+        color: var(--muted);
+        font-size: 0.8125rem;
+        text-decoration: none;
+    }
+
+    .links a:hover {
+        color: var(--ink);
+        text-decoration: underline;
+        text-underline-offset: 0.18em;
+    }
+
+    @media (max-width: 49.99rem) {
+        .home-footer {
+            margin-top: 3rem;
+        }
+    }
+</style>

@@ -1,0 +1,34 @@
+---
+title: neoj
+description: A competitive-programming CLI that downloads sample tests, runs solutions against every case, and submits them from the terminal.
+template: splash
+hero:
+    title: Problems in. Verdicts out.
+    tagline: "Downloads a problem's samples, runs your solution against every case, and submits it — for AtCoder, Codeforces, ShareOJ, yukicoder, and AOJ."
+    actions:
+        - text: Install neoj
+          link: start/install/
+          variant: primary
+        - text: CLI reference
+          link: reference/cli/
+          variant: minimal
+head:
+    - tag: title
+      content: neoj — problems in, verdicts out
+---
+
+import DocsIndex from "../../components/DocsIndex.astro";
+import HomeFooter from "../../components/HomeFooter.astro";
+import InstallBand from "../../components/InstallBand.astro";
+import PlatformTable from "../../components/PlatformTable.astro";
+import Workflow from "../../components/Workflow.astro";
+
+<InstallBand />
+
+<Workflow />
+
+<PlatformTable />
+
+<DocsIndex />
+
+<HomeFooter />

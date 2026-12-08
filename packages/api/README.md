@@ -62,7 +62,7 @@ The root import re-exports every module.
 
 ## Documentation
 
-The [API reference](https://github.com/e6nlaq/neoj/blob/main/docs/reference/api.md)
+The [API client reference](https://e6nlaq.github.io/neoj/reference/api-client/)
 documents every client, helper function, type, and error class.
 
 ## Authentication

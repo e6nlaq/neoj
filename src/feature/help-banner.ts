@@ -3,7 +3,7 @@ import type { Command } from "@commander-js/extra-typings";
 import { version, author } from "../../package.json";
 
 /**
- * The wordmark from `docs/assets/logo.svg`, rasterised at four tiles of 12x6
+ * The wordmark from `docs/src/assets/logo.svg`, rasterised at four tiles of 12x6
  * cells. Each line is trimmed, so the art is left-aligned in the help output.
  */
 const ART_LINES = [

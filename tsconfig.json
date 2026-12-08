@@ -29,5 +29,6 @@
             "@neoj/api/*": ["./packages/api/src/*.ts"]
         }
     },
-    "exclude": ["dist"]
+    // The documentation site is an Astro workspace with its own tsconfig.json.
+    "exclude": ["dist", "docs"]
 }

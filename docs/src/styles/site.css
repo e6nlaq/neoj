@@ -1,0 +1,1098 @@
+/* neoj docs — monochrome, editorial, built for prose. */
+
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-400-italic.css";
+@import "@fontsource/ibm-plex-mono/latin-600.css";
+
+/* -------------------------------------------------------------------------
+   Tokens
+   ------------------------------------------------------------------------- */
+
+:root {
+    color-scheme: light;
+
+    --font-sans:
+        "IBM Plex Sans Variable", "IBM Plex Sans", "IBM Plex Sans JP", "Hiragino Sans",
+        "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", "Noto Sans JP", "BIZ UDPGothic",
+        system-ui, sans-serif;
+    --font-mono:
+        "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+        "Courier New", monospace;
+
+    --paper: #ffffff;
+    --ink: #000000;
+    --text: #1d1d1d;
+    --muted: #565656;
+    --faint: #767676;
+    --line: #d8d8d8;
+    --line-strong: #000000;
+    --wash: #f4f4f4;
+
+    --body-size: 1.0625rem;
+    --body-leading: 1.68;
+
+    /* Starlight palette: map every surface to paper or ink. */
+    --sl-font: var(--font-sans);
+    --sl-font-mono: var(--font-mono);
+
+    --sl-color-white: var(--ink);
+    --sl-color-black: var(--paper);
+    --sl-color-gray-1: var(--text);
+    --sl-color-gray-2: var(--muted);
+    --sl-color-gray-3: var(--faint);
+    --sl-color-gray-4: #999999;
+    --sl-color-gray-5: var(--line);
+    --sl-color-gray-6: var(--wash);
+    --sl-color-gray-7: var(--wash);
+
+    --sl-color-text: var(--text);
+    --sl-color-text-accent: var(--ink);
+    --sl-color-text-invert: var(--paper);
+    --sl-color-bg: var(--paper);
+    --sl-color-bg-nav: var(--paper);
+    --sl-color-bg-sidebar: var(--paper);
+    --sl-color-bg-inline-code: transparent;
+    --sl-color-bg-accent: var(--ink);
+    --sl-color-hairline: var(--line);
+    --sl-color-hairline-light: var(--line);
+    --sl-color-hairline-shade: var(--line);
+
+    --sl-color-accent: var(--ink);
+    --sl-color-accent-low: var(--wash);
+    --sl-color-accent-high: var(--ink);
+
+    /* Status colors stay inside the palette: no hue escapes the page. */
+    --sl-color-blue-low: var(--wash);
+    --sl-color-blue: var(--line);
+    --sl-color-blue-high: var(--ink);
+    --sl-color-green-low: var(--wash);
+    --sl-color-green: var(--line);
+    --sl-color-green-high: var(--ink);
+    --sl-color-orange-low: var(--wash);
+    --sl-color-orange: var(--line);
+    --sl-color-orange-high: var(--ink);
+    --sl-color-purple-low: var(--wash);
+    --sl-color-purple: var(--line);
+    --sl-color-purple-high: var(--ink);
+    --sl-color-red-low: var(--wash);
+    --sl-color-red: var(--line);
+    --sl-color-red-high: var(--ink);
+
+    --sl-color-backdrop-overlay: rgba(0, 0, 0, 0.55);
+
+    --sl-shadow-sm: none;
+    --sl-shadow-md: none;
+    --sl-shadow-lg: none;
+
+    /* Type scale. */
+    --sl-text-2xs: 0.6875rem;
+    --sl-text-xs: 0.75rem;
+    --sl-text-sm: 0.8125rem;
+    --sl-text-base: var(--body-size);
+    --sl-text-lg: 1.125rem;
+    --sl-text-xl: 1.25rem;
+    --sl-text-2xl: 1.375rem;
+    --sl-text-3xl: 1.5rem;
+    --sl-text-4xl: 2rem;
+    --sl-text-5xl: 2.5rem;
+    --sl-text-6xl: 3.75rem;
+
+    --sl-text-body: var(--body-size);
+    --sl-text-body-sm: 0.9375rem;
+    --sl-text-code: 0.875rem;
+    --sl-text-code-sm: 0.8125rem;
+    --sl-text-h1: 2.5rem;
+    --sl-text-h2: 1.5rem;
+    --sl-text-h3: 1.1875rem;
+    --sl-text-h4: 1.0625rem;
+    --sl-text-h5: 0.9375rem;
+
+    --sl-line-height: var(--body-leading);
+    --sl-line-height-headings: 1.15;
+
+    /* Layout. */
+    --sl-nav-height: 3.75rem;
+    --sl-nav-pad-x: 1.5rem;
+    --sl-nav-pad-y: 0.875rem;
+    --sl-nav-gap: 1.25rem;
+    --sl-mobile-toc-height: 3rem;
+    --sl-sidebar-width: 17rem;
+    --sl-sidebar-pad-x: 1.5rem;
+    --sl-content-width: 43rem;
+    --sl-content-pad-x: 1.5rem;
+    --sl-content-gap-y: 1rem;
+    --sl-main-pad: 0 0 4rem 0;
+    --sl-menu-button-size: 2rem;
+}
+
+:root[data-theme="dark"] {
+    color-scheme: dark;
+
+    --paper: #000000;
+    --ink: #ffffff;
+    --text: #e9e9e9;
+    --muted: #a6a6a6;
+    --faint: #8c8c8c;
+    --line: #333333;
+    --line-strong: #ffffff;
+    --wash: #121212;
+    --sl-color-gray-4: #6e6e6e;
+    --sl-color-backdrop-overlay: rgba(0, 0, 0, 0.72);
+}
+
+@media (max-width: 49.99rem) {
+    :root {
+        --body-size: 1.0625rem;
+        --sl-text-h1: 2.125rem;
+        --sl-text-h2: 1.4375rem;
+        --sl-nav-height: 3.5rem;
+        --sl-nav-pad-x: 1.25rem;
+        --sl-content-pad-x: 1.25rem;
+        --sl-sidebar-pad-x: 1.25rem;
+    }
+}
+
+/* -------------------------------------------------------------------------
+   Base
+   ------------------------------------------------------------------------- */
+
+html {
+    background-color: var(--paper);
+}
+
+body {
+    background-color: var(--paper);
+    color: var(--text);
+    font-family: var(--__sl-font);
+    font-size: var(--body-size);
+    line-height: var(--body-leading);
+    font-synthesis-weight: none;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+::selection {
+    background: var(--ink);
+    color: var(--paper);
+}
+
+hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 3rem 0;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* -------------------------------------------------------------------------
+   Header
+   ------------------------------------------------------------------------- */
+
+.header {
+    border-bottom: 1px solid var(--line);
+    background-color: var(--paper);
+}
+
+.site-title {
+    gap: 0;
+}
+
+.site-title img {
+    height: 1.375rem;
+    width: auto;
+}
+
+.right-group {
+    gap: 1.125rem;
+}
+
+.social-icons::after {
+    display: none;
+}
+
+.social-icons a {
+    display: inline-flex;
+    color: var(--muted);
+}
+
+.social-icons a:hover {
+    color: var(--ink);
+}
+
+/* Search: a quiet field, not a pill. */
+site-search button[data-open-modal] {
+    height: 2.125rem;
+    max-width: 20rem;
+    border: 1px solid var(--line);
+    border-radius: 0;
+    background-color: transparent;
+    color: var(--faint);
+    font-size: var(--sl-text-sm);
+    padding-inline: 0.65rem;
+}
+
+site-search button[data-open-modal]:hover {
+    border-color: var(--ink);
+    color: var(--ink);
+}
+
+site-search button[data-open-modal] kbd {
+    border: 1px solid var(--line);
+    border-radius: 0;
+    background: transparent;
+    color: var(--faint);
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    line-height: 1.4;
+    padding: 0.05rem 0.3rem;
+}
+
+site-search button[data-open-modal] kbd kbd {
+    border: 0;
+    padding: 0;
+}
+
+site-search dialog {
+    border: 1px solid var(--ink);
+    border-radius: 0;
+    background: var(--paper);
+    box-shadow: none;
+}
+
+site-search .dialog-frame {
+    padding: 1rem;
+}
+
+site-search button[data-close-modal] {
+    font-size: var(--sl-text-sm);
+    color: var(--muted);
+}
+
+/* Theme and language controls sit as plain text in the header. */
+.theme-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.theme-toggle:hover {
+    color: var(--ink);
+}
+
+.theme-toggle svg {
+    width: 1rem;
+    height: 1rem;
+}
+
+.theme-toggle .icon-sun {
+    display: none;
+}
+
+:root[data-theme="dark"] .theme-toggle .icon-sun {
+    display: block;
+}
+
+:root[data-theme="dark"] .theme-toggle .icon-moon {
+    display: none;
+}
+
+.header label {
+    --sl-label-icon-size: 0;
+    --sl-caret-size: 1rem;
+    color: var(--muted);
+}
+
+.header label .label-icon {
+    display: none;
+}
+
+.header label select {
+    padding-block: 0.4rem;
+    padding-inline: 0.25rem 1.15rem;
+    margin-inline: 0;
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    color: var(--muted);
+}
+
+.header label .caret {
+    width: 0.875rem;
+    height: 0.875rem;
+}
+
+.header label:hover,
+.header label:hover select {
+    color: var(--ink);
+}
+
+.header label option {
+    background: var(--paper);
+    color: var(--ink);
+}
+
+/* -------------------------------------------------------------------------
+   Sidebar
+   ------------------------------------------------------------------------- */
+
+.sidebar-pane {
+    background-color: var(--paper);
+    border-inline-end: 1px solid var(--line);
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+}
+
+.sidebar-pane::-webkit-scrollbar {
+    width: 8px;
+}
+
+.sidebar-pane::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.sidebar-pane::-webkit-scrollbar-thumb {
+    background: var(--line);
+}
+
+.sidebar-pane::-webkit-scrollbar-button {
+    display: none;
+}
+
+.sidebar-content {
+    padding: 2rem var(--sl-sidebar-pad-x) 2rem;
+    gap: 0;
+}
+
+.sidebar-content ul {
+    --sl-sidebar-item-padding-inline: 0.5rem;
+}
+
+.sidebar-content .top-level > li + li {
+    margin-top: 1.5rem;
+}
+
+.sidebar-content summary {
+    padding: 0.2rem 0.5rem;
+}
+
+.sidebar-content summary .large {
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--faint);
+    letter-spacing: 0.01em;
+}
+
+.sidebar-content summary:hover .large {
+    color: var(--ink);
+}
+
+.sidebar-content .caret {
+    width: 0.875rem;
+    height: 0.875rem;
+    color: var(--faint);
+}
+
+.sidebar-content ul ul {
+    margin-top: 0.25rem;
+}
+
+.sidebar-content ul ul li {
+    border: 0;
+    margin-inline-start: 0.5rem;
+    padding-inline-start: 0.5rem;
+}
+
+.sidebar-content a {
+    position: relative;
+    border-radius: 0;
+    padding: 0.3rem 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.45;
+    color: var(--muted);
+}
+
+.sidebar-content a:hover,
+.sidebar-content a:focus {
+    color: var(--ink);
+}
+
+.sidebar-content [aria-current="page"],
+.sidebar-content [aria-current="page"]:hover,
+.sidebar-content [aria-current="page"]:focus {
+    background: transparent;
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.sidebar-content a[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: -0.4rem;
+    top: 0.85rem;
+    width: 0.3rem;
+    height: 0.3rem;
+    background: var(--ink);
+}
+
+.sidebar-content .sl-menu-button {
+    display: none;
+}
+
+/* Mobile drawer. */
+@media (max-width: 49.99rem) {
+    .sidebar-pane {
+        border-inline-end: 0;
+    }
+
+    .sidebar-content {
+        padding-top: 1.5rem;
+    }
+
+    .sidebar-content summary .large,
+    .sidebar-content a {
+        font-size: 0.9375rem;
+    }
+
+    .sidebar-content .sl-menu-button {
+        display: flex;
+    }
+}
+
+/* -------------------------------------------------------------------------
+   Main column and page title
+   ------------------------------------------------------------------------- */
+
+.content-panel {
+    padding: 1.25rem var(--sl-content-pad-x);
+}
+
+.content-panel + .content-panel {
+    border-top: 0;
+}
+
+[data-has-sidebar] .content-panel:first-of-type {
+    padding-top: 3.25rem;
+    padding-bottom: 0.25rem;
+}
+
+[data-has-sidebar] .content-panel + .content-panel {
+    padding-top: 0.75rem;
+}
+
+.content-panel > .sl-container > h1 {
+    margin-top: 0;
+    font-size: var(--sl-text-h1);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.06;
+    color: var(--ink);
+}
+
+[data-has-hero] .content-panel {
+    padding: 0;
+    border-top: 0;
+}
+
+html[data-has-hero] .content-panel {
+    padding-inline: var(--sl-content-pad-x);
+}
+
+[data-has-hero] .sl-container > footer {
+    display: none;
+}
+
+/* -------------------------------------------------------------------------
+   Prose
+   ------------------------------------------------------------------------- */
+
+.sl-markdown-content {
+    font-size: var(--body-size);
+    line-height: var(--body-leading);
+}
+
+.sl-markdown-content p {
+    text-wrap: pretty;
+}
+
+.sl-markdown-content :is(h1, h2, h3, h4, h5, h6) {
+    color: var(--ink);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+}
+
+.sl-markdown-content h1 {
+    font-size: var(--sl-text-h1);
+    letter-spacing: -0.03em;
+}
+
+.sl-markdown-content h2 {
+    margin-top: 3.5rem;
+    font-size: var(--sl-text-h2);
+    line-height: 1.25;
+    letter-spacing: -0.015em;
+}
+
+.sl-markdown-content h3 {
+    margin-top: 2.25rem;
+    font-size: var(--sl-text-h3);
+    line-height: 1.35;
+    letter-spacing: -0.01em;
+}
+
+.sl-markdown-content h4 {
+    margin-top: 1.75rem;
+    font-size: var(--sl-text-h4);
+    line-height: 1.4;
+    letter-spacing: 0;
+}
+
+.sl-markdown-content h5,
+.sl-markdown-content h6 {
+    margin-top: 1.5rem;
+    font-size: var(--sl-text-h5);
+    line-height: 1.4;
+    letter-spacing: 0;
+}
+
+.sl-markdown-content :is(h1, h2, h3, h4, h5, h6) code {
+    border: 0;
+    padding: 0;
+    font-size: 0.92em;
+    background: transparent;
+}
+
+.sl-markdown-content a:not(.not-content *) {
+    color: var(--ink);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-decoration-color: var(--faint);
+    text-underline-offset: 0.18em;
+}
+
+.sl-markdown-content a:hover:not(.not-content *) {
+    color: var(--ink);
+    text-decoration-color: var(--ink);
+}
+
+.sl-markdown-content strong {
+    font-weight: 600;
+    color: var(--ink);
+}
+
+.sl-markdown-content ul,
+.sl-markdown-content ol {
+    padding-inline-start: 1.25rem;
+}
+
+.sl-markdown-content ul {
+    list-style-type: square;
+}
+
+.sl-markdown-content li {
+    margin-block: 0.3rem;
+    padding-inline-start: 0.15rem;
+}
+
+.sl-markdown-content li::marker {
+    color: var(--faint);
+}
+
+.sl-markdown-content ol li::marker {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    color: var(--muted);
+}
+
+.sl-markdown-content li > p {
+    margin-block: 0.35rem;
+}
+
+.sl-markdown-content blockquote {
+    margin: 1.75rem 0;
+    padding: 0.25rem 0 0.25rem 1.25rem;
+    border-inline-start: 2px solid var(--ink);
+    color: var(--muted);
+}
+
+.sl-markdown-content blockquote p {
+    margin: 0;
+}
+
+.sl-markdown-content :not(pre) > code {
+    font-family: var(--font-mono);
+    font-size: 0.84em;
+    font-weight: 400;
+    color: var(--ink);
+    background: var(--wash);
+    border: 0;
+    border-radius: 0;
+    padding: 0.08em 0.34em;
+    margin: 0;
+}
+
+.sl-markdown-content kbd {
+    font-family: var(--font-mono);
+    font-size: 0.78em;
+    border: 1px solid var(--line);
+    border-bottom-color: var(--ink);
+    border-radius: 0;
+    padding: 0.05em 0.35em;
+    background: transparent;
+    color: var(--ink);
+}
+
+/* Tables: a spec sheet, not a spreadsheet. */
+.sl-markdown-content table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+}
+
+.sl-markdown-content th {
+    padding: 0.55rem 0.85rem;
+    border-top: 1px solid var(--ink);
+    border-bottom: 1px solid var(--ink);
+    color: var(--ink);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.005em;
+    text-align: start;
+    white-space: nowrap;
+}
+
+.sl-markdown-content td {
+    padding: 0.6rem 0.85rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+}
+
+.sl-markdown-content th:first-child,
+.sl-markdown-content td:first-child {
+    padding-inline-start: 0;
+}
+
+.sl-markdown-content th:last-child,
+.sl-markdown-content td:last-child {
+    padding-inline-end: 0;
+}
+
+.sl-markdown-content tbody tr:last-child td {
+    border-bottom: 1px solid var(--line);
+}
+
+.sl-markdown-content table code {
+    border: 0;
+    padding: 0;
+    font-size: 0.9em;
+}
+
+/* Code blocks (Expressive Code supplies colors and borders). */
+.sl-markdown-content .expressive-code {
+    margin-block: 1.25rem;
+}
+
+.expressive-code .frame {
+    box-shadow: none;
+}
+
+.expressive-code .copy button {
+    border-radius: 0;
+}
+
+.expressive-code .copy button::after {
+    border-radius: 0;
+}
+
+.expressive-code .frame.has-title:not(.is-terminal) .header {
+    border-bottom: 1px solid var(--line);
+}
+
+.expressive-code .frame.has-title:not(.is-terminal) .title {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0;
+}
+
+.expressive-code .frame.is-terminal .header {
+    border-bottom: 1px solid var(--line);
+}
+
+/* Asides: a boxed note, one voice for every severity. */
+.starlight-aside {
+    border: 0;
+    border-radius: 0;
+    background: var(--wash);
+    color: var(--text);
+    padding: 1rem 1.25rem;
+}
+
+.starlight-aside__title {
+    color: var(--ink);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+.starlight-aside__title + .starlight-aside__content {
+    margin-top: 0.4rem;
+}
+
+.starlight-aside__content {
+    font-size: 0.9375rem;
+}
+
+.starlight-aside__content :not(pre) > code {
+    background: var(--paper);
+}
+
+.starlight-aside__icon {
+    width: 1rem;
+    height: 1rem;
+    color: var(--ink);
+}
+
+/* Keyboard hints, badges and steps stay monochrome. */
+.sl-badge {
+    border-radius: 0;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 0.6875rem;
+    letter-spacing: 0;
+}
+
+.sl-steps > li::before {
+    border-radius: 0;
+    border: 1px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+}
+
+/* Details are framed, because they hold optional depth. */
+.sl-markdown-content details {
+    border: 1px solid var(--line);
+    padding: 0.75rem 1rem;
+}
+
+.sl-markdown-content details + details {
+    margin-top: -1px;
+}
+
+.sl-markdown-content summary {
+    color: var(--ink);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Anchor links on headings. */
+.sl-anchor-link {
+    color: var(--faint);
+}
+
+.sl-anchor-link:hover {
+    color: var(--ink);
+}
+
+/* -------------------------------------------------------------------------
+   Table of contents
+   ------------------------------------------------------------------------- */
+
+.right-sidebar {
+    border-inline-start: 1px solid var(--line);
+}
+
+.right-sidebar-panel {
+    padding: 2.5rem var(--sl-sidebar-pad-x);
+}
+
+.right-sidebar-panel h2 {
+    margin-bottom: 0.75rem;
+    color: var(--faint);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+.right-sidebar-panel a {
+    padding-block: 0.28rem;
+    padding-inline-start: calc(0.75rem * var(--depth, 0) + 0);
+    border-radius: 0;
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-size: 0.8125rem;
+    line-height: 1.45;
+}
+
+.right-sidebar-panel a:hover {
+    color: var(--ink);
+}
+
+.right-sidebar-panel a[aria-current="true"] {
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.right-sidebar-panel starlight-toc ul ul {
+    margin-top: 0.1rem;
+}
+
+/* -------------------------------------------------------------------------
+   Pagination, footer meta, skip link
+   ------------------------------------------------------------------------- */
+
+.pagination-links {
+    gap: 0;
+    border-top: 1px solid var(--line);
+    padding-top: 1.25rem;
+}
+
+.pagination-links a {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0 0.75rem 0 0;
+    color: var(--muted);
+}
+
+.pagination-links a:hover .link-title {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+}
+
+.pagination-links .link-title {
+    color: var(--ink);
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.35;
+}
+
+.pagination-links a > span {
+    font-size: 0.75rem;
+    color: var(--faint);
+}
+
+footer.sl-flex {
+    gap: 2rem;
+}
+
+footer .meta {
+    margin-top: 2.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line);
+    color: var(--faint);
+    font-size: 0.75rem;
+}
+
+footer .meta a {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    color: var(--faint);
+    text-decoration: none;
+}
+
+footer .meta a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+}
+
+footer .meta p {
+    margin: 0;
+}
+
+.sl-skip-link {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+}
+
+/* -------------------------------------------------------------------------
+   Search results (Pagefind)
+   ------------------------------------------------------------------------- */
+
+#starlight__search {
+    --pagefind-ui-font: var(--font-sans);
+    --pagefind-ui-text: var(--text);
+    --pagefind-ui-background: var(--paper);
+    --pagefind-ui-border: var(--line);
+    --pagefind-ui-primary: var(--ink);
+    --pagefind-ui-tag: transparent;
+    --pagefind-ui-border-width: 1px;
+    --pagefind-ui-border-radius: 0;
+    --pagefind-ui-image-border-radius: 0;
+    --pagefind-ui-scale: 1;
+}
+
+.pagefind-ui__search-input {
+    border-radius: 0 !important;
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+}
+
+.pagefind-ui__search-clear {
+    border-radius: 0;
+    background: transparent;
+    color: var(--ink);
+}
+
+.pagefind-ui mark {
+    border-radius: 0;
+    background: var(--ink);
+    color: var(--paper);
+}
+
+.pagefind-ui__result {
+    border-top: 1px solid var(--line);
+}
+
+.pagefind-ui__result-title,
+.pagefind-ui__result-link {
+    color: var(--ink);
+}
+
+.pagefind-ui__result-excerpt {
+    color: var(--muted);
+}
+
+mark {
+    background: var(--ink);
+    color: var(--paper);
+}
+
+/* -------------------------------------------------------------------------
+   Mobile
+   ------------------------------------------------------------------------- */
+
+@media (max-width: 49.99rem) {
+    /* A page without a translation notice starts under the header, not
+       below the table-of-contents bar that is not there. */
+    .main-frame:has(.content-panel > .sl-container > .not-content) {
+        --sl-mobile-toc-height: 0px;
+    }
+
+    .site-title img {
+        height: 1.25rem;
+    }
+
+    /* The landing page has no sidebar menu, so its header keeps the theme
+       and language controls within reach. */
+    :root[data-has-hero] .right-group {
+        display: flex;
+        gap: 0.35rem;
+    }
+
+    :root[data-has-hero] .right-group .social-icons {
+        display: none;
+    }
+
+    :root[data-has-hero] .header label select {
+        padding-inline: 0.1rem 0.9rem;
+        font-size: 0.75rem;
+    }
+
+    .sl-menu-button {
+        border-radius: 0;
+        border: 1px solid var(--ink);
+        background: var(--paper);
+        color: var(--ink);
+        box-shadow: none;
+        padding: 0.4rem;
+    }
+
+    .sl-menu-button:has(~ :popover-open) {
+        background: var(--ink);
+        color: var(--paper);
+    }
+
+    .content-panel {
+        padding-block: 1rem;
+    }
+
+    [data-has-sidebar] .content-panel:first-of-type {
+        padding-top: 2rem;
+    }
+
+    footer .meta {
+        margin-top: 2rem;
+    }
+}
+
+/* -------------------------------------------------------------------------
+   Japanese typesetting (applies once content is translated)
+   ------------------------------------------------------------------------- */
+
+main:lang(ja) .sl-markdown-content {
+    line-height: 1.9;
+    line-break: strict;
+    font-feature-settings: "palt" 1;
+    word-break: normal;
+    overflow-wrap: break-word;
+    text-wrap: pretty;
+}
+
+main:lang(ja) .sl-markdown-content :is(h1, h2, h3, h4, h5, h6) {
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+    font-feature-settings: "palt" 1;
+}
+
+main:lang(ja) .sl-markdown-content :not(pre) > code,
+main:lang(ja) .sl-markdown-content kbd {
+    font-feature-settings: normal;
+}
+
+:lang(ja) :is(.sidebar-content, .right-sidebar-panel, .pagination-links, footer) {
+    font-feature-settings: "palt" 1;
+}
+
+/* -------------------------------------------------------------------------
+   Print
+   ------------------------------------------------------------------------- */
+
+@media print {
+    :root,
+    :root[data-theme="dark"] {
+        --paper: #ffffff;
+        --ink: #000000;
+        --text: #000000;
+        --muted: #333333;
+        --faint: #555555;
+        --line: #bbbbbb;
+        --line-strong: #000000;
+        --wash: #f5f5f5;
+        --sl-color-backdrop-overlay: transparent;
+    }
+
+    .sl-markdown-content h2 {
+        break-after: avoid;
+    }
+}

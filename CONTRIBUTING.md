@@ -98,5 +98,5 @@ them.
 
 ## Related
 
-- [Platforms](docs/explanation/platforms.md) explains how integrations are
-  structured.
+- [Platforms](https://e6nlaq.github.io/neoj/platforms/) explains how
+  integrations are structured.

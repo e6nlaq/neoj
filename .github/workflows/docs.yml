@@ -1,0 +1,58 @@
+name: Deploy documentation
+
+on:
+    push:
+        branches: [main]
+        paths:
+            - "docs/**"
+            - "package.json"
+            - "bun.lock"
+            - ".github/workflows/docs.yml"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+    pages: write
+    id-token: write
+
+concurrency:
+    group: pages
+    cancel-in-progress: false
+
+jobs:
+    build:
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check out the repository
+              uses: actions/checkout@v7.0.1
+
+            - name: Set up tools with mise
+              uses: jdx/mise-action@v5.6.0
+              with:
+                  install: true
+                  cache: true
+
+            - name: Install dependencies
+              run: bun install --frozen-lockfile --ignore-scripts
+
+            - name: Build the documentation
+              run: bun run docs:build
+
+            - name: Configure GitHub Pages
+              uses: actions/configure-pages@v6.0.0
+
+            - name: Upload the documentation
+              uses: actions/upload-pages-artifact@v5.0.0
+              with:
+                  path: docs/dist
+
+    deploy:
+        needs: build
+        runs-on: ubuntu-latest
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            - name: Deploy to GitHub Pages
+              id: deployment
+              uses: actions/deploy-pages@v5.0.1

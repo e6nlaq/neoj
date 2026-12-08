@@ -1,0 +1,78 @@
+---
+---
+
+<button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">
+    <svg
+        class="icon-moon"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="square"
+        aria-hidden="true"
+        focusable="false"
+    >
+        <path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7Z"></path>
+    </svg>
+    <svg
+        class="icon-sun"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="square"
+        aria-hidden="true"
+        focusable="false"
+    >
+        <circle cx="12" cy="12" r="4"></circle>
+        <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"></path>
+    </svg>
+</button>
+
+<script>
+    const storageKey = "starlight-theme";
+    const media = window.matchMedia("(prefers-color-scheme: light)");
+
+    const storedTheme = () => {
+        try {
+            return localStorage.getItem(storageKey);
+        } catch {
+            return null;
+        }
+    };
+
+    const currentTheme = () =>
+        document.documentElement.dataset.theme === "light" ? "light" : "dark";
+
+    const labelFor = (theme) =>
+        theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+
+    const sync = () => {
+        const label = labelFor(currentTheme());
+        document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
+            button.setAttribute("aria-label", label);
+            button.setAttribute("title", label);
+        });
+    };
+
+    document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const next = currentTheme() === "dark" ? "light" : "dark";
+            document.documentElement.dataset.theme = next;
+            try {
+                localStorage.setItem(storageKey, next);
+            } catch {
+                // Storage can be unavailable; the toggle still works for this page.
+            }
+            sync();
+        });
+    });
+
+    media.addEventListener("change", () => {
+        if (storedTheme()) return;
+        document.documentElement.dataset.theme = media.matches ? "light" : "dark";
+        sync();
+    });
+
+    sync();
+</script>

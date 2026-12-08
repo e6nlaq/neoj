@@ -44,7 +44,7 @@ Build `neoj` as a modern, feature-rich alternative to `oj`, the competitive-prog
 - Completion behavior is part of the UX: include aliases, do not fall back to file completion, and attach descriptions where the shell supports them (fish, zsh, PowerShell; bash cannot show them). PowerShell targets `pwsh` 7.2+; Windows PowerShell 5.1 is unsupported.
 - Tests in `test/completions.test.ts` assert the model contents and required script elements; do not add full-script snapshots. Exercise generated scripts in real shells when available (Git Bash, `pwsh`). Dot-sourcing a `.txt` file in PowerShell registers completers in a temporary scope, so use a `.ps1` file or pipe the script into `Invoke-Expression` when testing.
 - Keep interactive prompt imports lazy inside the action or prompt function. `createProgram()` is shared with completion generation, so a static `@inquirer/prompts` import makes completions load the prompt library and depend on test mocks for every export.
-- Update `docs/how-to/setup-completions.md`, `docs/reference/cli.md`, and the README in the same change that alters the completion command, supported shells, or candidates.
+- Update `docs/src/content/docs/shell-and-editor/shell-completions.md`, `docs/src/content/docs/reference/cli.md`, and the README in the same change that alters the completion command, supported shells, or candidates.
 
 ## Validation
 
