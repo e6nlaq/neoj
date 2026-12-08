@@ -1,0 +1,41 @@
+---
+title: neoj
+description: サンプルのダウンロード、全テストケースの実行、ターミナルからの提出までを行える競技プログラミング向け CLI。
+template: splash
+hero:
+    title: the New Era of Online Judge.
+    tagline: "問題のサンプルを取得し、すべてのテストケースで解答を実行して提出まで完了。AtCoder・Codeforces・ShareOJ・yukicoder・AOJ に対応しています。"
+    image:
+        dark: ../../../assets/logo.svg
+        light: ../../../assets/logo-ink.svg
+        alt: neoj
+    actions:
+        - text: はじめる
+          link: start/first-problem/
+          variant: primary
+        - text: インストール
+          link: start/install/
+          variant: minimal
+        - text: CLI リファレンス
+          link: reference/cli/
+          variant: minimal
+head:
+    - tag: title
+      content: neoj — the New Era of Online Judge
+---
+
+import DocsIndex from "../../../components/DocsIndex.astro";
+import HomeFooter from "../../../components/HomeFooter.astro";
+import InstallBand from "../../../components/InstallBand.astro";
+import PlatformTable from "../../../components/PlatformTable.astro";
+import Workflow from "../../../components/Workflow.astro";
+
+<InstallBand />
+
+<Workflow />
+
+<PlatformTable />
+
+<DocsIndex />
+
+<HomeFooter />

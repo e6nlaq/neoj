@@ -1,19 +1,55 @@
 ---
 const command = "npm install -g @neoj/cli";
+const isJa = Astro.locals.starlightRoute.locale === "ja";
+const copyText = isJa
+    ? {
+          sectionLabel: "neoj のインストール",
+          copy: "コピー",
+          copied: "コピー済み",
+          copiedStatus: "クリップボードにコピーしました",
+          failed: "コピー失敗",
+          failedStatus: "コマンドをコピーできませんでした",
+      }
+    : {
+          sectionLabel: "Install neoj",
+          copy: "Copy",
+          copied: "Copied",
+          copiedStatus: "Copied to clipboard",
+          failed: "Copy failed",
+          failedStatus: "Could not copy the command",
+      };
 ---
 
-<section class="install-band" aria-label="Install neoj">
+<section class="install-band" aria-label={copyText.sectionLabel}>
     <p class="command">
         <span class="prompt" aria-hidden="true">$</span>
         <code>{command}</code>
-        <button class="copy" type="button" data-copy={command}>
-            <span class="copy-label">Copy</span>
+        <button
+            class="copy"
+            type="button"
+            data-copy={command}
+            data-label-copy={copyText.copy}
+            data-label-copied={copyText.copied}
+            data-status-copied={copyText.copiedStatus}
+            data-label-failed={copyText.failed}
+            data-status-failed={copyText.failedStatus}
+        >
+            <span class="copy-label">{copyText.copy}</span>
         </button>
         <span class="copy-status sr-only" role="status" aria-live="polite"></span>
     </p>
     <p class="note">
-        Node.js 18 or newer. Or download a
-        <a href="start/install/">standalone binary</a>.
+        {
+            isJa ? (
+                <>
+                    Node.js 18 以上が必要です。または<a href="start/install/">スタンドアロンバイナリ</a>をダウンロードできます。
+                </>
+            ) : (
+                <>
+                    Node.js 18 or newer. Or download a <a href="start/install/">standalone binary</a>.
+                </>
+            )
+        }
     </p>
 </section>
 
@@ -21,10 +57,15 @@ const command = "npm install -g @neoj/cli";
     document.querySelectorAll("[data-copy]").forEach((button) => {
         const label = button.querySelector(".copy-label");
         const status = button.closest(".command")?.querySelector(".copy-status");
+        const copyLabel = button.dataset.labelCopy || "Copy";
+        const copiedLabel = button.dataset.labelCopied || "Copied";
+        const copiedStatus = button.dataset.statusCopied || "Copied to clipboard";
+        const failedLabel = button.dataset.labelFailed || "Copy failed";
+        const failedStatus = button.dataset.statusFailed || "Could not copy the command";
 
         const reset = () => {
             window.setTimeout(() => {
-                if (label) label.textContent = "Copy";
+                if (label) label.textContent = copyLabel;
                 if (status) status.textContent = "";
             }, 2000);
         };
@@ -33,11 +74,11 @@ const command = "npm install -g @neoj/cli";
             const text = button.dataset.copy || "";
             try {
                 await navigator.clipboard.writeText(text);
-                if (label) label.textContent = "Copied";
-                if (status) status.textContent = "Copied to clipboard";
+                if (label) label.textContent = copiedLabel;
+                if (status) status.textContent = copiedStatus;
             } catch {
-                if (label) label.textContent = "Copy failed";
-                if (status) status.textContent = "Could not copy the command";
+                if (label) label.textContent = failedLabel;
+                if (status) status.textContent = failedStatus;
             }
             reset();
         });

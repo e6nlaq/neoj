@@ -1,7 +1,13 @@
 ---
+const isJa = Astro.locals.starlightRoute.locale === "ja";
 ---
 
-<button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">
+<button
+    class="theme-toggle"
+    type="button"
+    data-theme-toggle
+    aria-label={isJa ? "カラーテーマを切り替え" : "Switch color theme"}
+>
     <svg
         class="icon-moon"
         viewBox="0 0 24 24"
@@ -44,8 +50,15 @@
     const currentTheme = () =>
         document.documentElement.dataset.theme === "light" ? "light" : "dark";
 
+    const isJa = document.documentElement.lang === "ja";
     const labelFor = (theme) =>
-        theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+        isJa
+            ? theme === "dark"
+                ? "ライトテーマに切り替え"
+                : "ダークテーマに切り替え"
+            : theme === "dark"
+              ? "Switch to light theme"
+              : "Switch to dark theme";
 
     const sync = () => {
         const label = labelFor(currentTheme());

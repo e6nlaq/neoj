@@ -85,6 +85,10 @@ Read the documentation at **[e6nlaq.github.io/neoj](https://e6nlaq.github.io/neo
 - [Configuration reference](https://e6nlaq.github.io/neoj/reference/configuration/)
 - [API client reference](https://e6nlaq.github.io/neoj/reference/api-client/)
 
+The docs are also available in Japanese at
+[e6nlaq.github.io/neoj/ja](https://e6nlaq.github.io/neoj/ja/) (ドキュメントの日本語版は
+[こちら](https://e6nlaq.github.io/neoj/ja/)です).
+
 [Contribute (issues only)](https://github.com/e6nlaq/neoj/blob/main/CONTRIBUTING.md)
 
 ## Contributing

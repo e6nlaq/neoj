@@ -1,18 +1,20 @@
 ---
 import { docsGroups } from "../data/navigation.ts";
+
+const isJa = Astro.locals.starlightRoute.locale === "ja";
 ---
 
 <section class="docs-index" aria-labelledby="docs-title">
-    <h2 id="docs-title">Documentation</h2>
+    <h2 id="docs-title">{isJa ? "ドキュメント" : "Documentation"}</h2>
     <div class="groups">
         {
             docsGroups.map((group) => (
                 <div class="group">
-                    <h3>{group.label}</h3>
+                    <h3>{isJa ? group.ja : group.label}</h3>
                     <ul>
                         {group.items.map((item) => (
                             <li>
-                                <a href={`${item.slug}/`}>{item.label}</a>
+                                <a href={`${item.slug}/`}>{isJa ? item.ja : item.label}</a>
                             </li>
                         ))}
                     </ul>

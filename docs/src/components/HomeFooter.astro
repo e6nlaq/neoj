@@ -1,11 +1,19 @@
+---
+const isJa = Astro.locals.starlightRoute.locale === "ja";
+---
+
 <footer class="home-footer">
     <p class="note">
-        neoj is MIT-licensed. Commands and output formats may change between releases.
+        {
+            isJa
+                ? "neoj は MIT ライセンスで公開されています。コマンドや出力形式はリリース間で変更される場合があります。"
+                : "neoj is MIT-licensed. Commands and output formats may change between releases."
+        }
     </p>
-    <nav class="links" aria-label="Elsewhere">
+    <nav class="links" aria-label={isJa ? "外部リンク" : "Elsewhere"}>
         <a href="https://github.com/e6nlaq/neoj">GitHub</a>
         <a href="https://www.npmjs.com/package/@neoj/cli">npm</a>
-        <a href="https://github.com/e6nlaq/neoj/releases">Releases</a>
+        <a href="https://github.com/e6nlaq/neoj/releases">{isJa ? "リリース" : "Releases"}</a>
         <a href="https://github.com/e6nlaq/neoj/issues">Issues</a>
     </nav>
 </footer>

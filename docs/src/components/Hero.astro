@@ -2,6 +2,7 @@
 import { Image } from "astro:assets";
 
 const { data } = Astro.locals.starlightRoute.entry;
+const isJa = Astro.locals.starlightRoute.locale === "ja";
 const { title = data.title, tagline, image, actions = [] } = data.hero || {};
 
 const report = [
@@ -84,7 +85,10 @@ if (image) {
             )}
         </div>
 
-        <figure class="report" aria-label="A test report from a project with two samples">
+        <figure
+            class="report"
+            aria-label={isJa ? "2 つのサンプルを実行したテストレポートの例" : "A test report from a project with two samples"}
+        >
             <figcaption class="report-command">
                 <span class="prompt" aria-hidden="true">$</span>
                 neoj test

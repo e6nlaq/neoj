@@ -1,7 +1,8 @@
 ---
+const isJa = Astro.locals.starlightRoute.locale === "ja";
 const rows = [
     { name: "AtCoder", samples: true, contests: true, submit: true, login: true },
-    { name: "Codeforces", samples: true, contests: true, submit: "Browser", login: true },
+    { name: "Codeforces", samples: true, contests: true, submit: isJa ? "ブラウザ" : "Browser", login: true },
     { name: "ShareOJ", samples: true, contests: true, submit: true, login: true },
     { name: "yukicoder", samples: true, contests: true, submit: true, login: true },
     { name: "AOJ", samples: true, contests: false, submit: false, login: false },
@@ -9,16 +10,16 @@ const rows = [
 ---
 
 <section class="platforms" aria-labelledby="platforms-title">
-    <h2 id="platforms-title">Platforms</h2>
+    <h2 id="platforms-title">{isJa ? "対応プラットフォーム" : "Platforms"}</h2>
     <table>
-        <caption class="sr-only">Platform support in neoj</caption>
+        <caption class="sr-only">{isJa ? "neoj のプラットフォーム対応状況" : "Platform support in neoj"}</caption>
         <thead>
             <tr>
-                <th scope="col">Platform</th>
-                <th scope="col">Samples</th>
-                <th scope="col">Contests</th>
-                <th scope="col">Submit</th>
-                <th scope="col">Log in</th>
+                <th scope="col">{isJa ? "プラットフォーム" : "Platform"}</th>
+                <th scope="col">{isJa ? "サンプル" : "Samples"}</th>
+                <th scope="col">{isJa ? "コンテスト" : "Contests"}</th>
+                <th scope="col">{isJa ? "提出" : "Submit"}</th>
+                <th scope="col">{isJa ? "ログイン" : "Log in"}</th>
             </tr>
         </thead>
         <tbody>
@@ -31,12 +32,12 @@ const rows = [
                                 {value === true ? (
                                     <>
                                         <span aria-hidden="true">✓</span>
-                                        <span class="sr-only">Yes</span>
+                                        <span class="sr-only">{isJa ? "対応" : "Yes"}</span>
                                     </>
                                 ) : value === false ? (
                                     <>
                                         <span aria-hidden="true">—</span>
-                                        <span class="sr-only">No</span>
+                                        <span class="sr-only">{isJa ? "非対応" : "No"}</span>
                                     </>
                                 ) : (
                                     <span>{value}</span>
@@ -49,9 +50,20 @@ const rows = [
         </tbody>
     </table>
     <p class="note">
-        AtCoder Problems virtual contests run through the AtCoder integration, and
-        Codeforces submissions open in your browser. AOJ is download-only. See{" "}
-        <a href="platforms/">Platforms and integrations</a>.
+        {
+            isJa ? (
+                <>
+                    AtCoder Problems のバーチャルコンテストは AtCoder 連携を通じて利用でき、Codeforces の提出はブラウザで開きます。AOJ はダウンロード専用です。詳しくは{" "}
+                    <a href="platforms/">プラットフォームと連携</a> をご覧ください。
+                </>
+            ) : (
+                <>
+                    AtCoder Problems virtual contests run through the AtCoder integration, and
+                    Codeforces submissions open in your browser. AOJ is download-only. See{" "}
+                    <a href="platforms/">Platforms and integrations</a>.
+                </>
+            )
+        }
     </p>
 </section>
 

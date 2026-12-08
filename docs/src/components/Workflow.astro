@@ -1,25 +1,32 @@
 ---
+const isJa = Astro.locals.starlightRoute.locale === "ja";
 const steps = [
     {
         command: "neoj download <url>",
-        description: "Fetches a problem's samples and statement, by URL or from a contest.",
+        description: isJa
+            ? "問題 URL またはコンテストから、サンプルと問題文を取得します。"
+            : "Fetches a problem's samples and statement, by URL or from a contest.",
         href: "workflow/download-a-problem/",
     },
     {
         command: "neoj test",
-        description: "Compiles once, runs every sample, and shows a diff for each failure.",
+        description: isJa
+            ? "一度だけコンパイルして全サンプルを実行し、失敗したケースの差分を表示します。"
+            : "Compiles once, runs every sample, and shows a diff for each failure.",
         href: "workflow/build-and-run-tests/",
     },
     {
         command: "neoj submit",
-        description: "Previews the source, asks for confirmation, then submits with the saved session.",
+        description: isJa
+            ? "ソースをプレビューして確認したあと、保存済みセッションを使って提出します。"
+            : "Previews the source, asks for confirmation, then submits with the saved session.",
         href: "workflow/submit-a-solution/",
     },
 ];
 ---
 
 <section class="workflow" aria-labelledby="workflow-title">
-    <h2 id="workflow-title">The loop</h2>
+    <h2 id="workflow-title">{isJa ? "基本の流れ" : "The loop"}</h2>
     <div class="steps">
         {
             steps.map((step) => (
