@@ -58,7 +58,7 @@ neoj d blank
 neoj d blank/scratch
 ```
 
-`blank` はネットワークリクエストをスキップし、テストケースディレクトリ（デフォルトでは `test/`）を空ディレクトリとして作り直します。通常のダウンロードと同様にテンプレートを適用し、ワークスペースを `{ "platform": "blank", "slug": "default" }` として記録します。このキーが常に記録されるため、`neoj download` を一度も実行していないプロジェクトと blank ワークスペースを区別できます。`neoj pwd` は `Workspace: blank/default` を表示し、`neoj open` は問題 URL が記録されていないことを報告し、`neoj reset --testcase` はエラーにならずテストケースを空にします。`neoj submit` も利用可能で、手動提出用にソースコードをクリップボードへコピーします。手動テストケースを追加する前にクリーンな状態から始めたい場合や、まだダウンロードする問題が決まっていない場合に便利です。
+`blank` はネットワークリクエストをスキップし、テストケースディレクトリ（デフォルトでは `test/`）を空ディレクトリとして作り直します。`template.enable = true` の場合はテンプレートを適用します。その後、ワークスペースを `{ "platform": "blank", "slug": "default" }` として記録します。このキーが常に記録されるため、`neoj download` を一度も実行していないプロジェクトと blank ワークスペースを区別できます。`neoj pwd` は `Workspace: blank/default` を表示し、`neoj open` は問題 URL が記録されていないことを報告し、`neoj reset --testcase` はエラーにならずテストケースを空にします。`neoj submit` も利用可能で、手動提出用にソースコードをクリップボードへコピーします。手動テストケースを追加する前にクリーンな状態から始めたい場合や、まだダウンロードする問題が決まっていない場合に便利です。
 
 `blank/default` には固有の問題 ID がないため、スタッシュできません。`neoj stash`（`save`、`apply`、`pop`、`drop`）は失敗し、`stash.auto_stash` と `stash.auto_apply` もこのワークスペースをスキップするため、他の問題へ切り替えても何も保存されず、`neoj d blank` でスタッシュが復元されることもありません。スタッシュを持てるワークスペースを使いたい場合は `neoj d blank/<id>` を実行してください。
 

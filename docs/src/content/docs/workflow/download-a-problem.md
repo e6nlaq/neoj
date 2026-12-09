@@ -115,9 +115,10 @@ neoj d blank
 neoj d blank/scratch
 ```
 
-`blank` skips the network request, recreates the test-case directory (`test/`
-by default) as an empty directory, applies the template like a normal download,
-and records the workspace as `{ "platform": "blank", "slug": "default" }`. The
+`blank` skips the network request and recreates the test-case directory (`test/`
+by default) as an empty directory. If `template.enable = true`, it applies the
+template. It then records the workspace as
+`{ "platform": "blank", "slug": "default" }`. The
 key is always recorded, so a blank workspace is distinguishable from a project
 that never ran `neoj download`: `neoj pwd` shows `Workspace: blank/default`,
 `neoj open` reports that no problem URL is recorded, and `neoj reset --testcase`
@@ -174,9 +175,11 @@ repository root, so you can run it from a subdirectory of the project.
    window is recorded as well; yukicoder problems store only the URL. A download
    made with `neoj contest` also records the contest URL.
 
-`neoj d blank` skips the fetch and the stash restore, and removes
-`.neoj/problem.json` after the template has been applied. `neoj d blank/<id>`
-keeps a blank problem key instead, so the workspace can own a stash.
+`neoj d blank` skips the fetch and the stash restore. If `template.enable = true`,
+it applies the template; it then records the workspace as `blank/default` in
+`.neoj/problem.json`.
+`neoj d blank/<id>` records the given blank key instead, so the workspace can
+own a stash.
 
 Re-downloading the same problem refreshes the test-case folder and reapplies the
 template, so files that exist in both `template.folder` and `source.folder` are

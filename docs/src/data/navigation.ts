@@ -19,6 +19,12 @@ export const docsGroups: DocGroup[] = [
         label: "Start",
         ja: "はじめる",
         items: [
+            { label: "About neoj", ja: "neoj の概要", slug: "start/overview" },
+            {
+                label: "Compare tools",
+                ja: "ツールの比較",
+                slug: "start/compare-tools",
+            },
             { label: "Install neoj", ja: "neoj のインストール", slug: "start/install" },
             { label: "Your first problem", ja: "最初の問題を解く", slug: "start/first-problem" },
         ],
@@ -31,6 +37,11 @@ export const docsGroups: DocGroup[] = [
                 label: "Download a problem",
                 ja: "問題をダウンロードする",
                 slug: "workflow/download-a-problem",
+            },
+            {
+                label: "Workspaces",
+                ja: "ワークスペースの構成",
+                slug: "workflow/workspace",
             },
             {
                 label: "Configure a project",
