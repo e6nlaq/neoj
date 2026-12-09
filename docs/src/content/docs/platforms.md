@@ -121,3 +121,4 @@ for the package overview.
 
 - [Log in, check status, and log out](../accounts/log-in-and-out/)
 - [CLI reference](../reference/cli/)
+- [Contribute to neoj](../contributing/)

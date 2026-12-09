@@ -89,7 +89,7 @@ The docs are also available in Japanese at
 [e6nlaq.github.io/neoj/ja](https://e6nlaq.github.io/neoj/ja/) (ドキュメントの日本語版は
 [こちら](https://e6nlaq.github.io/neoj/ja/)です).
 
-[Contribute (issues only)](https://github.com/e6nlaq/neoj/blob/main/CONTRIBUTING.md)
+[Contribute (issues only)](https://e6nlaq.github.io/neoj/contributing/)
 
 ## Contributing
 
@@ -98,7 +98,7 @@ accepted and will be closed without review. Please use the issue templates for
 bug reports and feature requests, or
 [Discussions](https://github.com/e6nlaq/neoj/discussions) for questions.
 
-See [CONTRIBUTING.md](https://github.com/e6nlaq/neoj/blob/main/CONTRIBUTING.md)
+See the [contributing guide](https://e6nlaq.github.io/neoj/contributing/)
 for details and local development instructions.
 
 ## Acknowledgements

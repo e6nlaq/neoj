@@ -21,7 +21,7 @@ packages/cli-*/neoj.exe
 
 # temp
 tmp
-data
+/data
 
 # code coverage
 coverage
