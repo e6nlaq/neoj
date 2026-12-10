@@ -71,7 +71,7 @@ release.
 Linux binaries link against glibc. Alpine Linux and other musl distributions are
 not supported yet.
 
-Node.js 18 or newer is needed to run the launcher. The standalone binaries have
+Node.js 22 or newer is needed to run the launcher. The standalone binaries have
 no runtime dependency.
 
 ## Verify the installation
