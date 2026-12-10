@@ -1,23 +1,30 @@
 {
-    "version": 1,
     "skills": {
         "doc-coauthoring": {
-            "source": "anthropics/skills",
-            "sourceType": "github",
+            "computedHash": "",
             "skillPath": "skills/doc-coauthoring/SKILL.md",
-            "computedHash": "b964e4c3ffe13f66f76dd7919073e60c7aec622cd8a8363bb36323188100cf8e"
+            "source": "anthropics/skills",
+            "sourceType": "github"
         },
         "documentation-writer": {
-            "source": "github/awesome-copilot",
-            "sourceType": "github",
+            "computedHash": "",
             "skillPath": "skills/documentation-writer/SKILL.md",
-            "computedHash": "ee53d65b163cd7eb953a930c95841cfe398cc2c0bd24c06508bbaa07c432be35"
+            "source": "github/awesome-copilot",
+            "sourceType": "github"
         },
         "grilling": {
-            "source": "mattpocock/skills",
-            "sourceType": "github",
+            "computedHash": "",
             "skillPath": "skills/productivity/grilling/SKILL.md",
-            "computedHash": "e40cc1d348f6d935e28f1e24474302d7368f0a400429271a43b35fe154891dc5"
+            "source": "mattpocock/skills",
+            "sourceType": "github"
+        },
+        "natural-japanese": {
+            "commit": "840bd400cbcb64c8b64d492a144da54fc05776c5",
+            "computedHash": "40683c3c92259a33ba7e52cd5c65311de55103a4c9275ab832408704a6b6e81b",
+            "skillPath": "skills/natural-japanese/SKILL.md",
+            "source": "coji/natural-japanese",
+            "sourceType": "github"
         }
-    }
+    },
+    "version": 2
 }

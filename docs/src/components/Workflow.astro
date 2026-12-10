@@ -1,0 +1,104 @@
+---
+const isJa = Astro.locals.starlightRoute.locale === "ja";
+const steps = [
+    {
+        command: "neoj download <url>",
+        description: isJa
+            ? "問題 URL またはコンテストから、サンプルと問題文を取得します。"
+            : "Fetches a problem's samples and statement, by URL or from a contest.",
+        href: "workflow/download-a-problem/",
+    },
+    {
+        command: "neoj test",
+        description: isJa
+            ? "一度だけコンパイルして全サンプルを実行し、失敗したケースの差分を表示します。"
+            : "Compiles once, runs every sample, and shows a diff for each failure.",
+        href: "workflow/build-and-run-tests/",
+    },
+    {
+        command: "neoj submit",
+        description: isJa
+            ? "ソースをプレビューして確認したあと、保存済みセッションを使って提出します。"
+            : "Previews the source, asks for confirmation, then submits with the saved session.",
+        href: "workflow/submit-a-solution/",
+    },
+];
+---
+
+<section class="workflow" aria-labelledby="workflow-title">
+    <h2 id="workflow-title">{isJa ? "基本の流れ" : "The loop"}</h2>
+    <div class="steps">
+        {
+            steps.map((step) => (
+                <a class="step" href={step.href}>
+                    <span class="step-command">{step.command}</span>
+                    <span class="step-description">{step.description}</span>
+                </a>
+            ))
+        }
+    </div>
+</section>
+
+<style>
+    .workflow {
+        margin-top: 4rem;
+    }
+
+    h2 {
+        margin-bottom: 1.25rem;
+        color: var(--ink);
+        font-size: 1.25rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+    }
+
+    .steps {
+        border-top: 1px solid var(--line);
+    }
+
+    .step {
+        display: grid;
+        grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+        gap: 2rem;
+        align-items: baseline;
+        padding: 1.15rem 0;
+        border-bottom: 1px solid var(--line);
+        color: var(--text);
+        text-decoration: none;
+    }
+
+    .workflow .step {
+        text-decoration: none;
+    }
+
+    .step-command {
+        color: var(--ink);
+        font-family: var(--font-mono);
+        font-size: 0.875rem;
+        line-height: 1.5;
+    }
+
+    .step-description {
+        color: var(--muted);
+        font-size: 0.9375rem;
+        line-height: 1.55;
+        text-wrap: pretty;
+    }
+
+    .step:hover .step-command {
+        text-decoration: underline;
+        text-underline-offset: 0.2em;
+    }
+
+    .step:hover .step-description {
+        color: var(--ink);
+    }
+
+    @media (max-width: 49.99rem) {
+        .step {
+            grid-template-columns: minmax(0, 1fr);
+            gap: 0.35rem;
+            padding: 1rem 0;
+        }
+    }
+</style>

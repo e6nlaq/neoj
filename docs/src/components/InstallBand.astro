@@ -1,0 +1,180 @@
+---
+const command = "npm install -g @neoj/cli";
+const isJa = Astro.locals.starlightRoute.locale === "ja";
+const copyText = isJa
+    ? {
+          sectionLabel: "neoj のインストール",
+          copy: "コピー",
+          copied: "コピー済み",
+          copiedStatus: "クリップボードにコピーしました",
+          failed: "コピー失敗",
+          failedStatus: "コマンドをコピーできませんでした",
+      }
+    : {
+          sectionLabel: "Install neoj",
+          copy: "Copy",
+          copied: "Copied",
+          copiedStatus: "Copied to clipboard",
+          failed: "Copy failed",
+          failedStatus: "Could not copy the command",
+      };
+---
+
+<section class="install-band" aria-label={copyText.sectionLabel}>
+    <p class="command">
+        <span class="prompt" aria-hidden="true">$</span>
+        <code>{command}</code>
+        <button
+            class="copy"
+            type="button"
+            data-copy={command}
+            data-label-copy={copyText.copy}
+            data-label-copied={copyText.copied}
+            data-status-copied={copyText.copiedStatus}
+            data-label-failed={copyText.failed}
+            data-status-failed={copyText.failedStatus}
+        >
+            <span class="copy-label">{copyText.copy}</span>
+        </button>
+        <span class="copy-status sr-only" role="status" aria-live="polite"></span>
+    </p>
+    <p class="note">
+        {
+            isJa ? (
+                <>
+                    Node.js 18 以上が必要です。または<a href="start/install/">スタンドアロンバイナリ</a>をダウンロードできます。
+                </>
+            ) : (
+                <>
+                    Node.js 18 or newer. Or download a <a href="start/install/">standalone binary</a>.
+                </>
+            )
+        }
+    </p>
+</section>
+
+<script>
+    document.querySelectorAll("[data-copy]").forEach((button) => {
+        const label = button.querySelector(".copy-label");
+        const status = button.closest(".command")?.querySelector(".copy-status");
+        const copyLabel = button.dataset.labelCopy || "Copy";
+        const copiedLabel = button.dataset.labelCopied || "Copied";
+        const copiedStatus = button.dataset.statusCopied || "Copied to clipboard";
+        const failedLabel = button.dataset.labelFailed || "Copy failed";
+        const failedStatus = button.dataset.statusFailed || "Could not copy the command";
+
+        const reset = () => {
+            window.setTimeout(() => {
+                if (label) label.textContent = copyLabel;
+                if (status) status.textContent = "";
+            }, 2000);
+        };
+
+        button.addEventListener("click", async () => {
+            const text = button.dataset.copy || "";
+            try {
+                await navigator.clipboard.writeText(text);
+                if (label) label.textContent = copiedLabel;
+                if (status) status.textContent = copiedStatus;
+            } catch {
+                if (label) label.textContent = failedLabel;
+                if (status) status.textContent = failedStatus;
+            }
+            reset();
+        });
+    });
+</script>
+
+<style>
+    .install-band {
+        --band-bg: var(--ink);
+        --band-fg: var(--paper);
+
+        margin-top: 0;
+        padding: 2rem 2.25rem;
+        background: var(--band-bg);
+        color: var(--band-fg);
+        clip-path: polygon(
+            0 0,
+            calc(100% - 1.5rem) 0,
+            100% 1.5rem,
+            100% 100%,
+            0 100%
+        );
+    }
+
+    .command {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        font-family: var(--font-mono);
+        font-size: clamp(0.8125rem, 1.7vw, 1.0625rem);
+        line-height: 1.5;
+    }
+
+    .prompt {
+        color: color-mix(in srgb, var(--band-fg) 55%, transparent);
+    }
+
+    .install-band code {
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font-size: 1em;
+    }
+
+    .copy {
+        margin-inline-start: auto;
+        padding: 0.35rem 0.75rem;
+        border: 1px solid currentColor;
+        background: transparent;
+        color: inherit;
+        font-family: var(--font-sans);
+        font-size: 0.75rem;
+        font-weight: 600;
+        line-height: 1.4;
+        cursor: pointer;
+    }
+
+    .copy:hover {
+        background: var(--band-fg);
+        color: var(--band-bg);
+    }
+
+    .note {
+        margin-top: 0.9rem;
+        color: color-mix(in srgb, var(--band-fg) 68%, transparent);
+        font-size: 0.875rem;
+        line-height: 1.55;
+    }
+
+    .install-band .note a {
+        color: inherit;
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.18em;
+    }
+
+    .install-band .note a:hover {
+        text-decoration-thickness: 2px;
+    }
+
+    @media (max-width: 49.99rem) {
+        .install-band {
+            padding: 1.5rem 1.4rem;
+            clip-path: polygon(
+                0 0,
+                calc(100% - 1rem) 0,
+                100% 1rem,
+                100% 100%,
+                0 100%
+            );
+        }
+
+        .copy {
+            margin-inline-start: 0;
+        }
+    }
+</style>

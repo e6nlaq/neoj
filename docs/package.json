@@ -1,0 +1,17 @@
+{
+    "name": "@neoj/docs",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "astro dev",
+        "build": "astro build",
+        "preview": "astro preview"
+    },
+    "dependencies": {
+        "@astrojs/starlight": "^0.43.2",
+        "@fontsource-variable/geist": "^5.3.1",
+        "@fontsource-variable/geist-mono": "^5.3.1",
+        "@fontsource-variable/noto-sans-jp": "^5.3.2",
+        "astro": "^7.4.14"
+    }
+}

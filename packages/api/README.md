@@ -22,6 +22,9 @@ The package is ESM-only and requires Node.js 26 or newer. It uses the built-in
 Bun consumers load the TypeScript sources directly; Node.js consumers load the
 compiled ESM build.
 
+日本語版の API リファレンスは
+[日本語ドキュメント](https://e6nlaq.github.io/neoj/ja/reference/api-client/) にあります。
+
 ## Usage
 
 ```ts
@@ -62,7 +65,7 @@ The root import re-exports every module.
 
 ## Documentation
 
-The [API reference](https://github.com/e6nlaq/neoj/blob/main/docs/reference/api.md)
+The [API client reference](https://e6nlaq.github.io/neoj/reference/api-client/)
 documents every client, helper function, type, and error class.
 
 ## Authentication

@@ -1,0 +1,41 @@
+---
+title: neoj
+description: A competitive-programming CLI that downloads sample tests, runs solutions against every case, and submits them from the terminal.
+template: splash
+hero:
+    title: the New Era of Online Judge.
+    tagline: "Downloads a problem's samples, runs your solution against every case, and submits it — for AtCoder, Codeforces, ShareOJ, yukicoder, and AOJ."
+    image:
+        dark: ../../assets/logo.svg
+        light: ../../assets/logo-ink.svg
+        alt: neoj
+    actions:
+        - text: Getting Started
+          link: start/first-problem/
+          variant: primary
+        - text: Install neoj
+          link: start/install/
+          variant: minimal
+        - text: CLI reference
+          link: reference/cli/
+          variant: minimal
+head:
+    - tag: title
+      content: neoj — the New Era of Online Judge
+---
+
+import DocsIndex from "../../components/DocsIndex.astro";
+import HomeFooter from "../../components/HomeFooter.astro";
+import InstallBand from "../../components/InstallBand.astro";
+import PlatformTable from "../../components/PlatformTable.astro";
+import Workflow from "../../components/Workflow.astro";
+
+<InstallBand />
+
+<Workflow />
+
+<PlatformTable />
+
+<DocsIndex />
+
+<HomeFooter />

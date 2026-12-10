@@ -1,0 +1,97 @@
+---
+import { docsGroups } from "../data/navigation.ts";
+
+const isJa = Astro.locals.starlightRoute.locale === "ja";
+---
+
+<section class="docs-index" aria-labelledby="docs-title">
+    <h2 id="docs-title">{isJa ? "ドキュメント" : "Documentation"}</h2>
+    <div class="groups">
+        {
+            docsGroups.map((group) => (
+                <div class="group">
+                    <h3>{isJa ? group.ja : group.label}</h3>
+                    <ul>
+                        {group.items.map((item) => (
+                            <li>
+                                <a href={`${item.slug}/`}>{isJa ? item.ja : item.label}</a>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ))
+        }
+    </div>
+</section>
+
+<style>
+    .docs-index {
+        margin-top: 4.5rem;
+    }
+
+    h2 {
+        margin-bottom: 1.75rem;
+        color: var(--ink);
+        font-size: 1.25rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+    }
+
+    .groups {
+        columns: 2;
+        column-gap: 4rem;
+    }
+
+    .group {
+        break-inside: avoid;
+        margin-bottom: 2rem;
+    }
+
+    h3 {
+        margin-top: 0;
+        margin-bottom: 0.5rem;
+        color: var(--faint);
+        font-size: 0.8125rem;
+        font-weight: 600;
+        letter-spacing: 0;
+    }
+
+    ul {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    li {
+        margin: 0;
+        padding: 0;
+    }
+
+    a {
+        display: inline-block;
+        padding-block: 0.2rem;
+        color: var(--ink);
+        font-size: 0.9375rem;
+        line-height: 1.5;
+        text-decoration: none;
+    }
+
+    .docs-index a {
+        text-decoration: none;
+    }
+
+    a:hover {
+        text-decoration: underline;
+        text-underline-offset: 0.18em;
+    }
+
+    @media (max-width: 49.99rem) {
+        .groups {
+            columns: 1;
+        }
+
+        .group {
+            margin-bottom: 1.5rem;
+        }
+    }
+</style>

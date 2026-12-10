@@ -1,0 +1,126 @@
+---
+const isJa = Astro.locals.starlightRoute.locale === "ja";
+const rows = [
+    { name: "AtCoder", samples: true, contests: true, submit: true, login: true },
+    { name: "Codeforces", samples: true, contests: true, submit: isJa ? "ブラウザ" : "Browser", login: true },
+    { name: "ShareOJ", samples: true, contests: true, submit: true, login: true },
+    { name: "yukicoder", samples: true, contests: true, submit: true, login: true },
+    { name: "AOJ", samples: true, contests: false, submit: false, login: false },
+];
+---
+
+<section class="platforms" aria-labelledby="platforms-title">
+    <h2 id="platforms-title">{isJa ? "対応プラットフォーム" : "Platforms"}</h2>
+    <table>
+        <caption class="sr-only">{isJa ? "neoj のプラットフォーム対応状況" : "Platform support in neoj"}</caption>
+        <thead>
+            <tr>
+                <th scope="col">{isJa ? "プラットフォーム" : "Platform"}</th>
+                <th scope="col">{isJa ? "サンプル" : "Samples"}</th>
+                <th scope="col">{isJa ? "コンテスト" : "Contests"}</th>
+                <th scope="col">{isJa ? "提出" : "Submit"}</th>
+                <th scope="col">{isJa ? "ログイン" : "Log in"}</th>
+            </tr>
+        </thead>
+        <tbody>
+            {
+                rows.map((row) => (
+                    <tr>
+                        <th scope="row">{row.name}</th>
+                        {[row.samples, row.contests, row.submit, row.login].map((value) => (
+                            <td>
+                                {value === true ? (
+                                    <>
+                                        <span aria-hidden="true">✓</span>
+                                        <span class="sr-only">{isJa ? "対応" : "Yes"}</span>
+                                    </>
+                                ) : value === false ? (
+                                    <>
+                                        <span aria-hidden="true">—</span>
+                                        <span class="sr-only">{isJa ? "非対応" : "No"}</span>
+                                    </>
+                                ) : (
+                                    <span>{value}</span>
+                                )}
+                            </td>
+                        ))}
+                    </tr>
+                ))
+            }
+        </tbody>
+    </table>
+    <p class="note">
+        {
+            isJa ? (
+                <>
+                    AtCoder Problems のバーチャルコンテストは AtCoder 連携を通じて利用でき、Codeforces の提出はブラウザで開きます。AOJ はダウンロード専用です。詳しくは{" "}
+                    <a href="platforms/">プラットフォームと連携</a> をご覧ください。
+                </>
+            ) : (
+                <>
+                    AtCoder Problems virtual contests run through the AtCoder integration, and
+                    Codeforces submissions open in your browser. AOJ is download-only. See{" "}
+                    <a href="platforms/">Platforms and integrations</a>.
+                </>
+            )
+        }
+    </p>
+</section>
+
+<style>
+    .platforms {
+        margin-top: 4.5rem;
+    }
+
+    h2 {
+        margin-bottom: 1.25rem;
+        color: var(--ink);
+        font-size: 1.25rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+    }
+
+    table {
+        font-size: 0.9375rem;
+    }
+
+    th[scope="row"] {
+        color: var(--ink);
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    td {
+        font-variant-numeric: tabular-nums;
+    }
+
+    .note {
+        margin-top: 1rem;
+        max-width: 60ch;
+        color: var(--muted);
+        font-size: 0.875rem;
+        line-height: 1.6;
+        text-wrap: pretty;
+    }
+
+    @media (max-width: 49.99rem) {
+        table {
+            font-size: 0.875rem;
+        }
+
+        th,
+        td {
+            padding-inline: 0.4rem;
+        }
+
+        th:first-child,
+        td:first-child {
+            padding-inline-start: 0;
+        }
+
+        th:last-child,
+        td:last-child {
+            padding-inline-end: 0;
+        }
+    }
+</style>

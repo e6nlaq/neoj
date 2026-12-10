@@ -8,7 +8,7 @@
 
 <p align="center">
   <a href="https://npmx.dev/package/@neoj/cli"><img src="https://img.shields.io/npm/v/@neoj/cli?style=flat-square&amp;label=npm&amp;labelColor=24292f&amp;color=24292f" alt="npm version"></a>
-  <a href="https://github.com/e6nlaq/neoj/blob/main/docs/how-to/install.md"><img src="https://img.shields.io/badge/platforms-linux%20%7C%20macOS%20%7C%20Windows-24292f?style=flat-square" alt="Supported platforms"></a>
+  <a href="https://e6nlaq.github.io/neoj/start/install/"><img src="https://img.shields.io/badge/platforms-linux%20%7C%20macOS%20%7C%20Windows-24292f?style=flat-square" alt="Supported platforms"></a>
   <a href="https://github.com/e6nlaq/neoj/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-24292f?style=flat-square&amp;labelColor=24292f" alt="MIT license"></a>
 </p>
 
@@ -30,8 +30,8 @@ consistent interface across contest platforms.
 npm install -g @neoj/cli
 ```
 
-See [Install neoj](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/install.md)
-for standalone-binary instructions that skip the Node.js launcher.
+See [Install neoj](https://e6nlaq.github.io/neoj/start/install/) for
+standalone-binary instructions that skip the Node.js launcher.
 
 ## Supported services
 
@@ -66,45 +66,30 @@ import { YukicoderClient } from "@neoj/api/yukicoder";
 const problem = await new YukicoderClient().getProblem("https://yukicoder.me/problems/no/480");
 ```
 
-See the [API reference](https://github.com/e6nlaq/neoj/blob/main/docs/reference/api.md)
+See the [API client reference](https://e6nlaq.github.io/neoj/reference/api-client/)
 for the full surface, and [`packages/api/README.md`](packages/api/README.md) for
 the package overview. The package is unofficial and is not affiliated with the
 platforms it talks to; use it at your own risk.
 
 ## Documentation
 
-### Learn
+Read the documentation at **[e6nlaq.github.io/neoj](https://e6nlaq.github.io/neoj/)**.
 
-- [Your first problem](https://github.com/e6nlaq/neoj/blob/main/docs/tutorial.md) —
-  go from an empty directory to downloaded sample tests.
+- [Install neoj](https://e6nlaq.github.io/neoj/start/install/)
+- [Your first problem](https://e6nlaq.github.io/neoj/start/first-problem/)
+- [Download a problem](https://e6nlaq.github.io/neoj/workflow/download-a-problem/)
+- [Build and run the sample tests](https://e6nlaq.github.io/neoj/workflow/build-and-run-tests/)
+- [Submit a solution](https://e6nlaq.github.io/neoj/workflow/submit-a-solution/)
+- [Platforms and integrations](https://e6nlaq.github.io/neoj/platforms/)
+- [CLI reference](https://e6nlaq.github.io/neoj/reference/cli/)
+- [Configuration reference](https://e6nlaq.github.io/neoj/reference/configuration/)
+- [API client reference](https://e6nlaq.github.io/neoj/reference/api-client/)
 
-### Do
+The docs are also available in Japanese at
+[e6nlaq.github.io/neoj/ja](https://e6nlaq.github.io/neoj/ja/) (ドキュメントの日本語版は
+[こちら](https://e6nlaq.github.io/neoj/ja/)です).
 
-- [Install neoj](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/install.md)
-- [Set up shell completions](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/setup-completions.md)
-- [Set up editor completions](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/setup-editor-completions.md)
-- [Log in, check status, and log out](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/manage-sessions.md)
-- [Download sample tests](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/download-samples.md)
-- [Create a test case by hand](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/create-handmade-tests.md)
-- [Generate random test cases](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/generate-random-tests.md)
-- [Build and run the sample tests](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/run-tests.md)
-- [Run a solution without tests](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/run-a-solution.md)
-- [Submit a solution](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/submit-solution.md)
-- [Stash and restore work per problem](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/stash-work.md)
-- [Configure a project](https://github.com/e6nlaq/neoj/blob/main/docs/how-to/configure-project.md)
-- [Contribute (issues only)](https://github.com/e6nlaq/neoj/blob/main/CONTRIBUTING.md)
-
-### Look up
-
-- [CLI reference](https://github.com/e6nlaq/neoj/blob/main/docs/reference/cli.md)
-- [API reference](https://github.com/e6nlaq/neoj/blob/main/docs/reference/api.md)
-- [Configuration reference](https://github.com/e6nlaq/neoj/blob/main/docs/reference/configuration.md)
-- [Credential storage](https://github.com/e6nlaq/neoj/blob/main/docs/reference/credentials.md)
-
-### Understand
-
-- [Platforms and integrations](https://github.com/e6nlaq/neoj/blob/main/docs/explanation/platforms.md)
-- [Sessions and credential security](https://github.com/e6nlaq/neoj/blob/main/docs/explanation/sessions.md)
+[Contribute (issues only)](https://e6nlaq.github.io/neoj/contributing/)
 
 ## Contributing
 
@@ -113,7 +98,7 @@ accepted and will be closed without review. Please use the issue templates for
 bug reports and feature requests, or
 [Discussions](https://github.com/e6nlaq/neoj/discussions) for questions.
 
-See [CONTRIBUTING.md](https://github.com/e6nlaq/neoj/blob/main/CONTRIBUTING.md)
+See the [contributing guide](https://e6nlaq.github.io/neoj/contributing/)
 for details and local development instructions.
 
 ## Acknowledgements

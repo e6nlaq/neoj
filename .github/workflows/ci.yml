@@ -39,6 +39,9 @@ jobs:
             - name: Typecheck
               run: bun run typecheck
 
+            - name: Build the documentation
+              run: bun run docs:build
+
             - name: Verify the generated schema is up to date
               run: |
                   bun run schema
