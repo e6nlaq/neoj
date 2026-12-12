@@ -177,17 +177,18 @@ try {
 `AtCoderClient` sends an optional `REVEL_SESSION` cookie. The constructor takes
 no arguments.
 
-| Member                                   | Returns                            | Description                                                                                       |
-| ---------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `login(revelSession)`                    | `Promise<boolean>`                 | Validates the cookie against `/settings` and keeps it for later requests. `false` means rejected. |
-| `csrfToken`                              | `string \| undefined`              | The CSRF token embedded in the session cookie, when present.                                      |
-| `username`                               | `string \| undefined`              | The account name read during the last successful `login()`.                                       |
-| `getContest(contestId)`                  | `Promise<ContestInfo>`             | Fetches the contest's task list, using the session when one is set.                               |
-| `getProblem(url)`                        | `Promise<AtCoderProblem>`          | Fetches the task page with its samples and contest window.                                        |
-| `getSubmitPage(url)`                     | `Promise<AtCoderSubmitPage>`       | Fetches and caches the submission form for the task.                                              |
-| `getLanguages(url)`                      | `Promise<AtCoderLanguage[]>`       | Languages accepted for the task.                                                                  |
-| `getLanguagesForContest(contestId)`      | `Promise<AtCoderLanguage[]>`       | Languages of a contest, without a downloaded task.                                                |
-| `submit(url, languageId, source, page?)` | `Promise<AtCoderSubmissionResult>` | Posts the source. Pass a cached page to skip the extra request.                                   |
+| Member                                   | Returns                                         | Description                                                                                       |
+| ---------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `login(revelSession)`                    | `Promise<boolean>`                              | Validates the cookie against `/settings` and keeps it for later requests. `false` means rejected. |
+| `csrfToken`                              | `string \| undefined`                           | The CSRF token embedded in the session cookie, when present.                                      |
+| `username`                               | `string \| undefined`                           | The account name read during the last successful `login()`.                                       |
+| `getContest(contestId)`                  | `Promise<ContestInfo>`                          | Fetches the contest's task list, using the session when one is set.                               |
+| `getProblem(url)`                        | `Promise<AtCoderProblem>`                       | Fetches the task page with its samples and contest window.                                        |
+| `getSubmitPage(url)`                     | `Promise<AtCoderSubmitPage>`                    | Fetches and caches the submission form for the task.                                              |
+| `getLanguages(url)`                      | `Promise<AtCoderLanguage[]>`                    | Languages accepted for the task.                                                                  |
+| `getLanguagesForContest(contestId)`      | `Promise<AtCoderLanguage[]>`                    | Languages of a contest, without a downloaded task.                                                |
+| `getLatestSubmission(url)`               | `Promise<AtCoderSubmissionResult \| undefined>` | The newest submission for the task, or `undefined` when the list cannot be read.                  |
+| `submit(url, languageId, source, page?)` | `Promise<AtCoderSubmissionResult>`              | Posts the source. Pass a cached page to skip the extra request.                                   |
 
 ```ts
 import { AtCoderClient } from "@neoj/api/atcoder";
@@ -208,8 +209,11 @@ submissions list so the caller can report it.
 
 AtCoder shows a Turnstile widget outside contest windows, so automated
 submission is only reliable during a contest. `AtCoderSubmitPage.hasTurnstile`
-reports whether the form contains the widget, and `submit()` explains the
-limitation when the post is rejected.
+reports whether the form contains the widget. When a post is rejected by
+Turnstile, `submit()` throws `AtCoderTurnstileError`, whose `submitUrl` names the
+page where a browser can submit instead (no submission was created).
+`getLatestSubmission(url)` reads the task's newest visible submission, which a
+caller can poll to confirm a browser submission.
 
 ### AtCoder helpers
 

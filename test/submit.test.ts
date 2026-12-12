@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { AtCoderTurnstileError } from "@neoj/api/atcoder";
 import { ShareOjApiError } from "@neoj/api/shareoj";
 
 import {
@@ -14,6 +15,8 @@ import {
     getAtCoderFallbackReason,
     getOfflineSubmitWarnings,
     prepareSubmissionSource,
+    resolveAtCoderFallbackPlan,
+    resolveBridgeLanguageId,
     resolveSubmitLanguage,
     runSubmit,
     splitSourceLines,
@@ -81,7 +84,8 @@ function createConfig(overrides: Partial<Config["submit"]> = {}): Config {
             presubmit_timeout: 30,
             presubmit_output_limit: 8,
             check_limit: true,
-            atcoder_fallback: true,
+            atcoder_fallback: "clip",
+            browser_timeout: 120,
             ...overrides,
         },
         testcase: { folder: "test", filename: "sample-{}" },
@@ -645,6 +649,46 @@ describe("getAtCoderFallbackReason", () => {
     });
 });
 
+describe("resolveAtCoderFallbackPlan", () => {
+    it("reads the configured mode and the browser flags", () => {
+        expect(resolveAtCoderFallbackPlan("clip", undefined)).toBe("clip");
+        expect(resolveAtCoderFallbackPlan("userscript", undefined)).toBe("userscript");
+        expect(resolveAtCoderFallbackPlan(false, undefined)).toBe("attempt");
+        expect(resolveAtCoderFallbackPlan(true, undefined)).toBe("clip");
+        expect(resolveAtCoderFallbackPlan("clip", true)).toBe("userscript");
+        expect(resolveAtCoderFallbackPlan(false, true)).toBe("userscript");
+        expect(resolveAtCoderFallbackPlan("userscript", false)).toBe("clip");
+        expect(resolveAtCoderFallbackPlan(false, false)).toBe("attempt");
+    });
+});
+
+describe("resolveBridgeLanguageId", () => {
+    const language: TestLanguage = {
+        key: "cpp",
+        sourcePatterns: ["src/*.cpp"],
+        compile: undefined,
+        run: ["{outfile}"],
+        timeoutSeconds: undefined,
+        memoryMiB: undefined,
+        cacheFiles: [],
+        presubmit: undefined,
+        submit: {},
+    };
+
+    it("prefers the flag, then the language configuration", () => {
+        expect(resolveBridgeLanguageId(language, " 5002 ")).toBe("5002");
+        expect(
+            resolveBridgeLanguageId({ ...language, submit: { atcoder: "5001" } }, undefined),
+        ).toBe("5001");
+    });
+
+    it("explains how to set a missing language ID", () => {
+        expect(() => resolveBridgeLanguageId(language, undefined)).toThrow(
+            "languages.cpp.submit.atcoder is not set.",
+        );
+    });
+});
+
 describe("runSubmit", () => {
     const problemUrl = "https://atcoder.jp/contests/abc300/tasks/abc300_a";
     const fallbackNow = Temporal.Instant.from("2026-02-01T00:00:00Z");
@@ -826,6 +870,21 @@ describe("runSubmit", () => {
         ).rejects.toThrow(
             "--platform-language cannot be used in a blank workspace because there is no platform",
         );
+    });
+
+    it("rejects --browser outside an AtCoder workspace", async () => {
+        const root = await createProject();
+
+        await expect(
+            runSubmit({
+                projectRoot: root,
+                config: createConfig(),
+                cwd: root,
+                browser: true,
+                stdout: createCapture().stream,
+                stderr: createCapture().stream,
+            }),
+        ).rejects.toThrow("--browser is only available for AtCoder submissions.");
     });
 
     it("runs presubmit with the blank platform and an empty problem URL", async () => {
@@ -1478,6 +1537,147 @@ describe("runSubmit", () => {
         ).rejects.toThrow("The AtCoder contest ended at");
 
         expect(copies).toEqual(["prepared for submit\n"]);
+    });
+
+    it("hands an ended AtCoder contest to the browser userscript", async () => {
+        const root = await createProject({
+            problemUrl,
+            contestrange: {
+                start: "2026-01-01T00:00:00Z",
+                end: "2026-01-02T00:00:00Z",
+            },
+        });
+        const config = setSubmitLanguage(createConfig({ atcoder_fallback: "userscript", wait: 0 }));
+        const info: string[] = [];
+        const copies: string[] = [];
+        const bridgeOptions: Array<{ source: string; languageId: string; timeoutSeconds: number }> =
+            [];
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config,
+            cwd: root,
+            waitSeconds: 0,
+            now: fallbackNow,
+            yes: true,
+            stdout: createCapture().stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                info: (message) => info.push(message),
+                copyToClipboard: async (text) => {
+                    copies.push(text);
+                    return true;
+                },
+                bridge: async (options) => {
+                    bridgeOptions.push({
+                        source: options.source,
+                        languageId: options.languageId,
+                        timeoutSeconds: options.timeoutSeconds,
+                    });
+                    return {
+                        submissionId: "123456",
+                        submissionUrl: "https://atcoder.jp/contests/abc300/submissions/123456",
+                    };
+                },
+            },
+        });
+
+        expect(result).toEqual({
+            status: "submitted",
+            submissionId: "123456",
+            submissionUrl: "https://atcoder.jp/contests/abc300/submissions/123456",
+        });
+        expect(bridgeOptions).toEqual([
+            {
+                source: "int main() { return 0; }\n",
+                languageId: "5001",
+                timeoutSeconds: 120,
+            },
+        ]);
+        expect(copies).toEqual([]);
+        expect(info).toEqual(["Submitted to AtCoder (ID: 123456)."]);
+    });
+
+    it("copies the source when the browser bridge gives up", async () => {
+        const root = await createProject({
+            problemUrl,
+            contestrange: {
+                start: "2026-01-01T00:00:00Z",
+                end: "2026-01-02T00:00:00Z",
+            },
+        });
+        const config = setSubmitLanguage(
+            createConfig({ atcoder_fallback: "userscript", wait: 0, clip: "fail" }),
+        );
+        const copies: string[] = [];
+
+        await expect(
+            runSubmit({
+                projectRoot: root,
+                config,
+                cwd: root,
+                waitSeconds: 0,
+                now: fallbackNow,
+                yes: true,
+                stdout: createCapture().stream,
+                stderr: createCapture().stream,
+                dependencies: {
+                    copyToClipboard: async (text) => {
+                        copies.push(text);
+                        return true;
+                    },
+                    bridge: async () => {
+                        throw new Error("The neoj userscript did not connect within 120 seconds.");
+                    },
+                },
+            }),
+        ).rejects.toThrow("The neoj userscript did not connect within 120 seconds.");
+        expect(copies).toEqual(["int main() { return 0; }\n"]);
+    });
+
+    it("switches to the browser bridge after a Turnstile rejection", async () => {
+        const root = await createProject({ problemUrl });
+        const config = setSubmitLanguage(createConfig({ atcoder_fallback: "userscript", wait: 0 }));
+        let bridgeCalls = 0;
+        const target: SubmissionTarget = {
+            platform: "atcoder",
+            displayName: "AtCoder",
+            prepare: async () => [],
+            getLanguages: async () => [{ id: "5001", name: "C++ (GCC)" }],
+            submit: async () => {
+                throw new AtCoderTurnstileError(
+                    "https://atcoder.jp/contests/abc300/submit?taskScreenName=abc300_a",
+                );
+            },
+        };
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config,
+            cwd: root,
+            waitSeconds: 0,
+            yes: true,
+            stdout: createCapture().stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                createTarget: async () => target,
+                bridge: async () => {
+                    bridgeCalls += 1;
+                    return {
+                        submissionId: undefined,
+                        submissionUrl:
+                            "https://atcoder.jp/contests/abc300/submissions/me?f.Task=abc300_a",
+                    };
+                },
+            },
+        });
+
+        expect(bridgeCalls).toBe(1);
+        expect(result).toEqual({
+            status: "submitted",
+            submissionId: undefined,
+            submissionUrl: "https://atcoder.jp/contests/abc300/submissions/me?f.Task=abc300_a",
+        });
     });
 
     it("skips a permanent AtCoder contest", async () => {

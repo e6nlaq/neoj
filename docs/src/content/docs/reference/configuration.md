@@ -569,21 +569,38 @@ to keep working when a platform changes its limit before `neoj` does;
 
 ### `submit.atcoder_fallback`
 
-| Type    | Default | Scope             |
-| ------- | ------- | ----------------- |
-| boolean | `true`  | global or project |
+| Type              | Default  | Scope             |
+| ----------------- | -------- | ----------------- |
+| string or boolean | `"clip"` | global or project |
 
-Skip the automated submission to AtCoder when it is almost certainly blocked by
-Cloudflare. The check is decided offline from the problem URL and the contest
-window recorded by `neoj download`, and it applies when the window has ended,
-has not started yet, is permanent (its end year is 3000), or the contest is an
-AtCoder Daily Training contest (`adt_...`).
+How `neoj submit` handles the Turnstile gate on AtCoder. The check is decided
+offline from the problem URL and the contest window recorded by `neoj download`,
+and it applies when the window has ended, has not started yet, is permanent (its
+end year is 3000), or the contest is an AtCoder Daily Training contest
+(`adt_...`).
 
-When it applies, `neoj submit` still runs the presubmit command and prints the
-preview, then skips the confirmation prompt, the wait, and the login, and exits
-with `1` after copying the text for a browser submission when `submit.clip` is
-not `"never"`. Set it to `false` to attempt the submission anyway (the behavior
-before this setting existed).
+- `"clip"` (default) still runs the presubmit command and prints the preview,
+  then skips the confirmation prompt, the wait, and the login, and exits with
+  `1` after copying the text for a browser submission when `submit.clip` is not
+  `"never"`.
+- `"userscript"` hands the source to the neoj userscript in your browser instead
+  of copying it. Install it with `neoj userscript install`; the browser waits for
+  the Turnstile challenge you complete, then posts the form once.
+- `false` attempts the submission anyway (the behavior before this setting
+  existed).
+- `true` is an alias of `"clip"` for existing configurations.
+
+### `submit.browser_timeout`
+
+| Type             | Default | Scope             |
+| ---------------- | ------- | ----------------- |
+| number (integer) | `120`   | global or project |
+
+Seconds the userscript bridge waits for the browser to fetch the job, complete
+Turnstile, and post the form. The command warns after 10 seconds when the
+userscript has not connected. On timeout it copies the text according to
+`submit.clip` and exits with `1`. `neoj submit --browser` forces the bridge for
+one run, and `--no-browser` uses the clipboard fallback instead.
 
 ### `languages.<key>.source`
 
@@ -893,7 +910,8 @@ preview_lines = 5
 presubmit_timeout = 30
 presubmit_output_limit = 8
 check_limit = true
-atcoder_fallback = true
+atcoder_fallback = "clip"
+browser_timeout = 120
 
 [languages.cpp]
 source = "src/**/*.cpp"

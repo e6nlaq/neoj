@@ -88,7 +88,8 @@ describe("loadConfig", () => {
                 presubmit_timeout: 30,
                 presubmit_output_limit: 8,
                 check_limit: true,
-                atcoder_fallback: true,
+                atcoder_fallback: "clip",
+                browser_timeout: 120,
             },
             testcase: { folder: "test", filename: "sample-{}" },
             handmade: { filename: "handmade-{}" },
@@ -284,7 +285,8 @@ describe("loadConfig", () => {
                 presubmit_timeout: 30,
                 presubmit_output_limit: 8,
                 check_limit: true,
-                atcoder_fallback: true,
+                atcoder_fallback: "clip",
+                browser_timeout: 120,
             },
             testcase: { folder: "tests", filename: "case-{}" },
             handmade: { filename: "handmade-{}" },
@@ -324,6 +326,25 @@ describe("loadConfig", () => {
             },
             template: { enable: false, exclude: [], mode: "overlay" },
         });
+    });
+
+    it("reads the AtCoder browser fallback settings", async () => {
+        const { project } = await setTemporaryPaths();
+        await Bun.write(
+            join(project, "neoj.toml"),
+            '[submit]\natcoder_fallback = "userscript"\nbrowser_timeout = 45',
+        );
+
+        await expect(loadConfig()).resolves.toMatchObject({
+            submit: { atcoder_fallback: "userscript", browser_timeout: 45 },
+        });
+    });
+
+    it("rejects an unknown AtCoder fallback mode", async () => {
+        const { project } = await setTemporaryPaths();
+        await Bun.write(join(project, "neoj.toml"), '[submit]\natcoder_fallback = "browser"');
+
+        await expect(loadConfig()).rejects.toThrow("submit.atcoder_fallback");
     });
 
     it("merges stash settings from the global and project files", async () => {

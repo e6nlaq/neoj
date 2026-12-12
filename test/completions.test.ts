@@ -36,6 +36,7 @@ describe("buildCompletionModel", () => {
             "run",
             "submit",
             "languages",
+            "userscript",
             "prune",
             "completions",
         ]);

@@ -228,7 +228,8 @@ ignored, because copying is the whole operation.
 
 AtCoder applies Cloudflare/Turnstile to submissions outside a contest window, so
 automation is only reliable inside one. By default (`submit.atcoder_fallback =
-true`), `neoj submit` does not even try when the problem is very likely blocked:
+"clip"`), `neoj submit` does not even try when the problem is very likely
+blocked:
 
 - the recorded contest window has ended,
 - the contest has not started yet,
@@ -250,6 +251,55 @@ When the fallback does not apply, `neoj submit` only warns before submitting:
 If AtCoder rejects the request, the error includes the submission page URL; open
 it in your browser and submit from there. `submit.clip = "fail"` keeps the text
 ready to paste in that case.
+
+### Submit through the browser userscript
+
+`submit.atcoder_fallback = "userscript"` (or `--browser` for one run) submits
+these problems from your own browser instead of copying the source. Install the
+script once:
+
+```sh
+neoj userscript install
+```
+
+The command serves the script from a loopback-only HTTP server and opens its
+`.user.js` URL. Approve the install in Tampermonkey or another userscript
+manager, then enable the bridge in `neoj.toml` as the command prints:
+
+```toml
+[submit]
+atcoder_fallback = "userscript"
+```
+
+The script matches only AtCoder submission pages and the submission list it
+redirects to after posting. It does not run anywhere else.
+
+`neoj submit` then starts a short-lived server on `127.0.0.1`, opens the
+submission form with a one-time token in the URL fragment, and hands the job to
+the script. The script selects the language, writes the source, and waits for
+the real Turnstile widget in the page. Complete the challenge in the browser;
+the script then posts the normal form once and follows the redirect. neoj does
+not solve, reuse, or bypass Turnstile: the token is the one the browser itself
+produced for you.
+
+The exchange is bounded by `submit.browser_timeout` (default 120 seconds). The
+command warns after 10 seconds if the script has not connected. On timeout, or
+if the browser reports a failure, `neoj submit` copies the text according to
+`submit.clip` and exits with `1`. Use `--no-browser` to skip the bridge and use
+the clipboard fallback for one run.
+
+The browser must be logged in to AtCoder; the CLI session is not required for
+the submission. When it is available, `neoj` reads the task's submission list to
+print the new submission ID (a best-effort check that takes up to 30 seconds).
+The userscript only fills and submits the form you would otherwise submit by
+hand.
+
+`neoj userscript print` writes the script to standard output, so you can keep it
+in a file or serve it yourself:
+
+```sh
+neoj userscript print > neoj-atcoder.user.js
+```
 
 yukicoder accepts submissions through the same API as its web form, so no contest
 window is recorded or required.

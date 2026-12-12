@@ -144,17 +144,18 @@ try {
 
 `AtCoderClient` は任意の `REVEL_SESSION` Cookie を送信します。コンストラクタ引数は不要です。
 
-| メンバー                                 | 戻り値                             | 説明                                                                               |
-| ---------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------- |
-| `login(revelSession)`                    | `Promise<boolean>`                 | `/settings` で Cookie を検証し、以降のリクエスト用に保持します。拒否時は `false`。 |
-| `csrfToken`                              | `string \| undefined`              | セッション Cookie に含まれる CSRF トークン（存在する場合）。                       |
-| `username`                               | `string \| undefined`              | 直近の `login()` 成功時に読み取ったアカウント名。                                  |
-| `getContest(contestId)`                  | `Promise<ContestInfo>`             | コンテストの問題一覧を取得します（設定済みならセッションを使用）。                 |
-| `getProblem(url)`                        | `Promise<AtCoderProblem>`          | 問題ページのサンプルとコンテスト開催期間を取得します。                             |
-| `getSubmitPage(url)`                     | `Promise<AtCoderSubmitPage>`       | 問題の提出フォームを取得・キャッシュします。                                       |
-| `getLanguages(url)`                      | `Promise<AtCoderLanguage[]>`       | その問題で受け付けられる言語一覧を取得します。                                     |
-| `getLanguagesForContest(contestId)`      | `Promise<AtCoderLanguage[]>`       | 問題をダウンロードせずにコンテストの言語一覧を取得します。                         |
-| `submit(url, languageId, source, page?)` | `Promise<AtCoderSubmissionResult>` | ソースを提出します。キャッシュ済み `page` を渡すと追加リクエストを省けます。       |
+| メンバー                                 | 戻り値                                          | 説明                                                                               |
+| ---------------------------------------- | ----------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `login(revelSession)`                    | `Promise<boolean>`                              | `/settings` で Cookie を検証し、以降のリクエスト用に保持します。拒否時は `false`。 |
+| `csrfToken`                              | `string \| undefined`                           | セッション Cookie に含まれる CSRF トークン（存在する場合）。                       |
+| `username`                               | `string \| undefined`                           | 直近の `login()` 成功時に読み取ったアカウント名。                                  |
+| `getContest(contestId)`                  | `Promise<ContestInfo>`                          | コンテストの問題一覧を取得します（設定済みならセッションを使用）。                 |
+| `getProblem(url)`                        | `Promise<AtCoderProblem>`                       | 問題ページのサンプルとコンテスト開催期間を取得します。                             |
+| `getSubmitPage(url)`                     | `Promise<AtCoderSubmitPage>`                    | 問題の提出フォームを取得・キャッシュします。                                       |
+| `getLanguages(url)`                      | `Promise<AtCoderLanguage[]>`                    | その問題で受け付けられる言語一覧を取得します。                                     |
+| `getLanguagesForContest(contestId)`      | `Promise<AtCoderLanguage[]>`                    | 問題をダウンロードせずにコンテストの言語一覧を取得します。                         |
+| `getLatestSubmission(url)`               | `Promise<AtCoderSubmissionResult \| undefined>` | その問題の最新提出を取得します。一覧を読めない場合は `undefined`。                 |
+| `submit(url, languageId, source, page?)` | `Promise<AtCoderSubmissionResult>`              | ソースを提出します。キャッシュ済み `page` を渡すと追加リクエストを省けます。       |
 
 ```ts
 import { AtCoderClient } from "@neoj/api/atcoder";
@@ -171,7 +172,7 @@ console.log(result.submissionUrl);
 
 `submissionId` は省略可能です。AtCoder が提出 ID なしでリダイレクトし最新提出も読み取れなかった場合でも、`submissionUrl` は提出一覧ページを指すため呼び出し側で案内できます。
 
-AtCoder はコンテスト期間外に Turnstile ウィジェットを表示するため、自動提出が安定するのはコンテスト期間中のみです。`AtCoderSubmitPage.hasTurnstile` でウィジェットの有無を確認でき、POST が拒否された場合は `submit()` がその制限を説明します。
+AtCoder はコンテスト期間外に Turnstile ウィジェットを表示するため、自動提出が安定するのはコンテスト期間中のみです。`AtCoderSubmitPage.hasTurnstile` でウィジェットの有無を確認できます。Turnstile に拒否された場合、`submit()` は `AtCoderTurnstileError` を投げ、その `submitUrl` がブラウザから提出できるページを示します（提出は作成されていません）。`getLatestSubmission(url)` はその問題の最新提出を取得するため、ブラウザ経由の提出を確認するポーリングに使えます。
 
 ### AtCoder ヘルパー関数
 

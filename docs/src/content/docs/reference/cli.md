@@ -23,6 +23,7 @@ description: "Every command, alias, option, and argument in the neoj CLI."
 | `neoj run [source] [args...]` (alias: `neoj r`)            | Build the solution and run it without tests, forwarding `args`.                                                                         |
 | `neoj submit [source]` (aliases: `neoj s`, `neoj submits`) | Submit the solution, or copy it to the clipboard in a blank workspace.                                                                  |
 | `neoj languages [platform]` (alias: `neoj langs`)          | List the language IDs a platform accepts.                                                                                               |
+| `neoj userscript [install\|print]`                         | Install the browser userscript that submits through neoj, or print it.                                                                  |
 | `neoj prune [--dry-run]`                                   | Remove every cached build under `.neoj/build/`.                                                                                         |
 | `neoj completions <shell>` (alias: `neoj completion`)      | Print a completion script for bash, zsh, fish, or PowerShell.                                                                           |
 
@@ -437,6 +438,7 @@ failed copy exits with `1`, and `--platform-language` is rejected. `--wait`,
 | `--dry-run`                      | Show the preview without contacting the platform.            |
 | `--ignore-limit`                 | Send the source even if it exceeds the platform's limit.     |
 | `--open` / `--no-open`           | Open or do not open the submission page afterwards.          |
+| `--browser` / `--no-browser`     | Force or disable the AtCoder browser userscript bridge.      |
 
 The command runs these steps in order: the language's `presubmit` command, the
 size check, a preview, the confirmation prompt (default **No**), the wait, and
@@ -491,7 +493,7 @@ preview and leaves the clipboard unchanged.
 
 Submission automation depends on the platform. AtCoder keeps the submit form
 behind Cloudflare outside contest windows: by default
-(`submit.atcoder_fallback = true`) the command skips the submission — after the
+(`submit.atcoder_fallback = "clip"`) the command skips the submission — after the
 presubmit command and the preview, but before the confirmation prompt and the
 wait — and exits with `1` when the recorded contest window has ended or has not
 started yet, the contest is permanent (ends in 3000), or the contest is a Daily
@@ -504,6 +506,20 @@ Cloudflare check, so `neoj submit` does not post to Codeforces at all: it
 prints the submission page and exits with `1` before the confirmation prompt and
 the wait. See
 [Submit a solution](../../workflow/submit-a-solution/).
+
+Set `submit.atcoder_fallback = "userscript"` to submit those AtCoder problems
+through the neoj userscript instead of copying the source. `neoj userscript
+install` serves the script from a loopback server and opens its install page.
+After installing it in Tampermonkey or another userscript manager, `neoj submit`
+opens the submission page with a one-time token in the fragment. The userscript
+fills the language and source, waits for the Turnstile challenge that you
+complete in the browser, and posts the real form once. neoj never solves or
+bypasses Turnstile. `--browser` forces this path for one run, and `--no-browser`
+uses the clipboard fallback instead. `submit.browser_timeout` (default 120
+seconds) bounds the exchange; the command warns after 10 seconds when the
+userscript has not connected, and on timeout it copies the text according to
+`submit.clip` and exits with `1`. The browser must be logged in to AtCoder; the
+CLI session is only used to read back the submission ID.
 
 ### `languages`
 
@@ -534,6 +550,22 @@ Codeforces queries contest `1`; both label the contest as a fallback in the
 header, because the language list is the same across contests.
 
 See [Submit a solution](../../workflow/submit-a-solution/) for how the IDs are used.
+
+### `userscript`
+
+| Subcommand | Description                                                          |
+| ---------- | -------------------------------------------------------------------- |
+| `install`  | Serve the script, open its URL, and print the configuration snippet. |
+| `print`    | Write the script to standard output.                                 |
+
+`neoj userscript install` starts a loopback-only HTTP server, opens the served
+`.user.js` URL in your browser, and waits up to 60 seconds for a userscript
+manager to download it. It does not edit `neoj.toml`; when the download is seen,
+it prints the `[submit]` snippet that enables the bridge. `--no-open` prints the
+URL instead of opening a browser. `neoj userscript print` writes the script to
+standard output, so `neoj userscript print > neoj-atcoder.user.js` works too.
+The script runs only on AtCoder submission pages and on the submission list it
+redirects to after posting.
 
 ### `prune`
 

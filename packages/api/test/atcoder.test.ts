@@ -4,6 +4,7 @@ import { USER_AGENT } from "@neoj/api";
 import {
     AtCoderClient,
     AtCoderProblemRequestError,
+    AtCoderTurnstileError,
     buildAtCoderSubmitUrl,
     normalizeRevelSession,
     parseAtCoderLatestSubmission,
@@ -575,9 +576,14 @@ describe("AtCoderClient submission requests", () => {
         );
         setFetch(async () => new Response(submitHtml, { status: 200 }));
 
-        await expect(
-            new AtCoderClient().submit(problemUrl, "5001", "source", page),
-        ).rejects.toThrow("AtCoder rejected the submission because of Turnstile.");
+        const rejection = new AtCoderClient().submit(problemUrl, "5001", "source", page);
+        await expect(rejection).rejects.toThrow(
+            "AtCoder rejected the submission because of Turnstile.",
+        );
+        await expect(rejection).rejects.toBeInstanceOf(AtCoderTurnstileError);
+        await expect(rejection).rejects.toMatchObject({
+            submitUrl: "https://atcoder.jp/contests/abc001/submit",
+        });
     });
 
     it("reports a non-redirect rejection with an actionable URL", async () => {
@@ -596,6 +602,38 @@ describe("AtCoderClient submission requests", () => {
         ).rejects.toThrow(
             "Open https://atcoder.jp/contests/abc001/submit in your browser and submit from there.",
         );
+    });
+});
+
+describe("AtCoderClient latest submission", () => {
+    it("reads the newest submission for the task", async () => {
+        const requests: string[] = [];
+        setFetch(async (input) => {
+            requests.push(String(input));
+            return new Response('<a href="/contests/abc001/submissions/123456">123456</a>', {
+                status: 200,
+            });
+        });
+
+        await expect(new AtCoderClient().getLatestSubmission(problemUrl)).resolves.toEqual({
+            submissionId: "123456",
+            submissionUrl: "https://atcoder.jp/contests/abc001/submissions/123456",
+        });
+        expect(requests).toEqual([
+            "https://atcoder.jp/contests/abc001/submissions/me?f.Task=abc001_1",
+        ]);
+    });
+
+    it("returns undefined when the submissions page cannot be read", async () => {
+        setFetch(
+            async () =>
+                new Response(null, {
+                    status: 302,
+                    headers: { Location: "/login" },
+                }),
+        );
+
+        await expect(new AtCoderClient().getLatestSubmission(problemUrl)).resolves.toBeUndefined();
     });
 });
 

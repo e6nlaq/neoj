@@ -432,13 +432,24 @@ run = ["{outfile}", "{infile}"]
 
 ### `submit.atcoder_fallback`
 
-| 型     | デフォルト | スコープ                     |
-| ------ | ---------- | ---------------------------- |
-| 真偽値 | `true`     | グローバルまたはプロジェクト |
+| 型                 | デフォルト | スコープ                     |
+| ------------------ | ---------- | ---------------------------- |
+| 文字列または真偽値 | `"clip"`   | グローバルまたはプロジェクト |
 
-Cloudflare によるブロックがほぼ確実な場合に AtCoder への自動提出をスキップします。問題 URL と `neoj download` で記録されたコンテスト期間からオフラインで判定され、期間終了後・開始前・常設コンテスト（終了年 3000）・AtCoder Daily Training（`adt_...`）に該当するとき発動します。
+AtCoder の Turnstile ゲートを `neoj submit` がどう扱うかを指定します。問題 URL と `neoj download` で記録されたコンテスト期間からオフラインで判定され、期間終了後・開始前・常設コンテスト（終了年 3000）・AtCoder Daily Training（`adt_...`）に該当するとき対象になります。
 
-発動時は `presubmit` とプレビューまで実行したあと、確認・待機・ログインを飛ばし、`submit.clip` が `"never"` 以外ならクリップボードへコピーして終了コード `1` で終了します。`false` にすると従来通り送信を試みます。
+- `"clip"`（デフォルト）は `presubmit` とプレビューまで実行したあと、確認・待機・ログインを飛ばし、`submit.clip` が `"never"` 以外ならクリップボードへコピーして終了コード `1` で終了します。
+- `"userscript"` はコピーの代わりに、ブラウザで動く neoj ユーザースクリプトへソースを引き渡します。`neoj userscript install` で導入し、ブラウザ上で完了した Turnstile チャレンジを待ってからフォームを 1 回だけ POST します。
+- `false` にすると従来通り送信を試みます。
+- `true` は既存設定との互換性のため `"clip"` の別名です。
+
+### `submit.browser_timeout`
+
+| 型           | デフォルト | スコープ                     |
+| ------------ | ---------- | ---------------------------- |
+| 数値（整数） | `120`      | グローバルまたはプロジェクト |
+
+ユーザースクリプト連携が、ブラウザによるジョブ取得・Turnstile の完了・フォームの POST を待つ秒数です。ユーザースクリプトが 10 秒以内に接続しなければ警告を出します。タイムアウト時は `submit.clip` に従ってコピーし、終了コード `1` で終了します。`neoj submit --browser` は今回だけ連携を強制し、`--no-browser` はクリップボードへのフォールバックを使います。
 
 ### `languages.<key>.source`
 
@@ -686,7 +697,8 @@ preview_lines = 5
 presubmit_timeout = 30
 presubmit_output_limit = 8
 check_limit = true
-atcoder_fallback = true
+atcoder_fallback = "clip"
+browser_timeout = 120
 
 [languages.cpp]
 source = "src/**/*.cpp"

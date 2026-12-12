@@ -394,9 +394,31 @@
                     "default": true
                 },
                 "atcoder_fallback": {
-                    "type": "boolean",
-                    "description": "Skip the automated submission to AtCoder and copy the text for a browser submission instead (following submit.clip) when the recorded contest window has ended or has not started yet, the contest is permanent (ends in 3000), or the contest is an AtCoder Daily Training contest. Set it to false to attempt the submission anyway.",
-                    "default": true
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "enum": ["clip", "userscript"],
+                            "type": "string"
+                        }
+                    ],
+                    "evenBetterToml": {
+                        "docs": {
+                            "enumValues": [
+                                "Copy the source for a browser submission instead (following submit.clip).",
+                                "Submit through the neoj userscript installed in your browser."
+                            ]
+                        }
+                    },
+                    "description": "How neoj handles the Turnstile gate on AtCoder outside a contest window: \"clip\" copies the text for a browser submission (following submit.clip), \"userscript\" submits through the neoj userscript in your browser, and false attempts the submission anyway. true is an alias of \"clip\". The fallback applies when the recorded contest window has ended or has not started yet, the contest is permanent (ends in 3000), or the contest is an AtCoder Daily Training contest.",
+                    "default": "clip"
+                },
+                "browser_timeout": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Seconds the browser bridge waits for the neoj userscript to fill and submit the form before giving up.",
+                    "default": 120
                 }
             },
             "required": [],
@@ -411,7 +433,8 @@
                 "presubmit_timeout": 30,
                 "presubmit_output_limit": 8,
                 "check_limit": true,
-                "atcoder_fallback": true
+                "atcoder_fallback": "clip",
+                "browser_timeout": 120
             }
         },
         "update": {

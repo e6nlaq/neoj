@@ -43,6 +43,18 @@ export const submitClipModes = ["never", "always", "fail"] as const;
 
 export type SubmitClipMode = (typeof submitClipModes)[number];
 
+/**
+ * How `neoj submit` handles the Turnstile gate on AtCoder outside a contest
+ * window. `"clip"` copies the source for a browser submission, `"userscript"`
+ * hands it to the neoj userscript running in the browser instead.
+ */
+export const atCoderFallbackModes = ["clip", "userscript"] as const;
+
+export type AtCoderFallbackMode = (typeof atCoderFallbackModes)[number];
+
+/** A stored `submit.atcoder_fallback` value; `true` is the old spelling of `"clip"`. */
+export type AtCoderFallbackSetting = AtCoderFallbackMode | boolean;
+
 const aliasNameSchema = v.pipe(
     v.string(),
     v.metadata({
@@ -641,12 +653,33 @@ export const configSchema = v.pipe(
                     ),
                     atcoder_fallback: v.optional(
                         v.pipe(
-                            v.boolean(),
+                            v.union([v.boolean(), v.picklist(atCoderFallbackModes)]),
+                            v.metadata({
+                                evenBetterToml: {
+                                    docs: {
+                                        enumValues: [
+                                            "Copy the source for a browser submission instead (following submit.clip).",
+                                            "Submit through the neoj userscript installed in your browser.",
+                                        ],
+                                    },
+                                },
+                            }),
                             v.description(
-                                "Skip the automated submission to AtCoder and copy the text for a browser submission instead (following submit.clip) when the recorded contest window has ended or has not started yet, the contest is permanent (ends in 3000), or the contest is an AtCoder Daily Training contest. Set it to false to attempt the submission anyway.",
+                                'How neoj handles the Turnstile gate on AtCoder outside a contest window: "clip" copies the text for a browser submission (following submit.clip), "userscript" submits through the neoj userscript in your browser, and false attempts the submission anyway. true is an alias of "clip". The fallback applies when the recorded contest window has ended or has not started yet, the contest is permanent (ends in 3000), or the contest is an AtCoder Daily Training contest.',
                             ),
                         ),
-                        true,
+                        "clip",
+                    ),
+                    browser_timeout: v.optional(
+                        v.pipe(
+                            v.number(),
+                            v.integer(),
+                            v.minValue(1),
+                            v.description(
+                                "Seconds the browser bridge waits for the neoj userscript to fill and submit the form before giving up.",
+                            ),
+                        ),
+                        120,
                     ),
                 }),
                 v.description("How neoj submits a solution."),
@@ -660,7 +693,8 @@ export const configSchema = v.pipe(
                 presubmit_timeout: 30,
                 presubmit_output_limit: 8,
                 check_limit: true,
-                atcoder_fallback: true,
+                atcoder_fallback: "clip",
+                browser_timeout: 120,
             },
         ),
         update: v.optional(
