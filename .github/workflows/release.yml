@@ -13,6 +13,11 @@ name: Release
 #   5. create a GitHub Release tagged `v<version>` with the zip archives and
 #      their checksums attached
 #
+# Publishing goes through scripts/publish.ts. It retries the Rekor conflict
+# that npm reports as `TLOG_CREATE_ENTRY_ERROR` (npm/cli#10078) and skips the
+# packages an earlier attempt already published from the same commit, so a
+# half-published version can be dispatched again instead of being burned.
+#
 # Prerequisite: on npmjs.com, add a trusted publisher for each published package
 # (`@neoj/cli`, `@neoj/api`, and the five `@neoj/cli-<platform>` packages)
 # pointing at this repository, the workflow file `release.yml`, and no
@@ -72,9 +77,14 @@ jobs:
                           echo "::error::$name is $version, but the CLI is $package_version."
                           exit 1
                       fi
+                      # An earlier dispatch may have published part of this
+                      # version before failing. The publish step skips those,
+                      # but only after proving they came from this commit, so a
+                      # resumable release does not need a new version here.
                       if npm view "$name@$version" version >/dev/null 2>&1; then
-                          echo "::error::$name@$version is already published on npm."
-                          exit 1
+                          echo "::notice::$name@$version is already published; it is skipped when it came from $GITHUB_SHA."
+                      else
+                          echo "$name@$version is pending."
                       fi
                   done
 
@@ -330,18 +340,24 @@ jobs:
                       "$pack/$platform_tarball" "$pack/$wrapper_tarball"
                   "$prefix/node_modules/.bin/neoj" --version
 
-            - name: Publish the platform packages
+            - name: Publish the packages
+              # One step for every package: scripts/publish.ts owns the order,
+              # the npm flags, the retry on the Rekor conflict, and the skip for
+              # versions an earlier attempt already published from this commit
+              # (npm/cli#10078). It reads GITHUB_SHA to prove that.
               run: |
-                  for platform in linux-x64 linux-arm64 darwin-x64 darwin-arm64 win32-x64; do
-                      (cd "packages/cli-$platform" && npm publish --ignore-scripts --provenance ${{ inputs.dry_run && '--dry-run' || '' }})
-                  done
-
-            - name: Publish @neoj/api
-              working-directory: packages/api
-              run: npm publish --ignore-scripts --provenance ${{ inputs.dry_run && '--dry-run' || '' }}
-
-            - name: Publish @neoj/cli
-              run: npm publish --ignore-scripts --provenance ${{ inputs.dry_run && '--dry-run' || '' }}
+                  dry_run=()
+                  if [ "${{ inputs.dry_run }}" = "true" ]; then
+                      dry_run=(--dry-run)
+                  fi
+                  bun run publish-packages "${dry_run[@]}" \
+                      packages/cli-linux-x64 \
+                      packages/cli-linux-arm64 \
+                      packages/cli-darwin-x64 \
+                      packages/cli-darwin-arm64 \
+                      packages/cli-win32-x64 \
+                      packages/api \
+                      .
 
     release:
         name: Create GitHub Release

@@ -62,20 +62,32 @@ Releases are created manually with the `Release` GitHub Actions workflow
    `test/package-versions.test.ts` fails when the versions disagree.
 2. Open the **Release** workflow in the Actions tab and run it (optionally as a
    dry run). The version is read from the root `package.json`.
-3. The workflow verifies the version and that every package is unpublished,
-   compiles standalone binaries for Linux, macOS, and Windows, generates
-   `THIRD_PARTY_NOTICES.txt` (`bun run notices <output>`; the file is never
-   committed), packages each binary with it and the `LICENSE` file into a zip
-   archive for the GitHub Release, drops each binary into its
-   `@neoj/cli-<platform>` package, and publishes in dependency order: the
-   platform packages, `@neoj/api`, then `@neoj/cli`. Finally it creates a
-   GitHub Release tagged `v<version>` with the zip archives and their
-   checksums attached.
+3. The workflow verifies the version, compiles standalone binaries for Linux,
+   macOS, and Windows, generates `THIRD_PARTY_NOTICES.txt` (`bun run notices
+   <output>`; the file is never committed), packages each binary with it and the
+   `LICENSE` file into a zip archive for the GitHub Release, drops each binary
+   into its `@neoj/cli-<platform>` package, and publishes in dependency order:
+   the platform packages, `@neoj/api`, then `@neoj/cli`. Finally it creates a
+   GitHub Release tagged `v<version>` with the zip archives and their checksums
+   attached.
+
+Publishing runs through `bun run publish-packages <directory>...`
+(`scripts/publish.ts`). It retries the transparency log conflict that npm
+reports as `TLOG_CREATE_ENTRY_ERROR` (npm/cli#10078): the provenance write
+already landed, npm re-sent the same request too early, and a fresh publish
+signs a new statement, so the retry does not collide. It also skips the packages
+an earlier attempt already published, after proving from the registry's
+provenance that they came from the same commit. A failed release is therefore
+resumable with the same version: dispatch the workflow again instead of bumping
+the version. When the published packages came from a different commit, the
+workflow stops before publishing anything, because mixing two commits under one
+version cannot be undone.
 
 npm trusted publishing must be configured on npmjs.com for every published
 package (`@neoj/cli`, `@neoj/api`, and the five `@neoj/cli-<platform>` packages),
 with this repository, the `release.yml` workflow file, and no environment. The
-workflow publishes with `npm publish --ignore-scripts`.
+workflow publishes with `npm publish --ignore-scripts --provenance`, and raises
+the fetch timeout so a slow transparency log does not trigger the retry above.
 
 Trusted publishing cannot be configured until a package exists, so the first
 publish of `@neoj/api` and the platform packages is done by a maintainer. Copy
