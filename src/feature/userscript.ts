@@ -2,16 +2,10 @@ import { Command } from "@commander-js/extra-typings";
 import { consola } from "consola";
 
 import { createBridgeServer } from "@/lib/submit-bridge/server";
-import { userscriptSource } from "@/lib/submit-bridge/userscript-asset";
+import { userscriptServeGraceMs, userscriptSource } from "@/lib/submit-bridge/userscript";
 import { openInBrowser } from "@/lib/util/browser";
 
 const installTimeoutMs = 60_000;
-
-/**
- * How long to keep serving after the script is fetched. The manager may still
- * be reading the response, and stopping the server immediately truncates it.
- */
-const installGraceMs = 3_000;
 
 export interface InstallUserscriptOptions {
     open?: boolean;
@@ -63,7 +57,7 @@ export async function installUserscript(options: InstallUserscriptOptions = {}):
 
         // The download is recorded when the request starts; keep the server
         // alive until the response has certainly been read.
-        await sleep(options.graceMs ?? installGraceMs);
+        await sleep(options.graceMs ?? userscriptServeGraceMs);
 
         stdout.write(
             [

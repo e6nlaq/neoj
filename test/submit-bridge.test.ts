@@ -18,7 +18,11 @@ import {
     type CodeforcesBridgeJob,
 } from "@/lib/submit-bridge/protocol";
 import { createBridgeServer, isAllowedBridgeHost } from "@/lib/submit-bridge/server";
-import { userscriptSource, userscriptVersion } from "@/lib/submit-bridge/userscript-asset";
+import {
+    userscriptServeGraceMs,
+    userscriptSource,
+    userscriptVersion,
+} from "@/lib/submit-bridge/userscript";
 
 import cliPackage from "../package.json";
 
@@ -149,6 +153,7 @@ describe("bridge server", () => {
             headers: { Authorization: `Bearer ${server.token}`, [userscriptHeader]: "0" },
         });
         expect(outdated.status).toBe(426);
+        await expect(server.outdatedUserscript).resolves.toBeUndefined();
 
         const jobResponse = await fetch(`${base}/v1/atcoder/job`, {
             headers: authHeaders(server.token),
@@ -420,6 +425,45 @@ describe("runBridgeSubmission", () => {
         ).rejects.toThrow("The neoj userscript did not connect within 0.2 seconds.");
     });
 
+    it("stops when the installed userscript is out of date", async () => {
+        const delays: number[] = [];
+        await expect(
+            runBridgeSubmission({
+                platform: "atcoder",
+                source: "source",
+                problemUrl: "https://atcoder.jp/contests/abc001/tasks/abc001_1",
+                submitUrl,
+                contestId: "abc001",
+                taskScreenName: "abc001_1",
+                languageId: "5001",
+                timeoutSeconds: 5,
+                session: undefined,
+                version: "0.5.0",
+                warn: () => undefined,
+                info: () => undefined,
+                openInBrowser: async (url) => {
+                    const handshake = parseBridgeFragment(new URL(url).hash);
+                    if (handshake === undefined) {
+                        throw new Error("missing handshake");
+                    }
+                    await fetch(`http://127.0.0.1:${handshake.port}/v1/atcoder/job`, {
+                        headers: {
+                            Authorization: `Bearer ${handshake.token}`,
+                            [userscriptHeader]: "0",
+                        },
+                    });
+                    return true;
+                },
+                dependencies: {
+                    sleep: async (milliseconds) => {
+                        delays.push(milliseconds);
+                    },
+                },
+            }),
+        ).rejects.toThrow("The neoj userscript is out of date.");
+        expect(delays).toContain(userscriptServeGraceMs);
+    });
+
     it("reports the message from a failed submission", async () => {
         await expect(
             runBridgeSubmission({
@@ -530,7 +574,7 @@ describe("installUserscript", () => {
     });
 });
 
-describe("generated userscript asset", () => {
+describe("bundled userscript", () => {
     it("matches the checked-in userscript", async () => {
         const file = join(process.cwd(), "src", "assets", "userscript", "neoj.user.js");
         expect(userscriptSource).toBe(await Bun.file(file).text());
@@ -544,10 +588,30 @@ describe("generated userscript asset", () => {
         // The script resolves the platform from the page, so the job and result
         // endpoints are never hardcoded to AtCoder.
         expect(userscriptSource).not.toContain("/v1/atcoder");
+        // An outdated script opens the install page the same way `neoj
+        // userscript install` does.
+        expect(userscriptSource).toContain(`const USERSCRIPT_PATH = "${bridgeUserscriptPath}";`);
+    });
+
+    it("keeps the metadata and runtime version in sync with the CLI", () => {
         // The script ships with the CLI, so both versions move together.
         expect(userscriptVersion).toBe(cliPackage.version);
         expect(expectedUserscriptVersion).toBe(cliPackage.version);
         expect(userscriptSource).toContain(`// @version      ${cliPackage.version}`);
+        expect(userscriptSource).toContain(`const VERSION = "${cliPackage.version}";`);
+    });
+
+    it("inlines the wordmark shown in the page panel", async () => {
+        // The panel cannot load a local file, so the wordmark is copied into the
+        // script; keep the copy in step with the documentation asset.
+        const logo = await Bun.file(
+            join(process.cwd(), "docs", "src", "assets", "logo.svg"),
+        ).text();
+        const paths = [...logo.matchAll(/ d="([^"]+)"/gu)].map((match) => match[1] as string);
+        expect(paths.length).toBeGreaterThan(0);
+        for (const path of paths) {
+            expect(userscriptSource).toContain(`d="${path}"`);
+        }
     });
 });
 

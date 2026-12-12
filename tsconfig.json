@@ -6,7 +6,10 @@
         "module": "Preserve",
         "moduleDetection": "force",
         "jsx": "react-jsx",
-        "allowJs": true,
+        // The userscript is imported as text; `allowJs` would make TypeScript
+        // resolve the `.user.js` file as a JavaScript module instead of the
+        // ambient text-module declaration in `src/types/asset-imports.d.ts`.
+        "allowJs": false,
         "types": ["bun"],
         // Bundler mode
         "moduleResolution": "bundler",

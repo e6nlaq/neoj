@@ -60,6 +60,8 @@ export interface BridgeServer {
     readonly result: Promise<BridgeResult>;
     /** Resolves when the userscript is downloaded. */
     readonly scriptRequested: Promise<void>;
+    /** Resolves when a request was refused because the userscript is out of date. */
+    readonly outdatedUserscript: Promise<void>;
     /** The URL that serves the userscript. */
     readonly userscriptUrl: string;
     stop(): void;
@@ -93,6 +95,7 @@ export function createBridgeServer(options: CreateBridgeServerOptions): BridgeSe
     const tokenExpiresAt = Date.now() + 10 * 60_000;
     const jobRequested = createSignal<void>();
     const scriptRequested = createSignal<void>();
+    const outdatedUserscript = createSignal<void>();
     const result = createSignal<BridgeResult>();
     let consumed = false;
     let settled = false;
@@ -185,6 +188,7 @@ export function createBridgeServer(options: CreateBridgeServerOptions): BridgeSe
                 return json({ error: "The bridge token expired." }, 410, origin);
             }
             if (request.headers.get(userscriptHeader) !== String(expectedUserscriptVersion)) {
+                outdatedUserscript.resolve();
                 return json(
                     {
                         error: 'This neoj userscript is out of date. Reinstall it with "neoj userscript install".',
@@ -212,6 +216,7 @@ export function createBridgeServer(options: CreateBridgeServerOptions): BridgeSe
                 return json({ error: "The bridge token expired." }, 410, origin);
             }
             if (request.headers.get(userscriptHeader) !== String(expectedUserscriptVersion)) {
+                outdatedUserscript.resolve();
                 return json(
                     {
                         error: 'This neoj userscript is out of date. Reinstall it with "neoj userscript install".',
@@ -278,6 +283,7 @@ export function createBridgeServer(options: CreateBridgeServerOptions): BridgeSe
         jobRequested: jobRequested.promise,
         result: result.promise,
         scriptRequested: scriptRequested.promise,
+        outdatedUserscript: outdatedUserscript.promise,
         userscriptUrl: `http://127.0.0.1:${port}${scriptPath}`,
         stop: () => {
             void server.stop(true);

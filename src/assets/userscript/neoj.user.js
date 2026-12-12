@@ -23,6 +23,25 @@
     const TURNSTILE_SELECTOR = 'input[name="cf-turnstile-response"]';
     const TURNSTILE_FIRST_WAIT_MS = 60_000;
     const TURNSTILE_SECOND_WAIT_MS = 50_000;
+    const USERSCRIPT_PATH = "/v1/userscript.user.js";
+
+    /**
+     * The neoj wordmark from `docs/src/assets/logo.svg`.
+     *
+     * The panel runs on a contest page, so it cannot load a local file without a
+     * userscript grant; the tiles are inlined instead.
+     */
+    const LOGO_SVG = [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 484 120" width="56" height="14" role="img" aria-label="neoj">',
+        '<g fill="#fff">',
+        '<path transform="translate(10 10)" d="M0 0H100V100H68V30H32V100H0Z"/>',
+        '<path transform="translate(134 10)" d="M0 0H100V18H32V41H86V59H32V82H100V100H0Z"/>',
+        '<path transform="translate(256 10)" d="M30 0H100V70L70 100H0V30Z"/>',
+        '<path transform="translate(374 10)" d="M68 46H100V100H0V78H68Z"/>',
+        '<path transform="translate(374 10)" d="M68 0H100V28H68Z"/>',
+        "</g>",
+        "</svg>",
+    ].join("");
 
     // One script serves every platform with a bridge; the host selects the
     // platform-scoped job and result endpoints and the page adapter below.
@@ -47,6 +66,19 @@
     };
 
     const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+    /** The URL `neoj userscript install` opens, served by the same bridge. */
+    function installUrl(port) {
+        return `http://127.0.0.1:${port}${USERSCRIPT_PATH}`;
+    }
+
+    /** Raised when this script is older than the CLI that started the bridge. */
+    class OutdatedUserscriptError extends Error {
+        constructor(port) {
+            super("neoj: This userscript is out of date. Opening the install page...");
+            this.installUrl = installUrl(port);
+        }
+    }
 
     function currentPlatform() {
         return PLATFORM_BY_HOST[location.hostname];
@@ -80,18 +112,24 @@
             "white-space:pre-wrap",
         ].join(";");
 
+        const logo = document.createElement("div");
+        logo.style.cssText = "line-height:0;margin-bottom:6px";
+        logo.innerHTML = LOGO_SVG;
+
         const status = document.createElement("div");
         const cancel = document.createElement("button");
         cancel.type = "button";
         cancel.textContent = "Cancel";
         cancel.style.cssText =
             "margin-top:8px;padding:2px 10px;font:inherit;color:#fff;background:#555;border:1px solid #777;border-radius:4px;cursor:pointer";
-        panel.append(status, cancel);
+        panel.append(logo, status, cancel);
         document.body.append(panel);
 
         return {
             set(text) {
-                status.textContent = text;
+                // The logo labels the panel; the shared messages keep the
+                // `neoj: ` prefix for terminal output.
+                status.textContent = text.replace(/^neoj: /u, "");
             },
             hideCancel() {
                 cancel.remove();
@@ -186,9 +224,7 @@
             cache: "no-store",
         });
         if (response.status === 426) {
-            throw new Error(
-                'neoj: This userscript is out of date. Reinstall it with "neoj userscript install".',
-            );
+            throw new OutdatedUserscriptError(port);
         }
         if (!response.ok) {
             throw new Error(
@@ -391,9 +427,7 @@
         try {
             const job = await requestJob(port, platform, token);
             if (job.protocol !== PROTOCOL || job.platform !== platform) {
-                throw new Error(
-                    'neoj: This userscript is out of date. Reinstall it with "neoj userscript install".',
-                );
+                throw new OutdatedUserscriptError(port);
             }
             nonce = job.nonce;
 
@@ -462,6 +496,14 @@
             panel.hideCancel();
             location.href = response.url || action;
         } catch (error) {
+            if (error instanceof OutdatedUserscriptError) {
+                // Tampermonkey shows its install/update screen for a `.user.js`
+                // URL, which is exactly what `neoj userscript install` opens.
+                panel.hideCancel();
+                panel.set(error.message);
+                location.assign(error.installUrl);
+                return;
+            }
             panel.hideCancel();
             const message = error instanceof Error ? error.message : String(error);
             panel.set(message);

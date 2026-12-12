@@ -8,7 +8,7 @@ import {
     type BridgeResult,
 } from "./protocol";
 import { createBridgeServer, type BridgeServer } from "./server";
-import { userscriptSource } from "./userscript-asset";
+import { userscriptServeGraceMs, userscriptSource } from "./userscript";
 import { captureSubmissionBaseline, waitForNewSubmission } from "./verify";
 
 /** How long to wait for the userscript to fetch the job before warning. */
@@ -190,10 +190,23 @@ export async function runBridgeSubmission(
         }
 
         const remaining = Math.max(1, deadline - Date.now());
-        const result = await Promise.race([server.result, sleep(remaining).then(() => undefined)]);
-        if (result === undefined) {
+        const outcome = await Promise.race([
+            server.result.then((value) => ({ kind: "result", value }) as const),
+            server.outdatedUserscript.then(() => ({ kind: "outdated" }) as const),
+            sleep(remaining).then(() => ({ kind: "timeout" }) as const),
+        ]);
+        if (outcome.kind === "outdated") {
+            // The userscript opens this server's install page, so keep serving
+            // until that download has certainly finished.
+            await sleep(userscriptServeGraceMs);
+            throw new Error(
+                'The neoj userscript is out of date. Update it in the browser, then run "neoj submit" again.',
+            );
+        }
+        if (outcome.kind === "timeout") {
             throw new Error(describeTimeout(options, connected, interactionPending));
         }
+        const result = outcome.value;
         if (result.status === "failed") {
             throw new Error(result.message ?? "The neoj userscript could not submit the source.");
         }

@@ -29,8 +29,8 @@
     },
     "scripts": {
         "typecheck": "bun check",
-        "test": "bun run template-assets && bun run userscript-assets && bun test",
-        "build": "bun run template-assets && bun run userscript-assets && bun run --filter @neoj/api build && rm -rf dist && bun build ./src/index.ts --target bun --outdir dist --packages external --check --minify",
+        "test": "bun run template-assets && bun test",
+        "build": "bun run template-assets && bun run --filter @neoj/api build && rm -rf dist && bun build ./src/index.ts --target bun --outdir dist --packages external --check --minify",
         "neoj": "cd tmp && bun run ../src/index.ts",
         "docs:dev": "bun run --filter @neoj/docs dev",
         "docs:build": "bun run --filter @neoj/docs build",
@@ -38,7 +38,6 @@
         "schema": "bun run scripts/generate-schema.ts",
         "set-version": "bun run scripts/set-version.ts",
         "template-assets": "bun run scripts/generate-template-assets.ts",
-        "userscript-assets": "bun run scripts/generate-userscript-asset.ts",
         "notices": "bun run scripts/generate-notices.ts",
         "format": "bun fmt",
         "format:check": "bun fmt --check",

@@ -39,8 +39,9 @@ Pass `--no-open` to print the URL instead of opening a browser. If the download
 is not seen within 60 seconds, the command warns and exits with `1`.
 
 The CLI and the script are released together and carry the same version. After
-upgrading neoj, run `neoj userscript install` again; an older script is rejected
-with a message asking you to reinstall it.
+upgrading neoj, run `neoj userscript install` again. If you forget, the older
+script is rejected when the next submission starts: it opens the same install
+page in the browser, and the command stops.
 
 ## Enable the bridge
 
@@ -93,7 +94,9 @@ in, the browser must also have an active login session to submit.
   script is probably not installed or is disabled for the target platform. Run
   `neoj userscript install` again.
 - **The userscript is out of date.** The server rejects a script from another
-  neoj release. Reinstall it with `neoj userscript install`.
+  neoj release. The script opens its install page in the browser and the command
+  stops. Approve the update, then run `neoj submit` again. You can also run
+  `neoj userscript install` yourself.
 - **Turnstile was not completed.** The exchange ends after `browser_timeout`
   seconds. Complete the challenge in the browser and run `neoj submit` again, or
   submit from the page by hand.
