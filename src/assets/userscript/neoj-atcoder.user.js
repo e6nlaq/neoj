@@ -1,9 +1,9 @@
 // ==UserScript==
-// @name         neoj submit bridge
+// @name         neoj userscript
 // @namespace    https://github.com/e6nlaq/neoj
 // @version      1
-// @description  Hands a submission prepared by the neoj CLI to the real AtCoder submission form.
-// @description:ja neoj CLI が用意した提出を、ブラウザ上の通常の提出フォームへ引き渡します。
+// @description  It connects the neoj CLI with the browser to support automation.
+// @description:ja neoj CLIとブラウザを連携し、自動化を支援します。
 // @match        https://atcoder.jp/contests/*/submit*
 // @match        https://atcoder.jp/contests/*/submissions*
 // @run-at       document-idle
