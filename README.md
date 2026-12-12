@@ -35,14 +35,14 @@ standalone-binary instructions that skip the Node.js launcher.
 
 ## Supported services
 
-| Service                 | Sample download (`download`) | Contest problems (`contest`) | Submit (`submit`) | Login / sessions (`login`, `status`) |
-| ----------------------- | ---------------------------- | ---------------------------- | ----------------- | ------------------------------------ |
-| Aizu Online Judge (AOJ) | ✅                           | —                            | —                 | —                                    |
-| AtCoder                 | ✅                           | ✅                           | ✅                | ✅                                   |
-| AtCoder Problems        | —                            | ✅ (virtual contests)        | —                 | —                                    |
-| Codeforces              | ✅                           | ✅ (regular contests)        | —                 | ✅                                   |
-| ShareOJ                 | ✅                           | ✅                           | ✅                | ✅                                   |
-| yukicoder               | ✅                           | ✅                           | ✅                | ✅                                   |
+| Service                 | Sample download (`download`) | Contest problems (`contest`) | Submit (`submit`)    | Login / sessions (`login`, `status`) |
+| ----------------------- | ---------------------------- | ---------------------------- | -------------------- | ------------------------------------ |
+| Aizu Online Judge (AOJ) | ✅                           | —                            | —                    | —                                    |
+| AtCoder                 | ✅                           | ✅                           | ✅                   | ✅                                   |
+| AtCoder Problems        | (✅)                         | ✅ (virtual contests)        | (✅)                 | —                                    |
+| Codeforces              | ✅                           | ✅ (regular contests)        | ✅ (with userscript) | ✅                                   |
+| ShareOJ                 | ✅                           | ✅                           | ✅                   | ✅                                   |
+| yukicoder               | ✅                           | ✅                           | ✅                   | ✅                                   |
 
 `neoj contest` (alias `neoj c`) lists a contest's problems and downloads the
 chosen one; when no URL is given it reuses the contest recorded by the last
