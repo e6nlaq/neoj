@@ -76,4 +76,4 @@ auto_stash = false
 auto_apply = false
 # Files a stash saves, relative to the project root. Only regular files are
 # saved; symbolic links are rejected.
-# include = ["src/**/*", "judge/**/*", "test/**/*"]
+include = ["src/**/*", "judge/**/*", "test/**/*"]
