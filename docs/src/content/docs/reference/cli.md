@@ -519,7 +519,8 @@ uses the clipboard fallback instead. `submit.browser_timeout` (default 120
 seconds) bounds the exchange; the command warns after 10 seconds when the
 userscript has not connected, and on timeout it copies the text according to
 `submit.clip` and exits with `1`. The browser must be logged in to AtCoder; the
-CLI session is only used to read back the submission ID.
+CLI session is only used to read back the submission ID. See
+[AtCoder userscript](../../workflow/atcoder-userscript/).
 
 ### `languages`
 
@@ -559,13 +560,11 @@ See [Submit a solution](../../workflow/submit-a-solution/) for how the IDs are u
 | `print`    | Write the script to standard output.                                 |
 
 `neoj userscript install` starts a loopback-only HTTP server, opens the served
-`.user.js` URL in your browser, and waits up to 60 seconds for a userscript
-manager to download it. It does not edit `neoj.toml`; when the download is seen,
-it prints the `[submit]` snippet that enables the bridge. `--no-open` prints the
-URL instead of opening a browser. `neoj userscript print` writes the script to
-standard output, so `neoj userscript print > neoj-atcoder.user.js` works too.
-The script runs only on AtCoder submission pages and on the submission list it
-redirects to after posting.
+`.user.js` URL in your browser, and prints the `[submit]` snippet that enables
+the bridge without editing `neoj.toml`; `--no-open` prints the URL instead.
+`neoj userscript print` writes the script to standard output. See
+[AtCoder userscript](../../workflow/atcoder-userscript/) for installation,
+versioning, and troubleshooting.
 
 ### `prune`
 

@@ -585,7 +585,8 @@ end year is 3000), or the contest is an AtCoder Daily Training contest
   `"never"`.
 - `"userscript"` hands the source to the neoj userscript in your browser instead
   of copying it. Install it with `neoj userscript install`; the browser waits for
-  the Turnstile challenge you complete, then posts the form once.
+  the Turnstile challenge you complete, then posts the form once. See
+  [AtCoder userscript](../../workflow/atcoder-userscript/).
 - `false` attempts the submission anyway (the behavior before this setting
   existed).
 - `true` is an alias of `"clip"` for existing configurations.

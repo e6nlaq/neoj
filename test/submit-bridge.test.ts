@@ -18,6 +18,8 @@ import {
 import { createBridgeServer, isAllowedBridgeHost } from "@/lib/submit-bridge/server";
 import { userscriptSource, userscriptVersion } from "@/lib/submit-bridge/userscript-asset";
 
+import cliPackage from "../package.json";
+
 const submitUrl = "https://atcoder.jp/contests/abc001/submit?taskScreenName=abc001_1";
 
 function createJob(overrides: Partial<AtCoderBridgeJob> = {}): AtCoderBridgeJob {
@@ -373,13 +375,13 @@ describe("generated userscript asset", () => {
         expect(userscriptSource).toBe(await Bun.file(file).text());
         expect(userscriptSource).toContain("@grant        none");
         expect(userscriptSource).toContain("@match        https://atcoder.jp/contests/*/submit*");
-        // AtCoder has no <html lang>, so the cancel label reads the header's
-        // language dropdown.
-        expect(userscriptSource).toContain("/flag-lang/ja.png");
         // The script resolves the platform from the page, so the job and result
         // endpoints are never hardcoded to AtCoder.
         expect(userscriptSource).not.toContain("/v1/atcoder");
-        expect(userscriptVersion).toBe(1);
+        // The script ships with the CLI, so both versions move together.
+        expect(userscriptVersion).toBe(cliPackage.version);
+        expect(expectedUserscriptVersion).toBe(cliPackage.version);
+        expect(userscriptSource).toContain(`// @version      ${cliPackage.version}`);
     });
 });
 

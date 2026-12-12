@@ -66,6 +66,11 @@ export const docsGroups: DocGroup[] = [
                 slug: "workflow/submit-a-solution",
             },
             {
+                label: "AtCoder userscript",
+                ja: "AtCoder ユーザースクリプト",
+                slug: "workflow/atcoder-userscript",
+            },
+            {
                 label: "Stash and restore",
                 ja: "スタッシュと復元",
                 slug: "workflow/stash-and-restore",

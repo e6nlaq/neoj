@@ -439,7 +439,7 @@ run = ["{outfile}", "{infile}"]
 AtCoder の Turnstile ゲートを `neoj submit` がどう扱うかを指定します。問題 URL と `neoj download` で記録されたコンテスト期間からオフラインで判定され、期間終了後・開始前・常設コンテスト（終了年 3000）・AtCoder Daily Training（`adt_...`）に該当するとき対象になります。
 
 - `"clip"`（デフォルト）は `presubmit` とプレビューまで実行したあと、確認・待機・ログインを飛ばし、`submit.clip` が `"never"` 以外ならクリップボードへコピーして終了コード `1` で終了します。
-- `"userscript"` はコピーの代わりに、ブラウザで動く neoj ユーザースクリプトへソースを引き渡します。`neoj userscript install` で導入し、ブラウザ上で完了した Turnstile チャレンジを待ってからフォームを 1 回だけ POST します。
+- `"userscript"` はコピーの代わりに、ブラウザで動く neoj ユーザースクリプトへソースを引き渡します。`neoj userscript install` で導入し、ブラウザ上で完了した Turnstile チャレンジを待ってからフォームを 1 回だけ POST します。詳細は [AtCoder ユーザースクリプト](../../workflow/atcoder-userscript/) を参照してください。
 - `false` にすると従来通り送信を試みます。
 - `true` は既存設定との互換性のため `"clip"` の別名です。
 

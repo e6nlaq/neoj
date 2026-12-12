@@ -58,7 +58,8 @@ AtCoder submissions outside a contest window can go through the bundled browser
 userscript instead of the clipboard: run `neoj userscript install`, then set
 `submit.atcoder_fallback = "userscript"`. The script fills the real submission
 form and waits for the Turnstile challenge you complete in the browser; neoj
-never solves or bypasses it.
+never solves or bypasses it. See
+[AtCoder userscript](https://e6nlaq.github.io/neoj/workflow/atcoder-userscript/).
 
 ## API client
 

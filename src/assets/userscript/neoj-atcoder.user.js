@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         neoj userscript
 // @namespace    https://github.com/e6nlaq/neoj
-// @version      1
+// @version      0.5.0
 // @description  It connects the neoj CLI with the browser to support automation.
 // @description:ja neoj CLIとブラウザを連携し、自動化を支援します。
 // @match        https://atcoder.jp/contests/*/submit*
@@ -14,7 +14,7 @@
 (function () {
     "use strict";
 
-    const VERSION = 1;
+    const VERSION = "0.5.0";
     const PROTOCOL = 1;
     const HANDSHAKE = /^#neoj=(\d{1,5})\.([0-9a-f]{32})$/;
     const PENDING_KEY = "neoj.bridge.pending";
@@ -43,27 +43,8 @@
     function headers(token) {
         return {
             Authorization: `Bearer ${token}`,
-            "X-Neoj-Userscript": String(VERSION),
+            "X-Neoj-Userscript": VERSION,
         };
-    }
-
-    /**
-     * Whether the page is shown in Japanese.
-     *
-     * AtCoder does not set `<html lang>`, so read the language dropdown in the
-     * header: its toggle shows the language currently in use.
-     */
-    function isJapanesePage() {
-        for (const toggle of document.querySelectorAll("a.dropdown-toggle")) {
-            if (toggle.querySelector('img[src*="/flag-lang/ja.png"]') !== null) {
-                return true;
-            }
-            if (toggle.querySelector('img[src*="/flag-lang/en.png"]') !== null) {
-                return false;
-            }
-        }
-
-        return (document.documentElement.lang || "").toLowerCase().startsWith("ja");
     }
 
     function createPanel() {
@@ -86,9 +67,7 @@
         const status = document.createElement("div");
         const cancel = document.createElement("button");
         cancel.type = "button";
-        // AtCoder shows its own controls in the page language, so the button
-        // follows it. Everything neoj reports stays in English like the CLI.
-        cancel.textContent = isJapanesePage() ? "中断" : "Cancel";
+        cancel.textContent = "Cancel";
         cancel.style.cssText =
             "margin-top:8px;padding:2px 10px;font:inherit;color:#fff;background:#555;border:1px solid #777;border-radius:4px;cursor:pointer";
         panel.append(status, cancel);

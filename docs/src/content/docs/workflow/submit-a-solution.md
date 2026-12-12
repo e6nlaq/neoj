@@ -256,50 +256,10 @@ ready to paste in that case.
 
 `submit.atcoder_fallback = "userscript"` (or `--browser` for one run) submits
 these problems from your own browser instead of copying the source. Install the
-script once:
-
-```sh
-neoj userscript install
-```
-
-The command serves the script from a loopback-only HTTP server and opens its
-`.user.js` URL. Approve the install in Tampermonkey or another userscript
-manager, then enable the bridge in `neoj.toml` as the command prints:
-
-```toml
-[submit]
-atcoder_fallback = "userscript"
-```
-
-The script matches only AtCoder submission pages and the submission list it
-redirects to after posting. It does not run anywhere else.
-
-`neoj submit` then starts a short-lived server on `127.0.0.1`, opens the
-submission form with a one-time token in the URL fragment, and hands the job to
-the script. The script selects the language, writes the source, and waits for
-the real Turnstile widget in the page. Complete the challenge in the browser;
-the script then posts the normal form once and follows the redirect. neoj does
-not solve, reuse, or bypass Turnstile: the token is the one the browser itself
-produced for you.
-
-The exchange is bounded by `submit.browser_timeout` (default 120 seconds). The
-command warns after 10 seconds if the script has not connected. On timeout, or
-if the browser reports a failure, `neoj submit` copies the text according to
-`submit.clip` and exits with `1`. Use `--no-browser` to skip the bridge and use
-the clipboard fallback for one run.
-
-The browser must be logged in to AtCoder; the CLI session is not required for
-the submission. When it is available, `neoj` reads the task's submission list to
-print the new submission ID (a best-effort check that takes up to 30 seconds).
-The userscript only fills and submits the form you would otherwise submit by
-hand.
-
-`neoj userscript print` writes the script to standard output, so you can keep it
-in a file or serve it yourself:
-
-```sh
-neoj userscript print > neoj-atcoder.user.js
-```
+script once with `neoj userscript install`, complete the Turnstile challenge in
+the browser, and the script posts the form once. neoj never solves or bypasses
+Turnstile. See [AtCoder userscript](../atcoder-userscript/) for installation,
+the submission handshake, `submit.browser_timeout`, and troubleshooting.
 
 yukicoder accepts submissions through the same API as its web form, so no contest
 window is recorded or required.

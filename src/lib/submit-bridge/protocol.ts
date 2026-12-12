@@ -12,11 +12,18 @@ export const bridgePlatforms = ["atcoder"] as const;
 
 export type BridgePlatform = (typeof bridgePlatforms)[number];
 
-/** The header the userscript uses to announce its version. */
+import { version } from "../../../package.json";
+
+/**
+ * The header the userscript uses to announce its version.
+ *
+ * The script is released with the CLI, so it announces the CLI version and the
+ * server rejects a script installed by another release.
+ */
 export const userscriptHeader = "x-neoj-userscript";
 
 /** The header the CLI uses to reject an outdated userscript. */
-export const expectedUserscriptVersion = 1;
+export const expectedUserscriptVersion = version;
 
 /** One submission the browser should perform. */
 export interface AtCoderBridgeJob {
