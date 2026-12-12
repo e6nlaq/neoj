@@ -5,7 +5,7 @@ body:
     - type: markdown
       attributes:
           value: |
-              Thanks for the suggestion! If possible, start with the **problem** you want to solve rather than the solution itself.
+              Thanks for the suggestion! If possible, describe the **problem** you want to solve before proposing a solution.
 
     - type: textarea
       id: problem
@@ -20,7 +20,7 @@ body:
       id: proposal
       attributes:
           label: Proposed Solution
-          description: Describe the desired behavior, ideally with a concrete command example.
+          description: Describe the behavior you want, ideally with a concrete command example.
           placeholder: e.g. Add a `--diff` option to `neoj test` that shows output differences
       validations:
           required: true
@@ -29,7 +29,7 @@ body:
       id: alternatives
       attributes:
           label: Alternatives
-          description: Other possible solutions, or how existing tools (e.g. oj) handle this.
+          description: Other solutions you have considered, or how tools such as the `oj` command handle this.
 
     - type: textarea
       id: additional

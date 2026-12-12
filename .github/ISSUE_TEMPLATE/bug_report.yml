@@ -5,14 +5,14 @@ body:
     - type: markdown
       attributes:
           value: |
-              Thanks for taking the time to report a bug. Please fill in the fields below as specifically as possible.
-              For feature ideas, please use the "Feature Request" template instead.
+              Thanks for reporting a bug. Please provide as much detail as possible.
+              For feature requests, use the "Feature Request" template instead.
 
     - type: textarea
       id: summary
       attributes:
           label: Summary
-          description: Describe the problem in 1–2 sentences.
+          description: Summarize the problem in 1–2 sentences.
       validations:
           required: true
 
@@ -45,12 +45,16 @@ body:
     - type: dropdown
       id: service
       attributes:
-          label: Service
+          label: Platform
           options:
+              - Aizu Online Judge
               - AtCoder
+              - AtCoder Problems
+              - Codeforces
+              - ShareOJ
               - yukicoder
               - Other
-              - Not applicable / Unknown
+              - Unknown / Not applicable
       validations:
           required: true
 
@@ -59,7 +63,6 @@ body:
       attributes:
           label: neoj Version
           description: Paste the output of `neoj --version`.
-          placeholder: e.g. neoj/0.4.0
       validations:
           required: true
 
@@ -68,12 +71,11 @@ body:
       attributes:
           label: Environment
           description: |
-              - OS and version (e.g. Windows 11, macOS 15.2, Ubuntu 24.04)
-              - Bun version (output of `bun --version`)
+              - OS and version (e.g. Windows 11 23H2, macOS 15.2, Ubuntu 24.04)
+              - Node.js or Bun version, if applicable (`node --version` or `bun --version`)
               - Terminal
           placeholder: |
               - OS: Windows 11 23H2
-              - Bun: 1.4.0
               - Terminal: Windows Terminal
       validations:
           required: true
