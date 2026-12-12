@@ -7,9 +7,6 @@ import envPaths from "env-paths";
 const DATA_DIRECTORY_MODE = 0o700;
 const AUTH_FILE_MODE = 0o600;
 
-// The legacy plaintext file written by neoj before the Bun secrets API was
-// adopted. It is only read to migrate its contents into the active store.
-const LEGACY_AUTH_FILE_NAME = "auth.json";
 const ENCRYPTED_AUTH_FILE_NAME = "auth.enc";
 const ENCRYPTION_KEY_FILE_NAME = "auth.key";
 const AUTH_INDEX_FILE_NAME = "auth-index.json";
@@ -50,10 +47,6 @@ function dataDirectory(): string {
     return envPaths("neoj").data;
 }
 
-function legacyAuthFilePath(): string {
-    return join(dataDirectory(), LEGACY_AUTH_FILE_NAME);
-}
-
 function encryptedAuthFilePath(): string {
     return join(dataDirectory(), ENCRYPTED_AUTH_FILE_NAME);
 }
@@ -81,28 +74,6 @@ async function writePrivateFile(path: string, contents: string): Promise<void> {
 /** Whether an encrypted fallback file exists in the data directory. */
 export async function encryptedAuthFileExists(): Promise<boolean> {
     return await Bun.file(encryptedAuthFilePath()).exists();
-}
-
-export async function readLegacyAuthFile(): Promise<unknown> {
-    const path = legacyAuthFilePath();
-    const authFile = Bun.file(path);
-    if (!(await authFile.exists())) {
-        return undefined;
-    }
-
-    const contents = await authFile.text();
-    try {
-        return JSON.parse(contents) as unknown;
-    } catch (error) {
-        throw new Error(`Failed to parse authentication file "${path}".`, { cause: error });
-    }
-}
-
-export async function deleteLegacyAuthFile(): Promise<void> {
-    const path = legacyAuthFilePath();
-    if (await Bun.file(path).exists()) {
-        await rm(path, { force: true });
-    }
 }
 
 type AuthIndex = Record<string, string[]>;

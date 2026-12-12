@@ -38,7 +38,7 @@ afterEach(async () => {
 async function setTemporaryDataDirectory(): Promise<string> {
     dataRoot = await mkdtemp(join(tmpdir(), "neoj-auth-test-"));
     process.env.LOCALAPPDATA = dataRoot;
-    return join(dataRoot, "neoj-nodejs", "Data", "auth.json");
+    return join(dataRoot, "neoj-nodejs", "Data");
 }
 
 describe("authentication data", () => {
@@ -107,64 +107,8 @@ describe("authentication data", () => {
         await expect(readAuth()).resolves.toEqual({});
     });
 
-    it("migrates the legacy plaintext authentication file and deletes it", async () => {
-        installMemoryAuthStore();
-        const authFilePath = await setTemporaryDataDirectory();
-        await Bun.write(
-            authFilePath,
-            `${JSON.stringify({ atcoder: { revelSession: "legacy-session" } }, null, 2)}\n`,
-        );
-
-        await expect(readAuth()).resolves.toEqual({
-            atcoder: { revelSession: "legacy-session" },
-        });
-        expect(await Bun.file(authFilePath).exists()).toBe(false);
-    });
-
-    it("reports the authentication file path when the legacy JSON is invalid", async () => {
-        installMemoryAuthStore();
-        const authFilePath = await setTemporaryDataDirectory();
-        await Bun.write(authFilePath, "invalid json");
-
-        await expect(readAuth()).rejects.toThrow(
-            `Failed to parse authentication file "${authFilePath}".`,
-        );
-        await expect(Bun.file(authFilePath).text()).resolves.toBe("invalid json");
-    });
-
-    it("rejects legacy authentication files that do not match the schema", async () => {
-        installMemoryAuthStore();
-        const authFilePath = await setTemporaryDataDirectory();
-        await Bun.write(authFilePath, "[]");
-
-        await expect(readAuth()).rejects.toThrow(
-            "Saved authentication data must be a JSON object.",
-        );
-        await expect(Bun.file(authFilePath).text()).resolves.toBe("[]");
-    });
-
-    it("does not overwrite a malformed legacy file when saving credentials", async () => {
-        installMemoryAuthStore();
-        const authFilePath = await setTemporaryDataDirectory();
-        await Bun.write(authFilePath, "invalid json");
-
-        await expect(saveAuth("atcoder", { revelSession: "session" })).rejects.toThrow();
-        await expect(Bun.file(authFilePath).text()).resolves.toBe("invalid json");
-    });
-
-    it("rejects legacy credentials that are not strings", async () => {
-        installMemoryAuthStore();
-        const authFilePath = await setTemporaryDataDirectory();
-        await Bun.write(authFilePath, JSON.stringify({ atcoder: { revelSession: 42 } }));
-
-        await expect(readAuth()).rejects.toThrow(
-            'Saved credential "revelSession" for atcoder must be a string.',
-        );
-        await expect(Bun.file(authFilePath).exists()).resolves.toBe(true);
-    });
-
     it("falls back to the encrypted file store when the OS credential store fails", async () => {
-        const authFilePath = await setTemporaryDataDirectory();
+        const dataDirectory = await setTemporaryDataDirectory();
         const failingStore: AuthStore = {
             kind: "os",
             load: async () => {
@@ -184,14 +128,13 @@ describe("authentication data", () => {
 
         await saveAuth("atcoder", { revelSession: "session" });
 
-        const encryptedPath = `${authFilePath.slice(0, -"auth.json".length)}auth.enc`;
+        const encryptedPath = join(dataDirectory, "auth.enc");
         expect(await Bun.file(encryptedPath).exists()).toBe(true);
         await expect(readAuth()).resolves.toEqual({ atcoder: { revelSession: "session" } });
-        expect(await Bun.file(authFilePath).exists()).toBe(false);
     });
 
     it("prefers the encrypted file in auto mode once it exists", async () => {
-        const authFilePath = await setTemporaryDataDirectory();
+        await setTemporaryDataDirectory();
         // Disable the injected memory store so the default backend selection
         // logic actually runs.
         setAuthStoreForTesting(undefined);
@@ -204,39 +147,6 @@ describe("authentication data", () => {
         // credential store and report every service as logged out.
         await expect(readAuth()).resolves.toEqual({
             atcoder: { revelSession: "file-session" },
-        });
-        expect(await Bun.file(authFilePath).exists()).toBe(false);
-    });
-
-    it("migrates the legacy file into the encrypted file store when the OS store fails", async () => {
-        const authFilePath = await setTemporaryDataDirectory();
-        await Bun.write(
-            authFilePath,
-            JSON.stringify({ atcoder: { revelSession: "legacy-session" } }),
-        );
-        const failingStore: AuthStore = {
-            kind: "os",
-            load: async () => {
-                throw new Error("keyring unavailable");
-            },
-            set: async () => {
-                throw new Error("keyring unavailable");
-            },
-            remove: async () => {
-                throw new Error("keyring unavailable");
-            },
-            removeAll: async () => {
-                throw new Error("keyring unavailable");
-            },
-        };
-        setAuthStoreForTesting(failingStore);
-
-        await expect(readAuth()).resolves.toEqual({
-            atcoder: { revelSession: "legacy-session" },
-        });
-        expect(await Bun.file(authFilePath).exists()).toBe(false);
-        await expect(readAuth()).resolves.toEqual({
-            atcoder: { revelSession: "legacy-session" },
         });
     });
 });

@@ -4,9 +4,7 @@ import * as v from "valibot";
 import {
     createEncryptedFileAuthStore,
     createOsAuthStore,
-    deleteLegacyAuthFile,
     encryptedAuthFileExists,
-    readLegacyAuthFile,
     type AuthStore,
 } from "@/lib/auth-store";
 
@@ -99,55 +97,12 @@ function validateAuthData(data: unknown): AuthData {
     return auth;
 }
 
-/**
- * Moves the legacy plaintext `auth.json` into the active store, then deletes
- * the plaintext file. Runs on the first authentication access of each session;
- * the legacy file is kept when migration fails so no data is lost.
- */
-async function migrateLegacyAuthFile(store: AuthStore): Promise<void> {
-    const legacy = await readLegacyAuthFile();
-    if (legacy === undefined) {
-        return;
-    }
-
-    const credentials = validateAuthData(legacy);
-    for (const [provider, providerAuth] of Object.entries(credentials)) {
-        for (const [key, value] of Object.entries(providerAuth)) {
-            await store.set(provider, key, value);
-        }
-    }
-
-    const saved = validateAuthData(await store.load());
-    for (const [provider, providerAuth] of Object.entries(credentials)) {
-        for (const [key, value] of Object.entries(providerAuth)) {
-            if (saved[provider]?.[key] !== value) {
-                throw new Error(
-                    `Failed to verify the migrated credentials for ${provider}. The legacy authentication file was kept.`,
-                );
-            }
-        }
-    }
-
-    await deleteLegacyAuthFile();
-    consola.info("Migrated saved credentials from the legacy authentication file.");
-}
-
 type AuthStoreOperation<T> = (store: AuthStore) => Promise<T>;
 
-async function runWithAuthStore<T>(
-    operation: AuthStoreOperation<T>,
-    options: { migrate?: boolean } = {},
-): Promise<T> {
-    const run = async (store: AuthStore): Promise<T> => {
-        if (options.migrate !== false) {
-            await migrateLegacyAuthFile(store);
-        }
-        return await operation(store);
-    };
-
+async function runWithAuthStore<T>(operation: AuthStoreOperation<T>): Promise<T> {
     const primary = await resolveStore();
     try {
-        return await run(primary);
+        return await operation(primary);
     } catch (error) {
         if (primary.kind !== "os") {
             throw error;
@@ -159,7 +114,7 @@ async function runWithAuthStore<T>(
                 "The OS credential store is unavailable. Falling back to an encrypted file in the neoj data directory.",
             );
         }
-        return await run(await resolveStore(primary));
+        return await operation(await resolveStore(primary));
     }
 }
 
@@ -208,13 +163,7 @@ export async function removeAuth(providers: readonly string[]): Promise<void> {
 }
 
 export async function clearAuth(): Promise<void> {
-    // Remove the legacy plaintext file without migrating it: logging out must
-    // work even when the file is malformed.
-    await deleteLegacyAuthFile();
-    await runWithAuthStore(
-        async (store) => {
-            await store.removeAll();
-        },
-        { migrate: false },
-    );
+    await runWithAuthStore(async (store) => {
+        await store.removeAll();
+    });
 }
