@@ -5,18 +5,16 @@ import * as v from "valibot";
 import {
     appendBridgeFragment,
     bridgeJobPath,
+    bridgeOrigins,
     bridgePlatforms,
     bridgeResultPath,
     bridgeUserscriptPath,
     expectedUserscriptVersion,
     userscriptHeader,
-    type AtCoderBridgeJob,
+    type BridgeJob,
     type BridgePlatform,
     type BridgeResult,
 } from "./protocol";
-
-/** AtCoder is the only page allowed to read the loopback server. */
-const allowedOrigin = "https://atcoder.jp";
 
 const resultSchema = v.object({
     nonce: v.pipe(v.string(), v.minLength(1)),
@@ -70,7 +68,8 @@ export interface BridgeServer {
 export interface CreateBridgeServerOptions {
     script: string;
     /** Omit to serve only the userscript, for the install command. */
-    job?: AtCoderBridgeJob;
+    job?: BridgeJob;
+    /** Used when no job is provided; the job's own platform wins otherwise. */
     platform?: BridgePlatform;
     /** Called for every result, including the non-terminal `needs-interaction`. */
     onResult?: (result: BridgeResult) => void;
@@ -83,7 +82,8 @@ export interface CreateBridgeServerOptions {
  * The caller owns the deadline and must call `stop()`.
  */
 export function createBridgeServer(options: CreateBridgeServerOptions): BridgeServer {
-    const platform = options.platform ?? bridgePlatforms[0];
+    const platform = options.job?.platform ?? options.platform ?? bridgePlatforms[0];
+    const allowedOrigin = bridgeOrigins[platform];
     const jobPath = bridgeJobPath(platform);
     const resultPath = bridgeResultPath(platform);
     const scriptPath = bridgeUserscriptPath;

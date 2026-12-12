@@ -1,6 +1,12 @@
 import { randomBytes } from "node:crypto";
 
-import { bridgeProtocolVersion, type AtCoderBridgeJob, type BridgeResult } from "./protocol";
+import {
+    bridgeOrigins,
+    bridgeProtocolVersion,
+    type BridgeJob,
+    type BridgePlatform,
+    type BridgeResult,
+} from "./protocol";
 import { createBridgeServer, type BridgeServer } from "./server";
 import { userscriptSource } from "./userscript-asset";
 import { captureSubmissionBaseline, waitForNewSubmission } from "./verify";
@@ -17,18 +23,15 @@ export interface BridgeSubmission {
     submissionUrl: string;
 }
 
-export interface RunBridgeSubmissionOptions {
+interface RunBridgeSubmissionBase {
     source: string;
     problemUrl: string;
     /** The submission form URL, without the handshake fragment. */
     submitUrl: string;
-    contestId: string;
-    taskScreenName: string;
     languageId: string;
+    contestId: string;
     /** Seconds allowed for the whole exchange. */
     timeoutSeconds: number;
-    /** The saved AtCoder session, used only to verify the created submission. */
-    session: string | undefined;
     /** The CLI version shown in the page panel. */
     version: string;
     warn: (message: string) => void;
@@ -42,6 +45,22 @@ export interface RunBridgeSubmissionOptions {
         verifyTimeoutMs?: number;
     };
 }
+
+export interface RunAtCoderBridgeSubmissionOptions extends RunBridgeSubmissionBase {
+    platform: "atcoder";
+    taskScreenName: string;
+    /** The saved AtCoder session, used only to verify the created submission. */
+    session: string | undefined;
+}
+
+export interface RunCodeforcesBridgeSubmissionOptions extends RunBridgeSubmissionBase {
+    platform: "codeforces";
+    problemIndex: string;
+}
+
+export type RunBridgeSubmissionOptions =
+    | RunAtCoderBridgeSubmissionOptions
+    | RunCodeforcesBridgeSubmissionOptions;
 
 function defaultSleep(milliseconds: number): Promise<void> {
     return new Promise((resolve) => {
@@ -65,6 +84,33 @@ async function settlesWithin(
 
     await Promise.race([tracked, sleep(milliseconds)]);
     return settled;
+}
+
+function createJob(options: RunBridgeSubmissionOptions, nonce: string): BridgeJob {
+    const base = {
+        protocol: bridgeProtocolVersion,
+        version: options.version,
+        nonce,
+        source: options.source,
+        languageId: options.languageId,
+        problemUrl: options.problemUrl,
+        submitUrl: options.submitUrl,
+        contestId: options.contestId,
+    } as const;
+
+    if (options.platform === "atcoder") {
+        return {
+            ...base,
+            platform: "atcoder",
+            taskScreenName: options.taskScreenName,
+        };
+    }
+
+    return {
+        ...base,
+        platform: "codeforces",
+        problemIndex: options.problemIndex,
+    };
 }
 
 function describeTimeout(
@@ -96,18 +142,7 @@ export async function runBridgeSubmission(
     const sleep = options.dependencies?.sleep ?? defaultSleep;
     const createServer = options.dependencies?.createServer ?? createBridgeServer;
     const script = options.dependencies?.script ?? userscriptSource;
-    const job: AtCoderBridgeJob = {
-        protocol: bridgeProtocolVersion,
-        platform: "atcoder",
-        version: options.version,
-        nonce: randomBytes(16).toString("hex"),
-        source: options.source,
-        languageId: options.languageId,
-        problemUrl: options.problemUrl,
-        submitUrl: options.submitUrl,
-        contestId: options.contestId,
-        taskScreenName: options.taskScreenName,
-    };
+    const job = createJob(options, randomBytes(16).toString("hex"));
 
     let interactionPending = false;
     const server = createServer({
@@ -123,15 +158,18 @@ export async function runBridgeSubmission(
 
     try {
         // The baseline must be read before the browser can create a submission,
-        // otherwise polling would compare against the submission itself.
+        // otherwise polling would compare against the submission itself. Only
+        // AtCoder keeps a session the CLI can read the submission with.
         let baseline;
-        try {
-            baseline = await captureSubmissionBaseline({
-                problemUrl: options.problemUrl,
-                session: options.session,
-            });
-        } catch {
-            baseline = undefined;
+        if (options.platform === "atcoder") {
+            try {
+                baseline = await captureSubmissionBaseline({
+                    problemUrl: options.problemUrl,
+                    session: options.session,
+                });
+            } catch {
+                baseline = undefined;
+            }
         }
 
         const deadline = Date.now() + options.timeoutSeconds * 1000;
@@ -161,7 +199,8 @@ export async function runBridgeSubmission(
         }
 
         const reportedUrl =
-            result.submissionUrl !== undefined && isAtCoderUrl(result.submissionUrl)
+            result.submissionUrl !== undefined &&
+            isBridgeSubmissionUrl(result.submissionUrl, options.platform)
                 ? result.submissionUrl
                 : undefined;
         const fallbackUrl = reportedUrl ?? submissionsFallbackUrl(options);
@@ -182,15 +221,21 @@ export async function runBridgeSubmission(
     }
 }
 
-function isAtCoderUrl(value: string): boolean {
+/** Whether a reported URL belongs to the platform the job was prepared for. */
+export function isBridgeSubmissionUrl(value: string, platform: BridgePlatform): boolean {
     try {
-        return new URL(value).hostname === "atcoder.jp";
+        return new URL(value).origin === bridgeOrigins[platform];
     } catch {
         return false;
     }
 }
 
-/** The task's submissions list, used when the userscript reports no URL. */
+/** The platform page that lists the task's submissions, used when no URL is reported. */
 function submissionsFallbackUrl(options: RunBridgeSubmissionOptions): string {
-    return `https://atcoder.jp/contests/${options.contestId}/submissions/me?f.Task=${options.taskScreenName}`;
+    const origin = bridgeOrigins[options.platform];
+    if (options.platform === "atcoder") {
+        return `${origin}/contests/${options.contestId}/submissions/me?f.Task=${options.taskScreenName}`;
+    }
+
+    return `${origin}/contest/${options.contestId}/my`;
 }

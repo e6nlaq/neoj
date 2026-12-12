@@ -355,20 +355,27 @@
                     "description": "Open the submission page in the browser after a successful submit.",
                     "default": true
                 },
-                "clip": {
-                    "enum": ["never", "always", "fail"],
-                    "type": "string",
+                "fallback": {
+                    "anyOf": [
+                        {
+                            "const": false
+                        },
+                        {
+                            "enum": ["clip", "userscript", "userscript-clip"],
+                            "type": "string"
+                        }
+                    ],
                     "evenBetterToml": {
                         "docs": {
                             "enumValues": [
-                                "Never copy the submitted source to the clipboard.",
-                                "Copy the source to the clipboard after the presubmit command, then submit it.",
-                                "Copy the source to the clipboard only when submitting fails."
+                                "Copy the source for a manual browser submission.",
+                                "Submit through the neoj userscript installed in your browser.",
+                                "Try the userscript first, then copy the source when it cannot submit."
                             ]
                         }
                     },
-                    "description": "When neoj submit copies the source to the clipboard.",
-                    "default": "never"
+                    "description": "How neoj handles platforms that block automated submission (AtCoder outside a contest window or behind Turnstile, and Codeforces): \"clip\" copies the source for a manual browser submission, \"userscript\" submits through the neoj userscript in your browser, \"userscript-clip\" tries the userscript and copies the source when it cannot submit, and false attempts the normal submission anyway.",
+                    "default": "clip"
                 },
                 "preview_lines": {
                     "type": "integer",
@@ -393,27 +400,6 @@
                     "description": "Refuse to submit a source that exceeds the platform's documented size limit. Set it to false when a platform changes its limit before neoj updates it; --ignore-limit does the same for one run.",
                     "default": true
                 },
-                "atcoder_fallback": {
-                    "anyOf": [
-                        {
-                            "type": "boolean"
-                        },
-                        {
-                            "enum": ["clip", "userscript"],
-                            "type": "string"
-                        }
-                    ],
-                    "evenBetterToml": {
-                        "docs": {
-                            "enumValues": [
-                                "Copy the source for a browser submission instead (following submit.clip).",
-                                "Submit through the neoj userscript installed in your browser."
-                            ]
-                        }
-                    },
-                    "description": "How neoj handles the Turnstile gate on AtCoder outside a contest window: \"clip\" copies the text for a browser submission (following submit.clip), \"userscript\" submits through the neoj userscript in your browser, and false attempts the submission anyway. true is an alias of \"clip\". The fallback applies when the recorded contest window has ended or has not started yet, the contest is permanent (ends in 3000), or the contest is an AtCoder Daily Training contest.",
-                    "default": "clip"
-                },
                 "browser_timeout": {
                     "type": "integer",
                     "minimum": 1,
@@ -428,12 +414,11 @@
                 "confirm": true,
                 "wait": 3,
                 "open": true,
-                "clip": "never",
                 "preview_lines": 5,
                 "presubmit_timeout": 30,
                 "presubmit_output_limit": 8,
                 "check_limit": true,
-                "atcoder_fallback": "clip",
+                "fallback": "clip",
                 "browser_timeout": 120
             }
         },

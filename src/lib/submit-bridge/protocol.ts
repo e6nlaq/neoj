@@ -1,47 +1,71 @@
 /**
- * The wire format between the neoj CLI and the userscript that runs on
- * AtCoder. Keeping the paths platform-scoped leaves room for other platforms
+ * The wire format between the neoj CLI and the userscript that runs in the
+ * browser. Keeping the paths platform-scoped leaves room for adding a platform
  * without changing the shared parts: the token, single-use job, and CORS rules.
  */
+
+import { version } from "../../../package.json";
 
 /** Bumped when the job or result shape changes incompatibly. */
 export const bridgeProtocolVersion = 1;
 
 /** Platforms that can hand a submission to a userscript. */
-export const bridgePlatforms = ["atcoder"] as const;
+export const bridgePlatforms = ["atcoder", "codeforces"] as const;
 
 export type BridgePlatform = (typeof bridgePlatforms)[number];
 
-import { version } from "../../../package.json";
+/** The page origin each bridge platform runs on. */
+export const bridgeOrigins: Record<BridgePlatform, string> = {
+    atcoder: "https://atcoder.jp",
+    codeforces: "https://codeforces.com",
+};
+
+/** The header the userscript uses to announce its version. */
+export const userscriptHeader = "x-neoj-userscript";
 
 /**
- * The header the userscript uses to announce its version.
+ * The header the CLI uses to reject an outdated userscript.
  *
  * The script is released with the CLI, so it announces the CLI version and the
  * server rejects a script installed by another release.
  */
-export const userscriptHeader = "x-neoj-userscript";
-
-/** The header the CLI uses to reject an outdated userscript. */
 export const expectedUserscriptVersion = version;
 
-/** One submission the browser should perform. */
-export interface AtCoderBridgeJob {
+/** Fields every bridge job carries. */
+interface BridgeJobBase {
     protocol: typeof bridgeProtocolVersion;
-    platform: "atcoder";
     /** The neoj version, shown in the page panel. */
     version: string;
     /** Random value the userscript must echo back with its result. */
     nonce: string;
     source: string;
-    /** The `data.LanguageId` value to select on the form. */
+    /** The language ID the platform's submission form expects. */
     languageId: string;
     problemUrl: string;
     /** The submission form URL, without the handshake fragment. */
     submitUrl: string;
     contestId: string;
+}
+
+/** One submission the browser should perform on AtCoder. */
+export interface AtCoderBridgeJob extends BridgeJobBase {
+    platform: "atcoder";
+    /** The `data.LanguageId` value to select on the form. */
+    languageId: string;
+    /** The `data.TaskScreenName` value the form posts. */
     taskScreenName: string;
 }
+
+/** One submission the browser should perform on Codeforces. */
+export interface CodeforcesBridgeJob extends BridgeJobBase {
+    platform: "codeforces";
+    /** The `programTypeId` value to select on the form. */
+    languageId: string;
+    /** The `submittedProblemIndex` value to select on the form. */
+    problemIndex: string;
+}
+
+export type BridgeJob = AtCoderBridgeJob | CodeforcesBridgeJob;
 
 export type BridgeResultStatus = "submitted" | "needs-interaction" | "failed";
 

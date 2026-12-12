@@ -38,22 +38,19 @@ export const showStderrModes = ["always", "failure", "never"] as const;
 
 export type ShowStderrMode = (typeof showStderrModes)[number];
 
-/** When `neoj submit` copies the source to the clipboard. */
-export const submitClipModes = ["never", "always", "fail"] as const;
-
-export type SubmitClipMode = (typeof submitClipModes)[number];
-
 /**
- * How `neoj submit` handles the Turnstile gate on AtCoder outside a contest
- * window. `"clip"` copies the source for a browser submission, `"userscript"`
- * hands it to the neoj userscript running in the browser instead.
+ * How `neoj submit` handles a platform that blocks automated submission.
+ *
+ * `"clip"` copies the source for a manual browser submission, `"userscript"`
+ * hands it to the neoj userscript in the browser, and `"userscript-clip"` tries
+ * the userscript but copies the source when the bridge is unavailable or fails.
  */
-export const atCoderFallbackModes = ["clip", "userscript"] as const;
+export const fallbackModes = ["clip", "userscript", "userscript-clip"] as const;
 
-export type AtCoderFallbackMode = (typeof atCoderFallbackModes)[number];
+export type FallbackMode = (typeof fallbackModes)[number];
 
-/** A stored `submit.atcoder_fallback` value; `true` is the old spelling of `"clip"`. */
-export type AtCoderFallbackSetting = AtCoderFallbackMode | boolean;
+/** A stored `submit.fallback` value; `false` attempts the submission anyway. */
+export type FallbackSetting = FallbackMode | false;
 
 const aliasNameSchema = v.pipe(
     v.string(),
@@ -594,23 +591,25 @@ export const configSchema = v.pipe(
                         ),
                         true,
                     ),
-                    clip: v.optional(
+                    fallback: v.optional(
                         v.pipe(
-                            v.picklist(submitClipModes),
+                            v.union([v.literal(false), v.picklist(fallbackModes)]),
                             v.metadata({
                                 evenBetterToml: {
                                     docs: {
                                         enumValues: [
-                                            "Never copy the submitted source to the clipboard.",
-                                            "Copy the source to the clipboard after the presubmit command, then submit it.",
-                                            "Copy the source to the clipboard only when submitting fails.",
+                                            "Copy the source for a manual browser submission.",
+                                            "Submit through the neoj userscript installed in your browser.",
+                                            "Try the userscript first, then copy the source when it cannot submit.",
                                         ],
                                     },
                                 },
                             }),
-                            v.description("When neoj submit copies the source to the clipboard."),
+                            v.description(
+                                'How neoj handles platforms that block automated submission (AtCoder outside a contest window or behind Turnstile, and Codeforces): "clip" copies the source for a manual browser submission, "userscript" submits through the neoj userscript in your browser, "userscript-clip" tries the userscript and copies the source when it cannot submit, and false attempts the normal submission anyway.',
+                            ),
                         ),
-                        "never",
+                        "clip",
                     ),
                     preview_lines: v.optional(
                         v.pipe(
@@ -651,25 +650,6 @@ export const configSchema = v.pipe(
                         ),
                         true,
                     ),
-                    atcoder_fallback: v.optional(
-                        v.pipe(
-                            v.union([v.boolean(), v.picklist(atCoderFallbackModes)]),
-                            v.metadata({
-                                evenBetterToml: {
-                                    docs: {
-                                        enumValues: [
-                                            "Copy the source for a browser submission instead (following submit.clip).",
-                                            "Submit through the neoj userscript installed in your browser.",
-                                        ],
-                                    },
-                                },
-                            }),
-                            v.description(
-                                'How neoj handles the Turnstile gate on AtCoder outside a contest window: "clip" copies the text for a browser submission (following submit.clip), "userscript" submits through the neoj userscript in your browser, and false attempts the submission anyway. true is an alias of "clip". The fallback applies when the recorded contest window has ended or has not started yet, the contest is permanent (ends in 3000), or the contest is an AtCoder Daily Training contest.',
-                            ),
-                        ),
-                        "clip",
-                    ),
                     browser_timeout: v.optional(
                         v.pipe(
                             v.number(),
@@ -688,12 +668,11 @@ export const configSchema = v.pipe(
                 confirm: true,
                 wait: 3,
                 open: true,
-                clip: "never",
                 preview_lines: 5,
                 presubmit_timeout: 30,
                 presubmit_output_limit: 8,
                 check_limit: true,
-                atcoder_fallback: "clip",
+                fallback: "clip",
                 browser_timeout: 120,
             },
         ),

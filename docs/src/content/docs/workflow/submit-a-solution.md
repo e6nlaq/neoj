@@ -122,7 +122,7 @@ The confirmation prompt, the wait, and the browser behavior come from the
 confirm = true
 wait = 3
 open = true
-clip = "never"
+fallback = "clip"
 preview_lines = 5
 check_limit = true
 ```
@@ -187,8 +187,8 @@ Copying src/main.cpp (languages.cpp, blank workspace)
 Copied the source to the clipboard for manual submission.
 ```
 
-`submit.clip` does not apply here: the copy always happens, and a clipboard that
-is unavailable stops the command with exit status `1`. There is no
+The fallback setting does not apply here: the copy always happens, and a
+clipboard that is unavailable stops the command with exit status `1`. There is no
 confirmation prompt, wait, login, language-ID lookup, or platform size check.
 `--wait`, `--no-wait`, `--open`, `--no-open`, and `--yes` are ignored, and
 `--platform-language` is rejected because a blank workspace has no platform.
@@ -207,29 +207,33 @@ the clipboard. It ignores `--wait`, `--no-wait`, `--open`, `--no-open`, and
 `--yes`, and cannot be combined with `--platform-language`. In a blank
 workspace it prints the `Copying` preview and leaves the clipboard unchanged.
 
-## Keep a copy in the clipboard
-
-`submit.clip` controls whether the submitted text is copied to the clipboard:
-
-```toml
-[submit]
-clip = "never"   # default
-# clip = "always"  # copy after presubmit, then submit
-# clip = "fail"    # copy only when submitting fails
-```
-
-`"always"` still submits when the clipboard is unavailable; it only warns.
-`"fail"` is useful when automatic submission is blocked, because the text is
-ready to paste into the browser form. The command still exits with `1` in that
-case. In a blank workspace the source is always copied and `submit.clip` is
-ignored, because copying is the whole operation.
-
 ## When automatic submission is blocked
 
 AtCoder applies Cloudflare/Turnstile to submissions outside a contest window, so
-automation is only reliable inside one. By default (`submit.atcoder_fallback =
-"clip"`), `neoj submit` does not even try when the problem is very likely
-blocked:
+automation is only reliable inside one. Codeforces answers every automated POST
+with a redirect to `/`, so `neoj submit` never posts to it directly.
+
+`submit.fallback` decides what happens on those platforms. yukicoder and ShareOJ
+accept submissions through their APIs, so the fallback never applies to them.
+
+```toml
+[submit]
+fallback = "clip"  # default: copy the source for a manual browser submission
+# fallback = "userscript"       # submit through the neoj userscript
+# fallback = "userscript-clip"  # try the userscript, then copy when it cannot submit
+# fallback = false              # attempt the normal submission anyway
+```
+
+`"clip"` and `"userscript-clip"` copy the source to the clipboard and exit with
+`1`, so the text is ready to paste into the browser form. `"userscript"` opens
+the submission page with a one-time token and lets the script post the form; it
+never copies. `"userscript-clip"` copies the source only when the exchange fails,
+so it is the safest default once the script is installed.
+
+### AtCoder
+
+With the default (`submit.fallback = "clip"`), `neoj submit` does not even try
+when the problem is very likely blocked:
 
 - the recorded contest window has ended,
 - the contest has not started yet,
@@ -237,10 +241,9 @@ blocked:
 - the contest ID starts with `adt_` (AtCoder Daily Training).
 
 The command still runs the presubmit command and prints the preview, then it
-copies the text to the clipboard when `submit.clip` is not `"never"` and exits
-with `1`; open the problem's submit page in your browser and paste it. Set
-`submit.atcoder_fallback = false` to attempt the submission inside a known
-window anyway.
+copies the text to the clipboard and exits with `1`; open the problem's submit
+page in your browser and paste it. Set `submit.fallback = false` to attempt the
+submission inside a known window anyway.
 
 When the fallback does not apply, `neoj submit` only warns before submitting:
 
@@ -249,31 +252,31 @@ When the fallback does not apply, `neoj submit` only warns before submitting:
 - when the submission page contains a Turnstile challenge.
 
 If AtCoder rejects the request, the error includes the submission page URL; open
-it in your browser and submit from there. `submit.clip = "fail"` keeps the text
-ready to paste in that case.
+it in your browser and submit from there, or use the userscript fallback.
+
+### Codeforces
+
+Codeforces rejects every automated POST, so `neoj submit` can never post to it
+directly. With `submit.fallback = false` the command prints the submission page
+and exits with `1`; otherwise it follows the fallback above and copies the source
+or submits from your browser. `--dry-run` still shows the preview. Downloads,
+samples, languages, and session checks work as usual. Gym and group problems are
+not supported.
 
 ### Submit through the browser userscript
 
-`submit.atcoder_fallback = "userscript"` (or `--browser` for one run) submits
-these problems from your own browser instead of copying the source. Install the
-script once with `neoj userscript install`, sign in to the target platform in
-the browser, complete the Turnstile challenge, and let the script post the form
-once. Browser sign-in is separate from the login session saved by `neoj login`;
-even if the CLI is logged in, the browser must have its own active login
-session. neoj never solves or bypasses Turnstile. See
+`submit.fallback = "userscript"` or `"userscript-clip"` (or `--browser` for one
+run) submits these problems from your own browser instead of copying the source.
+Install the script once with `neoj userscript install`, sign in to the target
+platform in the browser, complete any Turnstile challenge, and let the script
+post the form once. Browser sign-in is separate from the login session saved by
+`neoj login`; even if the CLI is logged in, the browser must have its own active
+login session. neoj never solves or bypasses Turnstile. See
 [Browser userscript](../userscript/) for installation, the submission handshake,
 `submit.browser_timeout`, and troubleshooting.
 
 yukicoder accepts submissions through the same API as its web form, so no contest
 window is recorded or required.
-
-Codeforces answers every automated POST with a redirect to `/`: the submission
-form sits behind a Cloudflare check that rejects non-browser clients, so
-`neoj submit` does not post to Codeforces. The command prints the submission page
-and asks you to submit from the browser; `--dry-run` still shows the preview, and
-`submit.clip` (for example `"always"`) keeps the source ready to paste. Downloads,
-samples, languages, and session checks work as usual. Gym and group problems are
-not supported.
 
 ShareOJ submissions use the official API with the login from
 `neoj login shareoj`. A problem downloaded from a contest URL is submitted

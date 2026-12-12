@@ -74,13 +74,7 @@ export async function generateUserscriptAsset(
 
 if (import.meta.main) {
     const repositoryRoot = resolve(import.meta.dir, "..");
-    const userscriptFile = join(
-        repositoryRoot,
-        "src",
-        "assets",
-        "userscript",
-        "neoj-atcoder.user.js",
-    );
+    const userscriptFile = join(repositoryRoot, "src", "assets", "userscript", "neoj.user.js");
     const outputFile = join(repositoryRoot, "src", "lib", "submit-bridge", "userscript-asset.ts");
     const cliVersion = (
         (await Bun.file(join(repositoryRoot, "package.json")).json()) as {

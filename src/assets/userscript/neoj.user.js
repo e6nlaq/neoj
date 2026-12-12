@@ -6,6 +6,8 @@
 // @description:ja neoj CLIとブラウザを連携し、自動化を支援します。
 // @match        https://atcoder.jp/contests/*/submit*
 // @match        https://atcoder.jp/contests/*/submissions*
+// @match        https://codeforces.com/contest/*/submit
+// @match        https://codeforces.com/contest/*/my
 // @run-at       document-idle
 // @grant        none
 // @noframes
@@ -18,16 +20,30 @@
     const PROTOCOL = 1;
     const HANDSHAKE = /^#neoj=(\d{1,5})\.([0-9a-f]{32})$/;
     const PENDING_KEY = "neoj.bridge.pending";
-    const SUBMISSIONS_PATH = /^\/contests\/([^/]+)\/submissions(?:\/|$)/;
-    const SUBMIT_PATH = /^\/contests\/([^/]+)\/submit\/?$/;
     const TURNSTILE_SELECTOR = 'input[name="cf-turnstile-response"]';
     const TURNSTILE_FIRST_WAIT_MS = 60_000;
     const TURNSTILE_SECOND_WAIT_MS = 50_000;
 
     // One script serves every platform with a bridge; the host selects the
-    // platform-scoped job and result endpoints.
+    // platform-scoped job and result endpoints and the page adapter below.
     const PLATFORM_BY_HOST = {
         "atcoder.jp": "atcoder",
+        "codeforces.com": "codeforces",
+    };
+
+    const LANGUAGE_SELECTOR = {
+        atcoder: 'select[name="data.LanguageId"]',
+        codeforces: 'select[name="programTypeId"]',
+    };
+
+    const SUBMIT_PATH = {
+        atcoder: /^\/contests\/([^/]+)\/submit\/?$/,
+        codeforces: /^\/contest\/(\d+)\/submit\/?$/,
+    };
+
+    const SUBMISSIONS_PATH = {
+        atcoder: /^\/contests\/([^/]+)\/submissions(?:\/|$)/,
+        codeforces: /^\/contest\/(\d+)\/(?:my|submissions)\/?$/,
     };
 
     const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -90,17 +106,22 @@
     }
 
     function describePage() {
-        const submit = SUBMIT_PATH.exec(location.pathname);
-        if (submit !== null) {
-            const query = new URLSearchParams(location.search);
-            return {
-                kind: "submit",
-                contestId: submit[1],
-                taskScreenName: query.get("taskScreenName") ?? "",
-            };
+        const platform = currentPlatform();
+        if (platform === undefined) {
+            return undefined;
         }
 
-        const submissions = SUBMISSIONS_PATH.exec(location.pathname);
+        const submit = SUBMIT_PATH[platform].exec(location.pathname);
+        if (submit !== null) {
+            const page = { kind: "submit", contestId: submit[1] };
+            if (platform === "atcoder") {
+                const query = new URLSearchParams(location.search);
+                page.taskScreenName = query.get("taskScreenName") ?? "";
+            }
+            return page;
+        }
+
+        const submissions = SUBMISSIONS_PATH[platform].exec(location.pathname);
         if (submissions !== null) {
             return { kind: "submissions", contestId: submissions[1] };
         }
@@ -177,7 +198,7 @@
         return await response.json();
     }
 
-    function writeSource(source) {
+    function writeAtCoderSource(source) {
         const editorElement = document.getElementById("editor");
         const textarea = document.getElementById("plain-textarea");
         const ace = window.ace;
@@ -202,25 +223,125 @@
         }
     }
 
+    function writeCodeforcesSource(source) {
+        const textarea = document.querySelector(
+            'textarea[name="source"], textarea#sourceCodeTextArea',
+        );
+        if (textarea === null) {
+            return;
+        }
+
+        textarea.value = source;
+        textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+
+    function writeSource(platform, source) {
+        if (platform === "atcoder") {
+            writeAtCoderSource(source);
+        } else {
+            writeCodeforcesSource(source);
+        }
+    }
+
     function selectLanguage(platform, languageId) {
-        const select = document.querySelector('select[name="data.LanguageId"]');
+        const select = document.querySelector(LANGUAGE_SELECTOR[platform]);
         if (select === null) {
             throw new Error("neoj: The submission form has no language selector.");
         }
 
+        selectValue(select, languageId, `languages.<key>.submit.${platform}`);
+    }
+
+    function selectProblemIndex(problemIndex) {
+        const select = document.querySelector('select[name="submittedProblemIndex"]');
+        if (select === null) {
+            return;
+        }
+
+        selectValue(select, problemIndex, "the problem index");
+    }
+
+    function selectValue(select, value, source) {
         const options = Array.from(select.options);
-        if (!options.some((option) => option.value === languageId)) {
+        if (!options.some((option) => option.value === value)) {
             const available = options
                 .slice(0, 50)
                 .map((option) => `  ${option.value}: ${option.textContent.trim()}`)
                 .join("\n");
             throw new Error(
-                `neoj: Language ID "${languageId}" is not offered by the submission form. Set languages.<key>.submit.${platform} to one of:\n${available}`,
+                `neoj: "${value}" is not offered by the submission form's ${select.name} field. Set ${source} to one of:\n${available}`,
             );
         }
 
-        select.value = languageId;
+        select.value = value;
         select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
+    function findForm(platform) {
+        if (platform === "atcoder") {
+            return document.getElementById("submit")?.form ?? document.querySelector("form");
+        }
+
+        return (
+            document.querySelector("form.submit-form") ??
+            document.querySelector('form[action*="/submit"]') ??
+            document.querySelector("form")
+        );
+    }
+
+    /**
+     * Resolve the URL the form posts to.
+     *
+     * The Codeforces form contains a control named `action`, and the form's
+     * named getter shadows the `action` property, so `form.action` would return
+     * that `<input>` instead of the URL. Read the attribute to avoid it.
+     */
+    function formAction(form) {
+        const attribute = form.getAttribute("action");
+        const target = attribute === null || attribute === "" ? location.href : attribute;
+        return new URL(target, location.href).href;
+    }
+
+    /**
+     * Build the body the form would post.
+     *
+     * AtCoder accepts a plain `application/x-www-form-urlencoded` copy of its
+     * form. Codeforces keeps the source in a file input in the current layout
+     * and in a `source` field in the older one, so the Codeforces body sends the
+     * text in `source` and drops the empty file part.
+     */
+    function buildRequestBody(platform, form, job) {
+        const data = new FormData(form);
+        if (platform === "atcoder") {
+            data.set("data.LanguageId", job.languageId);
+            data.set("data.TaskScreenName", job.taskScreenName);
+            data.set("sourceCode", job.source);
+        } else {
+            data.set("submittedProblemIndex", job.problemIndex);
+            data.set("programTypeId", job.languageId);
+            data.set("contestId", job.contestId);
+            data.set("source", job.source);
+            data.set("sourceCodeConfirmed", "true");
+            data.set("action", "submitSolutionFormSubmitted");
+            data.delete("sourceFile");
+        }
+
+        const body = new URLSearchParams();
+        for (const [key, value] of data) {
+            if (typeof value === "string") {
+                body.append(key, value);
+            }
+        }
+
+        return body;
+    }
+
+    function pageMatchesJob(platform, page, job) {
+        if (platform === "atcoder") {
+            return job.contestId === page.contestId && job.taskScreenName === page.taskScreenName;
+        }
+
+        return job.contestId === page.contestId;
     }
 
     async function waitForTurnstile(timeoutMs, isCancelled) {
@@ -269,7 +390,7 @@
 
         try {
             const job = await requestJob(port, platform, token);
-            if (job.protocol !== PROTOCOL) {
+            if (job.protocol !== PROTOCOL || job.platform !== platform) {
                 throw new Error(
                     'neoj: This userscript is out of date. Reinstall it with "neoj userscript install".',
                 );
@@ -280,15 +401,18 @@
             if (page === undefined || page.kind !== "submit") {
                 throw new Error("neoj: This tab is not a submission page.");
             }
-            if (job.contestId !== page.contestId || job.taskScreenName !== page.taskScreenName) {
+            if (!pageMatchesJob(platform, page, job)) {
                 throw new Error(
                     'neoj: The open submission page does not match the problem neoj prepared. Run "neoj submit" again.',
                 );
             }
 
             panel.set("neoj: Setting the language and source...");
+            if (platform === "codeforces") {
+                selectProblemIndex(job.problemIndex);
+            }
             selectLanguage(platform, job.languageId);
-            writeSource(job.source);
+            writeSource(platform, job.source);
 
             panel.set("neoj: Waiting for the Turnstile challenge...");
             let state = await waitForTurnstile(TURNSTILE_FIRST_WAIT_MS, () => cancelled);
@@ -310,26 +434,23 @@
                 throw new Error("neoj: Turnstile was not completed, so nothing was submitted.");
             }
 
-            const form = document.getElementById("submit")?.form ?? document.querySelector("form");
+            const form = findForm(platform);
             if (form === null || form === undefined) {
                 throw new Error("neoj: The submission form was not found.");
             }
-
-            const data = new FormData(form);
-            data.set("data.LanguageId", job.languageId);
-            data.set("data.TaskScreenName", job.taskScreenName);
-            data.set("sourceCode", job.source);
+            const body = buildRequestBody(platform, form, job);
+            const action = formAction(form);
 
             panel.set("neoj: Submitting...");
             writePending({ port, token, nonce });
-            const response = await fetch(form.action, {
+            const response = await fetch(action, {
                 method: "POST",
                 headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                body: new URLSearchParams(data),
+                body,
                 credentials: "same-origin",
             });
 
-            const finalPath = new URL(response.url || form.action, location.origin).pathname;
+            const finalPath = new URL(response.url || action, location.origin).pathname;
             if (!response.ok || /\/submit\/?$/u.test(finalPath)) {
                 clearPending();
                 throw new Error(
@@ -339,7 +460,7 @@
 
             panel.set("neoj: Submitted.");
             panel.hideCancel();
-            location.href = response.url || form.action;
+            location.href = response.url || action;
         } catch (error) {
             panel.hideCancel();
             const message = error instanceof Error ? error.message : String(error);
@@ -350,21 +471,13 @@
         }
     }
 
-    async function reportSubmission(pending) {
-        clearPending();
-        const platform = currentPlatform();
-        const page = describePage();
-        if (platform === undefined || page === undefined || page.kind !== "submissions") {
-            return;
-        }
-
+    function findAtCoderSubmissionUrl(contestId) {
         let submissionUrl = location.href;
-        const ownSubmission = new RegExp(
-            `^/contests/${page.contestId}/submissions/\\d+$`,
-            "u",
-        ).test(location.pathname);
+        const ownSubmission = new RegExp(`^/contests/${contestId}/submissions/\\d+$`, "u").test(
+            location.pathname,
+        );
         if (!ownSubmission) {
-            const pattern = new RegExp(`^/contests/${page.contestId}/submissions/(\\d+)$`, "u");
+            const pattern = new RegExp(`^/contests/${contestId}/submissions/(\\d+)$`, "u");
             for (const anchor of document.querySelectorAll("a[href]")) {
                 const href = anchor.getAttribute("href") ?? "";
                 if (pattern.test(href)) {
@@ -373,6 +486,32 @@
                 }
             }
         }
+
+        return submissionUrl;
+    }
+
+    function findCodeforcesSubmissionUrl(contestId) {
+        const row = document.querySelector("tr[data-submission-id]");
+        const id = row?.getAttribute("data-submission-id") ?? "";
+        if (/^\d+$/u.test(id)) {
+            return `https://codeforces.com/contest/${contestId}/submission/${id}`;
+        }
+
+        return location.href;
+    }
+
+    async function reportSubmission(pending) {
+        clearPending();
+        const platform = currentPlatform();
+        const page = describePage();
+        if (platform === undefined || page === undefined || page.kind !== "submissions") {
+            return;
+        }
+
+        const submissionUrl =
+            platform === "atcoder"
+                ? findAtCoderSubmissionUrl(page.contestId)
+                : findCodeforcesSubmissionUrl(page.contestId);
 
         await report(pending.port, platform, pending.token, {
             nonce: pending.nonce,

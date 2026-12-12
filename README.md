@@ -51,14 +51,14 @@ contest download. AtCoder Problems virtual contests are listed by their
 problems `1` through `N` in the site's order. AOJ support is download-only
 for now: samples can be fetched, but contest listings, submissions, and sessions
 are not implemented yet. Codeforces accepts no automated submissions
-(Cloudflare redirects every POST), so `neoj submit` points to the browser page
-instead.
+(Cloudflare redirects every POST), so `neoj submit` copies the source or uses the
+browser userscript, following `submit.fallback`.
 
-AtCoder submissions outside a contest window can go through the bundled browser
-userscript instead of the clipboard: run `neoj userscript install`, then set
-`submit.atcoder_fallback = "userscript"`. The script fills the real submission
-form and waits for the Turnstile challenge you complete in the browser; neoj
-never solves or bypasses it. See
+Submission automation can go through the bundled browser userscript instead of
+the clipboard: run `neoj userscript install`, then set
+`submit.fallback = "userscript-clip"`. The script fills the real submission form
+on AtCoder and Codeforces and waits for the Turnstile challenge you complete in
+the browser; neoj never solves or bypasses it. See
 [Browser userscript](https://e6nlaq.github.io/neoj/workflow/userscript/).
 
 ## API client

@@ -73,7 +73,7 @@ for (const { path, manifest } of manifests) {
 
 // The bundled userscript ships with the CLI and reports the CLI version to the
 // bridge server, so its metadata and runtime constant move with the packages.
-const userscriptPath = join(repositoryRoot, "src", "assets", "userscript", "neoj-atcoder.user.js");
+const userscriptPath = join(repositoryRoot, "src", "assets", "userscript", "neoj.user.js");
 const userscript = await Bun.file(userscriptPath).text();
 const metadataVersion = /^(\/\/ @version\s+)\S+$/mu;
 const runtimeVersion = /^(\s*const VERSION = ")[^"]+(";$)/mu;

@@ -70,7 +70,7 @@ export async function installUserscript(options: InstallUserscriptOptions = {}):
                 "",
                 "Install the script in your userscript manager, then enable the browser bridge:",
                 "  [submit]",
-                '  atcoder_fallback = "userscript"',
+                '  fallback = "userscript-clip"',
                 "",
             ].join("\n"),
         );

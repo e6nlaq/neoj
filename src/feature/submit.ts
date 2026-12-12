@@ -39,12 +39,7 @@ import {
     type TestLanguage,
 } from "@/lib/judge/test-runner";
 import { isPlatformName, type PlatformName } from "@/lib/platform";
-import {
-    loadConfig,
-    type AtCoderFallbackSetting,
-    type Config,
-    type SubmitClipMode,
-} from "@/lib/project/config";
+import { loadConfig, type Config, type FallbackSetting } from "@/lib/project/config";
 import type { ProblemMetadata } from "@/lib/project/problem-metadata";
 import { blankPlatformName, readProblemMetadata } from "@/lib/project/problem-metadata";
 import { requireInitializedProject } from "@/lib/project/project";
@@ -511,41 +506,40 @@ export function describeAtCoderFallback(reason: AtCoderFallbackReason): string {
     }
 }
 
-/** What `neoj submit` does when AtCoder gates the submission with Turnstile. */
-export type AtCoderFallbackPlan = "attempt" | "clip" | "userscript";
+/** What `neoj submit` does when the platform blocks automated submission. */
+export type FallbackPlan = "attempt" | "clip" | "userscript" | "userscript-clip";
 
 /**
  * Resolve the configured fallback and the `--browser` / `--no-browser` flags.
  *
- * `true` is the old spelling of `"clip"`, so an existing `atcoder_fallback =
- * true` keeps copying the source for a manual submission.
+ * `false` attempts the normal submission, `"clip"` copies the text for a manual
+ * submission, `"userscript"` hands the text to the browser userscript, and
+ * `"userscript-clip"` does the same but copies the text when the bridge fails.
  */
-export function resolveAtCoderFallbackPlan(
-    setting: AtCoderFallbackSetting,
+export function resolveFallbackPlan(
+    setting: FallbackSetting,
     browser: boolean | undefined,
-): AtCoderFallbackPlan {
+): FallbackPlan {
     if (browser === true) {
         return "userscript";
     }
     if (browser === false) {
         return setting === false ? "attempt" : "clip";
     }
-    if (setting === false) {
-        return "attempt";
-    }
 
-    return setting === true ? "clip" : setting;
+    return setting === false ? "attempt" : setting;
 }
 
 /**
- * The AtCoder language ID for the browser bridge.
+ * Resolve the language ID the userscript must select in the submission form.
  *
- * The bridge does not contact AtCoder from the CLI, so it cannot list the
+ * The bridge does not contact the platform from the CLI, so it cannot list the
  * available languages; the userscript validates the ID against the form and
  * reports the options when it is wrong.
  */
 export function resolveBridgeLanguageId(
     language: Pick<TestLanguage, "key" | "submit">,
+    platform: "atcoder" | "codeforces",
     platformLanguage: string | undefined,
 ): string {
     const explicit = platformLanguage?.trim();
@@ -553,27 +547,23 @@ export function resolveBridgeLanguageId(
         return explicit;
     }
 
-    const configured = language.submit.atcoder?.trim();
+    const configured = language.submit[platform]?.trim();
     if (configured !== undefined && configured !== "") {
         return configured;
     }
 
+    const submitPage = platform === "atcoder" ? "AtCoder" : "Codeforces";
     throw new Error(
-        `languages.${language.key}.submit.atcoder is not set. Set it to the AtCoder language ID shown on the submission page, or pass --platform-language.`,
+        `languages.${language.key}.submit.${platform} is not set. Set it to the ${submitPage} language ID shown on the submission page, or pass --platform-language.`,
     );
 }
 
-/** Copy the text to submit to the clipboard, following `submit.clip`. */
+/** Copy the text to submit to the clipboard for a manual browser submission. */
 async function copyForBrowserSubmission(
     content: string,
-    clip: SubmitClipMode,
     warn: (message: string) => void,
     dependencies: SubmitDependencies,
 ): Promise<void> {
-    if (clip === "never") {
-        return;
-    }
-
     const copied = await (dependencies.copyToClipboard ?? copyToClipboard)(content);
     if (copied) {
         warn("Copied the source to the clipboard so you can submit it in the browser.");
@@ -599,16 +589,15 @@ async function createDefaultTarget(
 }
 
 /**
- * Why `neoj submit` cannot post to Codeforces.
+ * Why `neoj submit` cannot post to Codeforces on its own.
  *
  * Codeforces answers every automated POST with a redirect to `/`: the form is
  * gated by Cloudflare, which also rejects a browser `User-Agent` from clients
- * it does not trust. Submitting therefore stays in the browser, and the command
- * only names the page to open.
+ * it does not trust. The userscript in the browser can post the form instead.
  */
 export function describeCodeforcesSubmitUnavailable(problemUrl: string): string {
     const submitUrl = buildCodeforcesSubmitUrl(extractCodeforcesProblemRoute(problemUrl)).href;
-    return `Codeforces rejects automated submissions, so "neoj submit" cannot post to it. Open ${submitUrl} in your browser and submit from there.`;
+    return `Codeforces rejects automated submissions, so "neoj submit" cannot post to it directly. Open ${submitUrl} in your browser and submit from there, or set submit.fallback = "userscript" to submit through the neoj userscript.`;
 }
 
 async function createAtCoderTarget(
@@ -916,7 +905,7 @@ export interface RunSubmitOptions {
     ignoreLimit?: boolean;
     /** undefined uses `submit.open`. */
     open?: boolean;
-    /** undefined uses `submit.atcoder_fallback`; true forces the browser bridge. */
+    /** undefined uses `submit.fallback`; true forces the browser userscript. */
     browser?: boolean;
     stdout?: ProgressStream;
     stderr?: ProgressStream;
@@ -956,13 +945,13 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         );
     }
 
-    if (options.browser === true && platform !== "atcoder") {
-        throw new Error("--browser is only available for AtCoder submissions.");
+    if (options.browser === true && platform !== "atcoder" && platform !== "codeforces") {
+        throw new Error("--browser is only available for AtCoder and Codeforces submissions.");
     }
 
     const fallbackPlan =
-        platform === "atcoder"
-            ? resolveAtCoderFallbackPlan(options.config.submit.atcoder_fallback, options.browser)
+        platform === "atcoder" || platform === "codeforces"
+            ? resolveFallbackPlan(options.config.submit.fallback, options.browser)
             : "attempt";
 
     const languages = readLanguages(options.config);
@@ -1004,8 +993,8 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     }
 
     // Without a problem URL there is nothing to submit to, so copy the text for
-    // a manual submission instead. `submit.clip` does not apply: copying is the
-    // whole operation, and a failed copy is an error rather than a warning.
+    // a manual submission instead. `submit.fallback` does not apply: copying is
+    // the whole operation, and a failed copy is an error rather than a warning.
     if (
         problemUrl === undefined ||
         metadata === undefined ||
@@ -1042,38 +1031,64 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     /**
      * Hand the prepared source to the userscript in the browser.
      *
-     * The CLI session is only used to verify the submission afterwards, so an
-     * expired cookie cannot stop the bridge: the browser's own session submits.
+     * For AtCoder, the CLI session is only used to verify the submission
+     * afterwards, so an expired cookie cannot stop the bridge: the browser's own
+     * session submits. `userscript-clip` copies the source when the bridge fails.
      */
-    const submitThroughBridge = async (): Promise<SubmitResult> => {
-        const languageId = resolveBridgeLanguageId(language, platformLanguage);
-        const { contestId, taskId } = parseAtCoderTask(problemUrl);
-        let session: string | undefined;
-        try {
-            session = getAtCoderSession((await readAuth()).atcoder);
-        } catch {
-            session = undefined;
-        }
+    const submitThroughBridge = async (
+        targetPlatform: "atcoder" | "codeforces",
+    ): Promise<SubmitResult> => {
+        const languageId = resolveBridgeLanguageId(language, targetPlatform, platformLanguage);
+        const open = dependencies.openInBrowser ?? openInBrowser;
 
         try {
-            const submission = await (dependencies.bridge ?? runBridgeSubmission)({
-                source: content,
-                problemUrl,
-                submitUrl: buildAtCoderSubmitUrl(problemUrl).href,
-                contestId,
-                taskScreenName: taskId,
-                languageId,
-                timeoutSeconds: options.config.submit.browser_timeout,
-                session,
-                version,
-                warn,
-                info,
-                openInBrowser: dependencies.openInBrowser ?? openInBrowser,
-            });
+            let submission: BridgeSubmission;
+            if (targetPlatform === "atcoder") {
+                const { contestId, taskId } = parseAtCoderTask(problemUrl);
+                let session: string | undefined;
+                try {
+                    session = getAtCoderSession((await readAuth()).atcoder);
+                } catch {
+                    session = undefined;
+                }
+
+                submission = await (dependencies.bridge ?? runBridgeSubmission)({
+                    platform: "atcoder",
+                    source: content,
+                    problemUrl,
+                    submitUrl: buildAtCoderSubmitUrl(problemUrl).href,
+                    contestId,
+                    taskScreenName: taskId,
+                    languageId,
+                    timeoutSeconds: options.config.submit.browser_timeout,
+                    session,
+                    version,
+                    warn,
+                    info,
+                    openInBrowser: open,
+                });
+            } else {
+                const route = extractCodeforcesProblemRoute(problemUrl);
+                submission = await (dependencies.bridge ?? runBridgeSubmission)({
+                    platform: "codeforces",
+                    source: content,
+                    problemUrl,
+                    submitUrl: buildCodeforcesSubmitUrl(route).href,
+                    contestId: route.contestId,
+                    problemIndex: route.index,
+                    languageId,
+                    timeoutSeconds: options.config.submit.browser_timeout,
+                    version,
+                    warn,
+                    info,
+                    openInBrowser: open,
+                });
+            }
+
             info(
                 submission.submissionId === undefined
-                    ? "Submitted to AtCoder."
-                    : `Submitted to AtCoder (ID: ${submission.submissionId}).`,
+                    ? `Submitted to ${problemSource.displayName}.`
+                    : `Submitted to ${problemSource.displayName} (ID: ${submission.submissionId}).`,
             );
             stdout.write(`${submission.submissionUrl}\n`);
             return {
@@ -1082,15 +1097,8 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
                 submissionUrl: submission.submissionUrl,
             };
         } catch (error) {
-            // `clip = "always"` already copied the source before the preview,
-            // so only the failure-only mode needs another copy here.
-            if (options.config.submit.clip === "fail") {
-                const copied = await (dependencies.copyToClipboard ?? copyToClipboard)(content);
-                if (copied) {
-                    warn("Copied the source to the clipboard so you can submit it in the browser.");
-                } else {
-                    warn("Could not copy the source to the clipboard.");
-                }
+            if (fallbackPlan === "userscript-clip") {
+                await copyForBrowserSubmission(content, warn, dependencies);
             }
             throw error;
         }
@@ -1116,13 +1124,6 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         }
     }
 
-    if (options.dryRun !== true && options.config.submit.clip === "always") {
-        const copied = await (dependencies.copyToClipboard ?? copyToClipboard)(content);
-        if (!copied) {
-            warn("Could not copy the source to the clipboard; continuing with the submission.");
-        }
-    }
-
     stdout.write(
         `Submitting ${resolved.relativePath} (languages.${language.key}, ${problemSource.displayName})\n`,
     );
@@ -1145,10 +1146,22 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         return { status: "dry-run" };
     }
 
-    // Fail before the confirmation prompt, the wait, and the login: AtCoder
-    // keeps these submit forms behind Cloudflare, so the POST would be
-    // rejected. The preview above stays visible, and `submit.clip` decides
-    // whether the text is copied for a browser submission.
+    // Fail before the confirmation prompt, the wait, and the login: these
+    // platforms keep the submit form behind Cloudflare, so the POST would be
+    // rejected. The preview above stays visible, and `submit.fallback` decides
+    // whether the text is copied or handed to the browser userscript.
+    const runFallback = async (
+        targetPlatform: "atcoder" | "codeforces",
+        message: string,
+    ): Promise<SubmitResult> => {
+        if (fallbackPlan === "userscript" || fallbackPlan === "userscript-clip") {
+            return await submitThroughBridge(targetPlatform);
+        }
+
+        await copyForBrowserSubmission(content, warn, dependencies);
+        throw new Error(message);
+    };
+
     if (platform === "atcoder" && fallbackPlan !== "attempt") {
         const reason = getAtCoderFallbackReason({
             problemUrl,
@@ -1156,19 +1169,18 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
             now: options.now,
         });
         if (reason !== undefined) {
-            if (fallbackPlan === "userscript") {
-                return await submitThroughBridge();
-            }
-
-            await copyForBrowserSubmission(content, options.config.submit.clip, warn, dependencies);
-            throw new Error(describeAtCoderFallback(reason));
+            return await runFallback("atcoder", describeAtCoderFallback(reason));
         }
     }
 
-    // Fail before the confirmation prompt and the wait: this platform cannot be
-    // submitted to automatically.
+    // Codeforces cannot be submitted to from the CLI at all.
     if (platform === "codeforces") {
-        throw new Error(describeCodeforcesSubmitUnavailable(problemUrl));
+        const message = describeCodeforcesSubmitUnavailable(problemUrl);
+        if (fallbackPlan === "attempt") {
+            throw new Error(message);
+        }
+
+        return await runFallback("codeforces", message);
     }
 
     if (options.yes !== true && options.config.submit.confirm) {
@@ -1249,17 +1261,13 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     } catch (error) {
         // A Turnstile rejection means no submission was created, so the same
         // source can be handed to the browser without risking a double submit.
-        if (fallbackPlan === "userscript" && error instanceof AtCoderTurnstileError) {
-            info("AtCoder asked for Turnstile; switching to the browser userscript.");
-            return await submitThroughBridge();
-        }
-
-        if (options.config.submit.clip === "fail") {
-            const copied = await (dependencies.copyToClipboard ?? copyToClipboard)(content);
-            if (copied) {
-                warn("Copied the source to the clipboard so you can submit it in the browser.");
-            } else {
-                warn("Could not copy the source to the clipboard.");
+        if (error instanceof AtCoderTurnstileError && platform === "atcoder") {
+            if (fallbackPlan === "userscript" || fallbackPlan === "userscript-clip") {
+                info("AtCoder asked for Turnstile; switching to the browser userscript.");
+                return await submitThroughBridge("atcoder");
+            }
+            if (fallbackPlan === "clip") {
+                await copyForBrowserSubmission(content, warn, dependencies);
             }
         }
 
@@ -1294,8 +1302,11 @@ export function createSubmitCommand(): Command<[string | undefined]> {
         .option("--ignore-limit", "Submit even when the source is over the platform's limit")
         .option("--open", "Open the submission page after submitting")
         .option("--no-open", "Do not open the submission page")
-        .option("--browser", "Submit through the neoj userscript when AtCoder requires Turnstile")
-        .option("--no-browser", "Do not submit through the browser userscript")
+        .option(
+            "--browser",
+            "Submit through the neoj userscript when the platform blocks automated submission",
+        )
+        .option("--no-browser", "Copy the source instead of using the browser userscript")
         .action(async (source, options) => {
             try {
                 const projectRoot = await requireInitializedProject(process.cwd());
