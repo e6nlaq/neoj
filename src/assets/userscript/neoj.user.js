@@ -21,9 +21,23 @@
     const HANDSHAKE = /^#neoj=(\d{1,5})\.([0-9a-f]{32})$/;
     const PENDING_KEY = "neoj.bridge.pending";
     const TURNSTILE_SELECTOR = 'input[name="cf-turnstile-response"]';
+    /**
+     * The widget and its loader, which are part of the served HTML.
+     *
+     * Cloudflare adds the token field above after the page loads, so the
+     * selector only finds it once the widget has run.
+     */
+    const TURNSTILE_WIDGET_SELECTOR = [
+        ".cf-turnstile",
+        "[data-sitekey]",
+        'iframe[src*="challenges.cloudflare.com"]',
+        'script[src*="challenges.cloudflare.com/turnstile"]',
+    ].join(", ");
     const TURNSTILE_FIRST_WAIT_MS = 60_000;
     const TURNSTILE_SECOND_WAIT_MS = 50_000;
     const USERSCRIPT_PATH = "/v1/userscript.user.js";
+    /** How long the panel stays after its status last changed. */
+    const PANEL_LIFETIME_MS = 20_000;
 
     /**
      * The neoj wordmark from `docs/src/assets/logo.svg`.
@@ -102,7 +116,9 @@
             "right:16px",
             "bottom:16px",
             "z-index:2147483647",
-            "max-width:340px",
+            "width:340px",
+            "min-height:76px",
+            "box-sizing:border-box",
             "padding:10px 12px",
             "border-radius:6px",
             "background:#222",
@@ -110,6 +126,7 @@
             "font:13px/1.5 system-ui,-apple-system,sans-serif",
             "box-shadow:0 4px 16px rgba(0,0,0,.4)",
             "white-space:pre-wrap",
+            "overflow-wrap:anywhere",
         ].join(";");
 
         const logo = document.createElement("div");
@@ -125,11 +142,19 @@
         panel.append(logo, status, cancel);
         document.body.append(panel);
 
+        let hideTimer = 0;
+        const scheduleHide = () => {
+            clearTimeout(hideTimer);
+            hideTimer = setTimeout(() => panel.remove(), PANEL_LIFETIME_MS);
+        };
+        scheduleHide();
+
         return {
             set(text) {
                 // The logo labels the panel; the shared messages keep the
                 // `neoj: ` prefix for terminal output.
                 status.textContent = text.replace(/^neoj: /u, "");
+                scheduleHide();
             },
             hideCancel() {
                 cancel.remove();
@@ -138,6 +163,7 @@
                 cancel.addEventListener("click", handler);
             },
             remove() {
+                clearTimeout(hideTimer);
                 panel.remove();
             },
         };
@@ -380,24 +406,79 @@
         return job.contestId === page.contestId;
     }
 
-    async function waitForTurnstile(timeoutMs, isCancelled) {
-        const input = document.querySelector(TURNSTILE_SELECTOR);
-        if (input === null) {
-            return "absent";
-        }
+    /** Whether the page has a Turnstile widget, even before it adds its token field. */
+    function hasTurnstileWidget() {
+        return document.querySelector(TURNSTILE_WIDGET_SELECTOR) !== null;
+    }
 
+    /**
+     * Wait for the widget's token, or decide that the page has no challenge.
+     *
+     * `@run-at document-idle` can fire before the Cloudflare script adds
+     * `input[name="cf-turnstile-response"]`. Taking the missing field for "no
+     * Turnstile" posts the form without a token, and AtCoder answers that with a
+     * generic error page, so wait while the widget is on the page.
+     */
+    async function waitForTurnstile(timeoutMs, isCancelled) {
         const deadline = Date.now() + timeoutMs;
         while (Date.now() < deadline) {
             if (isCancelled()) {
                 return "cancelled";
             }
-            if (input.value.trim() !== "") {
-                return "ready";
+            const input = document.querySelector(TURNSTILE_SELECTOR);
+            if (input !== null) {
+                if (input.value.trim() !== "") {
+                    return "ready";
+                }
+            } else if (!hasTurnstileWidget()) {
+                return "absent";
             }
             await sleep(200);
         }
 
         return "timeout";
+    }
+
+    /**
+     * Read an alert without its dismiss button.
+     *
+     * AtCoder's alerts carry a `×` control, which `textContent` includes, and
+     * they wrap the sentence over several lines.
+     */
+    function alertText(alert) {
+        const copy = alert.cloneNode(true);
+        for (const control of copy.querySelectorAll("button, [data-dismiss], .close")) {
+            control.remove();
+        }
+        return (copy.textContent ?? "")
+            .replace(/\s+/gu, " ")
+            .replace(/^[×✕]\s*/u, "")
+            .trim();
+    }
+
+    /**
+     * Explain why the platform did not accept the submission.
+     *
+     * A rejected AtCoder submission is the form again with status 200, so the
+     * status alone hides the reason. AtCoder puts it in `role="alert"`
+     * elements; copy them into the message the panel and the CLI show.
+     */
+    async function rejectionMessage(platform, response) {
+        if (platform === "atcoder") {
+            try {
+                const page = new DOMParser().parseFromString(await response.text(), "text/html");
+                const reasons = Array.from(page.querySelectorAll('div[role="alert"]'))
+                    .map(alertText)
+                    .filter((text) => text !== "");
+                if (reasons.length > 0) {
+                    return `neoj: AtCoder rejected the submission: ${reasons.join(" ")}`;
+                }
+            } catch {
+                // Fall back to the status below.
+            }
+        }
+
+        return `neoj: The platform rejected the submission (HTTP ${response.status}).`;
     }
 
     async function fillAndSubmit(port, token) {
@@ -487,9 +568,7 @@
             const finalPath = new URL(response.url || action, location.origin).pathname;
             if (!response.ok || /\/submit\/?$/u.test(finalPath)) {
                 clearPending();
-                throw new Error(
-                    `neoj: The platform rejected the submission (HTTP ${response.status}).`,
-                );
+                throw new Error(await rejectionMessage(platform, response));
             }
 
             panel.set("neoj: Submitted.");

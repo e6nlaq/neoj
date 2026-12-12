@@ -76,8 +76,9 @@ always uses the fallback, because the CLI never posts to it.
 4. The script selects the language and writes the source into the form. On
    Codeforces it also selects the problem index and sends the source in the
    `source` field instead of an uploaded file.
-5. Complete the Turnstile challenge in the browser. The script then posts the
-   normal form once and follows the redirect to the submission list.
+5. Complete the Turnstile challenge in the browser. The script waits until the
+   widget has produced its token before it posts the normal form once, then
+   follows the redirect to the submission list.
 6. The script reports the result to the loopback server, and the command prints
    the submission URL. On Codeforces the URL comes from the new row in the
    submission list. On AtCoder, when the CLI session is available, the command
@@ -97,6 +98,12 @@ in, the browser must also have an active login session to submit.
   neoj release. The script opens its install page in the browser and the command
   stops. Approve the update, then run `neoj submit` again. You can also run
   `neoj userscript install` yourself.
+- **AtCoder rejects the submission.** AtCoder shows the submission form again
+  with the reason, for example when submissions follow each other too closely.
+  The script prints that reason in the panel and in the command's error. Wait a
+  moment and run `neoj submit` again. A bare "an error occurred" means the
+  Turnstile token was missing or no longer valid, which usually clears on the
+  next run.
 - **Turnstile was not completed.** The exchange ends after `browser_timeout`
   seconds. Complete the challenge in the browser and run `neoj submit` again, or
   submit from the page by hand.

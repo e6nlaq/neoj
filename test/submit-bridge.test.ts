@@ -591,6 +591,22 @@ describe("bundled userscript", () => {
         // An outdated script opens the install page the same way `neoj
         // userscript install` does.
         expect(userscriptSource).toContain(`const USERSCRIPT_PATH = "${bridgeUserscriptPath}";`);
+        // A rejected AtCoder submission is the form page with status 200, so
+        // the script reads the reason from the alert elements.
+        expect(userscriptSource).toContain('div[role="alert"]');
+        expect(userscriptSource).toContain("alertText");
+        expect(userscriptSource).toContain("rejectionMessage");
+        // Cloudflare adds the Turnstile token field after the page loads, so a
+        // missing field is not "no challenge": wait while the widget is present.
+        expect(userscriptSource).toContain("TURNSTILE_WIDGET_SELECTOR");
+        expect(userscriptSource).toContain('".cf-turnstile"');
+        expect(userscriptSource).toContain("hasTurnstileWidget");
+        // The panel keeps a fixed width and a minimum height, and removes
+        // itself once its status has been unchanged for a while.
+        expect(userscriptSource).toContain('"width:340px"');
+        expect(userscriptSource).toContain('"min-height:96px"');
+        expect(userscriptSource).toContain("PANEL_LIFETIME_MS");
+        expect(userscriptSource).toContain("scheduleHide()");
     });
 
     it("keeps the metadata and runtime version in sync with the CLI", () => {
