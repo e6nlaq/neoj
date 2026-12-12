@@ -84,21 +84,25 @@ describe("formatSamples", () => {
                 plain,
             ),
         ).toEqual([
-            "Sample 1  test/sample-1.in\n  Input\n  │ 1 2\n  Output\n  │ 3",
-            "Sample 2  test/sample-2.in\n  Input\n  │ 4 5\n  Output\n  │ 9",
+            "Sample 1\n  Input   test/sample-1.in\n  │ 1 2\n  Output  test/sample-1.out\n  │ 3",
+            "Sample 2\n  Input   test/sample-2.in\n  │ 4 5\n  Output  test/sample-2.out\n  │ 9",
         ]);
     });
 
     it("uses configured nested paths and normalizes separators for display", () => {
         expect(
             formatSamples([{ input: "x", output: "y" }], "cases\\atcoder", "case-{}", plain),
-        ).toEqual(["Sample 1  cases/atcoder/case-1.in\n  Input\n  │ x\n  Output\n  │ y"]);
+        ).toEqual([
+            "Sample 1\n  Input   cases/atcoder/case-1.in\n  │ x\n  Output  cases/atcoder/case-1.out\n  │ y",
+        ]);
     });
 
     it("keeps interior blank lines and trims trailing whitespace", () => {
         expect(
             formatSamples([{ input: "a  \n\nb\n\n", output: "" }], "test", "sample-{}", plain),
-        ).toEqual(["Sample 1  test/sample-1.in\n  Input\n  │ a\n  │\n  │ b\n  Output"]);
+        ).toEqual([
+            "Sample 1\n  Input   test/sample-1.in\n  │ a\n  │\n  │ b\n  Output  test/sample-1.out",
+        ]);
     });
 
     it("styles the heading, the path, and the gutter when color is enabled", () => {
@@ -110,7 +114,7 @@ describe("formatSamples", () => {
                 createAnsiStyles(true),
             ),
         ).toEqual([
-            "\u001B[1mSample 1\u001B[0m  \u001B[2mtest/sample-1.in\u001B[0m\n  Input\n  \u001B[2m│\u001B[0m x\n  Output\n  \u001B[2m│\u001B[0m y",
+            "\u001B[1mSample 1\u001B[0m\n  Input   \u001B[2mtest/sample-1.in\u001B[0m\n  \u001B[2m│\u001B[0m x\n  Output  \u001B[2mtest/sample-1.out\u001B[0m\n  \u001B[2m│\u001B[0m y",
         ]);
     });
 });

@@ -59,15 +59,13 @@ export function formatSamples(
     return samples.map((sample, index) => {
         const number = index + 1;
         const fileBase = filenamePattern.replace("{}", String(number));
-        const lines = [
-            `${styles.bold(`Sample ${number}`)}  ${styles.dim(`${relativeFolder}/${fileBase}.in`)}`,
-        ];
+        const lines = [styles.bold(`Sample ${number}`)];
 
-        for (const [label, content] of [
-            ["Input", sample.input],
-            ["Output", sample.output],
+        for (const [label, content, path] of [
+            ["Input", sample.input, `${relativeFolder}/${fileBase}.in`],
+            ["Output", sample.output, `${relativeFolder}/${fileBase}.out`],
         ] as const) {
-            lines.push(`  ${label}`);
+            lines.push(`  ${label.padEnd(6)}  ${styles.dim(path)}`);
             for (const raw of sampleContentLines(content)) {
                 const text = raw.trimEnd();
                 lines.push(text === "" ? `  ${gutter}` : `  ${gutter} ${text}`);
