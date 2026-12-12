@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         neoj userscript
 // @namespace    https://github.com/e6nlaq/neoj
-// @version      0.5.0
+// @version      0.6.0
 // @description  It connects the neoj CLI with the browser to support automation.
 // @description:ja neoj CLIとブラウザを連携し、自動化を支援します。
 // @match        https://atcoder.jp/contests/*/submit*
@@ -16,7 +16,7 @@
 (function () {
     "use strict";
 
-    const VERSION = "0.5.0";
+    const VERSION = "0.6.0";
     const PROTOCOL = 1;
     const HANDSHAKE = /^#neoj=(\d{1,5})\.([0-9a-f]{32})$/;
     const PENDING_KEY = "neoj.bridge.pending";
