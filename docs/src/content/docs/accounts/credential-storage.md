@@ -80,14 +80,6 @@ like a password.
 Credentials are rewritten whenever a session is saved or removed, and every
 entry is deleted once no platform sessions remain.
 
-## Migration
-
-`neoj` previously stored credentials in a plain JSON `auth.json` file. On the
-first authentication access, that file is migrated automatically into the active
-store and deleted after the migrated values are verified. Migration keeps the
-legacy file when it cannot complete, and logging out always works even when the
-legacy file is malformed.
-
 ## Permissions
 
 - The data directory is created with `0700`.

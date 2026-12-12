@@ -42,8 +42,7 @@ in the same data directory, so malware running as your user can still read the
 credentials. `neoj` never prints a credential in logs or error messages.
 
 See [where credentials are stored](../credential-storage/) for the exact
-locations, the backend override, and the automatic migration from the legacy
-plaintext `auth.json` file.
+locations and the backend override.
 
 ## What this does not protect against
 

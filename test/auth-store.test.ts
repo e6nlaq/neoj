@@ -63,7 +63,6 @@ describe("encrypted file authentication store", () => {
             codeforces: { jsessionId: "session", ftaa: "ftaa" },
         });
         expect(await Bun.file(join(dataDirectory, "auth.enc")).exists()).toBe(true);
-        expect(await Bun.file(join(dataDirectory, "auth.json")).exists()).toBe(false);
 
         const contents = await Bun.file(join(dataDirectory, "auth.enc")).text();
         expect(contents).not.toContain("atcoder-session");
@@ -142,21 +141,6 @@ describe("encrypted file authentication store", () => {
 
         expect(await Bun.file(join(dataDirectory, "auth.enc")).exists()).toBe(false);
         await expect(readAuth()).resolves.toEqual({});
-    });
-
-    it("migrates the legacy plaintext file into the encrypted file", async () => {
-        const dataDirectory = await useFileBackend();
-        const legacyPath = join(dataDirectory, "auth.json");
-        await Bun.write(
-            legacyPath,
-            JSON.stringify({ yukicoder: { method: "api-key", apiKey: "key" } }),
-        );
-
-        await expect(readAuth()).resolves.toEqual({
-            yukicoder: { method: "api-key", apiKey: "key" },
-        });
-        expect(await Bun.file(legacyPath).exists()).toBe(false);
-        expect(await Bun.file(join(dataDirectory, "auth.enc")).exists()).toBe(true);
     });
 
     it("preserves other providers when replacing one provider", async () => {
