@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { AtCoderTurnstileError } from "@neoj/api/atcoder";
 import { ShareOjApiError } from "@neoj/api/shareoj";
 
 import {
@@ -14,6 +15,8 @@ import {
     getAtCoderFallbackReason,
     getOfflineSubmitWarnings,
     prepareSubmissionSource,
+    resolveFallbackPlan,
+    resolveBridgeLanguageId,
     resolveSubmitLanguage,
     runSubmit,
     splitSourceLines,
@@ -76,12 +79,12 @@ function createConfig(overrides: Partial<Config["submit"]> = {}): Config {
             confirm: true,
             wait: 3,
             open: true,
-            clip: "never",
             preview_lines: 5,
             presubmit_timeout: 30,
             presubmit_output_limit: 8,
             check_limit: true,
-            atcoder_fallback: true,
+            fallback: "clip",
+            browser_timeout: 120,
             ...overrides,
         },
         testcase: { folder: "test", filename: "sample-{}" },
@@ -142,7 +145,7 @@ function setSubmitLanguage(config: Config, languageId = "5001"): Config {
 
 function setSubmitLanguages(
     config: Config,
-    languages: Partial<Record<"atcoder" | "yukicoder" | "shareoj", string>>,
+    languages: Partial<Record<"atcoder" | "codeforces" | "yukicoder" | "shareoj", string>>,
 ): Config {
     const cpp = config.languages.cpp;
     if (cpp === undefined) {
@@ -645,6 +648,61 @@ describe("getAtCoderFallbackReason", () => {
     });
 });
 
+describe("resolveFallbackPlan", () => {
+    it("reads the configured mode and the browser flags", () => {
+        expect(resolveFallbackPlan("clip", undefined)).toBe("clip");
+        expect(resolveFallbackPlan("userscript", undefined)).toBe("userscript");
+        expect(resolveFallbackPlan("userscript-clip", undefined)).toBe("userscript-clip");
+        expect(resolveFallbackPlan(false, undefined)).toBe("attempt");
+        expect(resolveFallbackPlan("clip", true)).toBe("userscript");
+        expect(resolveFallbackPlan(false, true)).toBe("userscript");
+        expect(resolveFallbackPlan("userscript", false)).toBe("clip");
+        expect(resolveFallbackPlan("userscript-clip", false)).toBe("clip");
+        expect(resolveFallbackPlan(false, false)).toBe("attempt");
+    });
+});
+
+describe("resolveBridgeLanguageId", () => {
+    const language: TestLanguage = {
+        key: "cpp",
+        sourcePatterns: ["src/*.cpp"],
+        compile: undefined,
+        run: ["{outfile}"],
+        timeoutSeconds: undefined,
+        memoryMiB: undefined,
+        cacheFiles: [],
+        presubmit: undefined,
+        submit: {},
+    };
+
+    it("prefers the flag, then the language configuration", () => {
+        expect(resolveBridgeLanguageId(language, "atcoder", " 5002 ")).toBe("5002");
+        expect(
+            resolveBridgeLanguageId(
+                { ...language, submit: { atcoder: "5001", codeforces: "89" } },
+                "atcoder",
+                undefined,
+            ),
+        ).toBe("5001");
+        expect(
+            resolveBridgeLanguageId(
+                { ...language, submit: { atcoder: "5001", codeforces: "89" } },
+                "codeforces",
+                undefined,
+            ),
+        ).toBe("89");
+    });
+
+    it("explains how to set a missing language ID", () => {
+        expect(() => resolveBridgeLanguageId(language, "atcoder", undefined)).toThrow(
+            "languages.cpp.submit.atcoder is not set.",
+        );
+        expect(() => resolveBridgeLanguageId(language, "codeforces", undefined)).toThrow(
+            "languages.cpp.submit.codeforces is not set.",
+        );
+    });
+});
+
 describe("runSubmit", () => {
     const problemUrl = "https://atcoder.jp/contests/abc300/tasks/abc300_a";
     const fallbackNow = Temporal.Instant.from("2026-02-01T00:00:00Z");
@@ -715,7 +773,7 @@ describe("runSubmit", () => {
 
         const result = await runSubmit({
             projectRoot: root,
-            config: createConfig({ clip: "never" }),
+            config: createConfig(),
             cwd: root,
             waitSeconds: 30,
             stdout: stdout.stream,
@@ -828,6 +886,21 @@ describe("runSubmit", () => {
         );
     });
 
+    it("rejects --browser outside an AtCoder or Codeforces workspace", async () => {
+        const root = await createProject();
+
+        await expect(
+            runSubmit({
+                projectRoot: root,
+                config: createConfig(),
+                cwd: root,
+                browser: true,
+                stdout: createCapture().stream,
+                stderr: createCapture().stream,
+            }),
+        ).rejects.toThrow("--browser is only available for AtCoder and Codeforces submissions.");
+    });
+
     it("runs presubmit with the blank platform and an empty problem URL", async () => {
         const root = await createProject();
         const script = join(root, "presubmit.mjs");
@@ -884,13 +957,14 @@ describe("runSubmit", () => {
         expect(copies).toHaveLength(1);
     });
 
-    it("refuses to submit to Codeforces and names the browser page instead", async () => {
+    it("refuses to submit to Codeforces and copies for the browser", async () => {
         const root = await createProject({
             problemUrl: "https://codeforces.com/contest/1900/problem/B",
         });
         const config = createConfig({ wait: 0, open: false });
         let targetCreated = false;
         let confirmed = false;
+        const copies: string[] = [];
 
         await expect(
             runSubmit({
@@ -910,11 +984,16 @@ describe("runSubmit", () => {
                         confirmed = true;
                         return true;
                     },
+                    copyToClipboard: async (text) => {
+                        copies.push(text);
+                        return true;
+                    },
                 },
             }),
         ).rejects.toThrow(
-            'Codeforces rejects automated submissions, so "neoj submit" cannot post to it. Open https://codeforces.com/contest/1900/submit in your browser and submit from there.',
+            'Codeforces rejects automated submissions, so "neoj submit" cannot post to it directly. Open https://codeforces.com/contest/1900/submit in your browser and submit from there, or set submit.fallback = "userscript" to submit through the neoj userscript.',
         );
+        expect(copies).toEqual(["int main() { return 0; }\n"]);
         expect(targetCreated).toBe(false);
         expect(confirmed).toBe(false);
     });
@@ -923,8 +1002,63 @@ describe("runSubmit", () => {
         expect(
             describeCodeforcesSubmitUnavailable("https://codeforces.com/problemset/problem/1900/B"),
         ).toBe(
-            'Codeforces rejects automated submissions, so "neoj submit" cannot post to it. Open https://codeforces.com/contest/1900/submit in your browser and submit from there.',
+            'Codeforces rejects automated submissions, so "neoj submit" cannot post to it directly. Open https://codeforces.com/contest/1900/submit in your browser and submit from there, or set submit.fallback = "userscript" to submit through the neoj userscript.',
         );
+    });
+
+    it("hands a Codeforces problem to the browser userscript", async () => {
+        const root = await createProject({
+            problemUrl: "https://codeforces.com/problemset/problem/1900/B",
+        });
+        const config = createConfig({ wait: 0, fallback: "userscript" });
+        setSubmitLanguages(config, { codeforces: "89" });
+        const seen: Array<{
+            platform: string;
+            contestId: string;
+            problemIndex: string;
+            submitUrl: string;
+            languageId: string;
+        }> = [];
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config,
+            cwd: root,
+            waitSeconds: 0,
+            yes: true,
+            stdout: createCapture().stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                bridge: async (options) => {
+                    seen.push({
+                        platform: options.platform,
+                        contestId: options.contestId,
+                        problemIndex: options.platform === "codeforces" ? options.problemIndex : "",
+                        submitUrl: options.submitUrl,
+                        languageId: options.languageId,
+                    });
+                    return {
+                        submissionId: undefined,
+                        submissionUrl: "https://codeforces.com/contest/1900/my",
+                    };
+                },
+            },
+        });
+
+        expect(seen).toEqual([
+            {
+                platform: "codeforces",
+                contestId: "1900",
+                problemIndex: "B",
+                submitUrl: "https://codeforces.com/contest/1900/submit",
+                languageId: "89",
+            },
+        ]);
+        expect(result).toEqual({
+            status: "submitted",
+            submissionId: undefined,
+            submissionUrl: "https://codeforces.com/contest/1900/my",
+        });
     });
 
     it("rejects --platform-language together with --dry-run", async () => {
@@ -1292,40 +1426,10 @@ describe("runSubmit", () => {
         );
     });
 
-    it("copies before submitting when submit.clip is always", async () => {
+    it("does not copy the source when an ordinary submission fails", async () => {
         const root = await createProject({ problemUrl });
-        const copies: string[] = [];
-        const target = createFakeTarget();
-        const config = createConfig({ clip: "always", wait: 0 });
-        setSubmitLanguage(config);
-
-        await runSubmit({
-            projectRoot: root,
-            config,
-            cwd: root,
-            waitSeconds: 0,
-            yes: true,
-            stdout: createCapture().stream,
-            stderr: createCapture().stream,
-            dependencies: {
-                createTarget: async () => target,
-                copyToClipboard: async (text) => {
-                    copies.push(text);
-                    return true;
-                },
-                openInBrowser: async () => true,
-            },
-        });
-
-        expect(copies).toEqual(["int main() { return 0; }\n"]);
-        expect(target.submitted).toHaveLength(1);
-    });
-
-    it("copies when submission fails and still reports the failure when submit.clip is fail", async () => {
-        const root = await createProject({ problemUrl });
-        const copies: string[] = [];
-        const warnings: string[] = [];
-        const config = createConfig({ clip: "fail", wait: 0 });
+        let copied = false;
+        const config = createConfig({ wait: 0 });
         setSubmitLanguage(config);
 
         await expect(
@@ -1344,22 +1448,18 @@ describe("runSubmit", () => {
                                 throw new Error("submission rejected");
                             },
                         }),
-                    copyToClipboard: async (text) => {
-                        copies.push(text);
+                    copyToClipboard: async () => {
+                        copied = true;
                         return true;
                     },
-                    warn: (message) => warnings.push(message),
                 },
             }),
         ).rejects.toThrow("submission rejected");
 
-        expect(copies).toEqual(["int main() { return 0; }\n"]);
-        expect(warnings).toContain(
-            "Copied the source to the clipboard so you can submit it in the browser.",
-        );
+        expect(copied).toBe(false);
     });
 
-    it("skips an ended AtCoder contest and copies for the browser when submit.clip is fail", async () => {
+    it("skips an ended AtCoder contest and copies for the browser", async () => {
         const root = await createProject({
             problemUrl,
             contestrange: {
@@ -1370,7 +1470,7 @@ describe("runSubmit", () => {
         const stdout = createCapture();
         const copies: string[] = [];
         const warnings: string[] = [];
-        const config = createConfig({ clip: "fail", wait: 0 });
+        const config = createConfig({ wait: 0 });
         setSubmitLanguage(config);
 
         await expect(
@@ -1405,40 +1505,6 @@ describe("runSubmit", () => {
         );
     });
 
-    it("skips an ended AtCoder contest without copying when submit.clip is never", async () => {
-        const root = await createProject({
-            problemUrl,
-            contestrange: {
-                start: "2026-01-01T00:00:00Z",
-                end: "2026-01-02T00:00:00Z",
-            },
-        });
-        let copied = false;
-
-        await expect(
-            runSubmit({
-                projectRoot: root,
-                config: createConfig({ wait: 0 }),
-                cwd: root,
-                waitSeconds: 0,
-                now: fallbackNow,
-                yes: true,
-                stdout: createCapture().stream,
-                stderr: createCapture().stream,
-                dependencies: {
-                    copyToClipboard: async () => {
-                        copied = true;
-                        return true;
-                    },
-                },
-            }),
-        ).rejects.toThrow(
-            "The AtCoder contest ended at 2026-01-02T00:00:00Z, so automatic submission is likely blocked by Cloudflare. Submit from the browser.",
-        );
-
-        expect(copied).toBe(false);
-    });
-
     it("copies the presubmit output when an ended AtCoder contest falls back", async () => {
         const root = await createProject({
             problemUrl,
@@ -1450,7 +1516,7 @@ describe("runSubmit", () => {
         const script = join(root, "presubmit.mjs");
         await Bun.write(script, 'process.stdout.write("prepared for submit\\n");');
         const copies: string[] = [];
-        const config = createConfig({ clip: "fail", wait: 0 });
+        const config = createConfig({ wait: 0 });
         setSubmitLanguage(config);
         const cpp = config.languages.cpp;
         if (cpp === undefined) {
@@ -1478,6 +1544,145 @@ describe("runSubmit", () => {
         ).rejects.toThrow("The AtCoder contest ended at");
 
         expect(copies).toEqual(["prepared for submit\n"]);
+    });
+
+    it("hands an ended AtCoder contest to the browser userscript", async () => {
+        const root = await createProject({
+            problemUrl,
+            contestrange: {
+                start: "2026-01-01T00:00:00Z",
+                end: "2026-01-02T00:00:00Z",
+            },
+        });
+        const config = setSubmitLanguage(createConfig({ fallback: "userscript", wait: 0 }));
+        const info: string[] = [];
+        const copies: string[] = [];
+        const bridgeOptions: Array<{ source: string; languageId: string; timeoutSeconds: number }> =
+            [];
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config,
+            cwd: root,
+            waitSeconds: 0,
+            now: fallbackNow,
+            yes: true,
+            stdout: createCapture().stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                info: (message) => info.push(message),
+                copyToClipboard: async (text) => {
+                    copies.push(text);
+                    return true;
+                },
+                bridge: async (options) => {
+                    bridgeOptions.push({
+                        source: options.source,
+                        languageId: options.languageId,
+                        timeoutSeconds: options.timeoutSeconds,
+                    });
+                    return {
+                        submissionId: "123456",
+                        submissionUrl: "https://atcoder.jp/contests/abc300/submissions/123456",
+                    };
+                },
+            },
+        });
+
+        expect(result).toEqual({
+            status: "submitted",
+            submissionId: "123456",
+            submissionUrl: "https://atcoder.jp/contests/abc300/submissions/123456",
+        });
+        expect(bridgeOptions).toEqual([
+            {
+                source: "int main() { return 0; }\n",
+                languageId: "5001",
+                timeoutSeconds: 120,
+            },
+        ]);
+        expect(copies).toEqual([]);
+        expect(info).toEqual(["Submitted to AtCoder (ID: 123456)."]);
+    });
+
+    it("copies the source when the browser bridge gives up", async () => {
+        const root = await createProject({
+            problemUrl,
+            contestrange: {
+                start: "2026-01-01T00:00:00Z",
+                end: "2026-01-02T00:00:00Z",
+            },
+        });
+        const config = setSubmitLanguage(createConfig({ fallback: "userscript-clip", wait: 0 }));
+        const copies: string[] = [];
+
+        await expect(
+            runSubmit({
+                projectRoot: root,
+                config,
+                cwd: root,
+                waitSeconds: 0,
+                now: fallbackNow,
+                yes: true,
+                stdout: createCapture().stream,
+                stderr: createCapture().stream,
+                dependencies: {
+                    copyToClipboard: async (text) => {
+                        copies.push(text);
+                        return true;
+                    },
+                    bridge: async () => {
+                        throw new Error("The neoj userscript did not connect within 120 seconds.");
+                    },
+                },
+            }),
+        ).rejects.toThrow("The neoj userscript did not connect within 120 seconds.");
+        expect(copies).toEqual(["int main() { return 0; }\n"]);
+    });
+
+    it("switches to the browser bridge after a Turnstile rejection", async () => {
+        const root = await createProject({ problemUrl });
+        const config = setSubmitLanguage(createConfig({ fallback: "userscript", wait: 0 }));
+        let bridgeCalls = 0;
+        const target: SubmissionTarget = {
+            platform: "atcoder",
+            displayName: "AtCoder",
+            prepare: async () => [],
+            getLanguages: async () => [{ id: "5001", name: "C++ (GCC)" }],
+            submit: async () => {
+                throw new AtCoderTurnstileError(
+                    "https://atcoder.jp/contests/abc300/submit?taskScreenName=abc300_a",
+                );
+            },
+        };
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config,
+            cwd: root,
+            waitSeconds: 0,
+            yes: true,
+            stdout: createCapture().stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                createTarget: async () => target,
+                bridge: async () => {
+                    bridgeCalls += 1;
+                    return {
+                        submissionId: undefined,
+                        submissionUrl:
+                            "https://atcoder.jp/contests/abc300/submissions/me?f.Task=abc300_a",
+                    };
+                },
+            },
+        });
+
+        expect(bridgeCalls).toBe(1);
+        expect(result).toEqual({
+            status: "submitted",
+            submissionId: undefined,
+            submissionUrl: "https://atcoder.jp/contests/abc300/submissions/me?f.Task=abc300_a",
+        });
     });
 
     it("skips a permanent AtCoder contest", async () => {
@@ -1567,7 +1772,7 @@ describe("runSubmit", () => {
         );
     });
 
-    it("submits an ended AtCoder contest when submit.atcoder_fallback is false", async () => {
+    it("submits an ended AtCoder contest when submit.fallback is false", async () => {
         const root = await createProject({
             problemUrl,
             contestrange: {
@@ -1576,7 +1781,7 @@ describe("runSubmit", () => {
             },
         });
         const target = createFakeTarget();
-        const config = createConfig({ wait: 0, open: false, atcoder_fallback: false });
+        const config = createConfig({ wait: 0, open: false, fallback: false });
         setSubmitLanguage(config);
 
         const result = await runSubmit({
@@ -1607,7 +1812,7 @@ describe("runSubmit", () => {
 
         const result = await runSubmit({
             projectRoot: root,
-            config: createConfig({ clip: "fail" }),
+            config: createConfig(),
             cwd: root,
             dryRun: true,
             waitSeconds: 0,

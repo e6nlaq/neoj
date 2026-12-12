@@ -384,19 +384,28 @@ run = ["{outfile}", "{infile}"]
 
 提出成功後に提出ページをブラウザで開きます。`--open` / `--no-open` で 1 回だけ上書きできます。ブラウザを起動できない場合は警告のみで成功終了します。
 
-### `submit.clip`
+### `submit.fallback`
 
-| 型     | デフォルト | スコープ                     |
-| ------ | ---------- | ---------------------------- |
-| 文字列 | `"never"`  | グローバルまたはプロジェクト |
+| 型                 | デフォルト | スコープ                     |
+| ------------------ | ---------- | ---------------------------- |
+| 文字列または真偽値 | `"clip"`   | グローバルまたはプロジェクト |
 
-`neoj submit` で提出テキストをクリップボードへコピーするタイミングを指定します。
+自動提出がブロックされるプラットフォームを `neoj submit` がどう扱うかを指定します。AtCoder はコンテスト期間外に Turnstile を適用し、Codeforces は自動化された POST をすべてリダイレクトします。yukicoder と ShareOJ は通常どおり提出するため、この設定は使われません。
 
-- `"never"` — コピーしません。
-- `"always"` — `presubmit` のあとにコピーしてから提出を続行します（クリップボード不可時は警告のみ）。
-- `"fail"` — 提出に失敗したときだけコピーし、ブラウザへ貼り付けられるようにします（終了コードは `1`）。
+AtCoder では、問題 URL と `neoj download` で記録されたコンテスト期間からオフラインで判定され、期間終了後・開始前・常設コンテスト（終了年 3000）・AtCoder Daily Training（`adt_...`）に該当するとき対象になります。
 
-この設定に対応するコマンドラインフラグはありません。
+- `"clip"`（デフォルト）は `presubmit` とプレビューまで実行したあと、確認・待機・ログインを飛ばし、クリップボードへコピーして終了コード `1` で終了します。
+- `"userscript"` はコピーの代わりに、ブラウザで動く neoj ユーザースクリプトへソースを引き渡します。`neoj userscript install` で導入し、ブラウザ上で完了した Turnstile チャレンジを待ってからフォームを 1 回だけ POST します。詳細は [ブラウザ連携用ユーザースクリプト](../../workflow/userscript/) を参照してください。
+- `"userscript-clip"` はユーザースクリプトを先に試し、やり取りに失敗したときだけコピーします。
+- `false` にすると AtCoder では従来通り送信を試みます。Codeforces は POST を拒否するため、提出ページを表示して終了コード `1` で終了します。
+
+### `submit.browser_timeout`
+
+| 型           | デフォルト | スコープ                     |
+| ------------ | ---------- | ---------------------------- |
+| 数値（整数） | `120`      | グローバルまたはプロジェクト |
+
+ユーザースクリプト連携が、ブラウザによるジョブ取得・Turnstile の完了・フォームの POST を待つ秒数です。ユーザースクリプトが 10 秒以内に接続しなければ警告を出します。タイムアウト時は `submit.fallback = "userscript-clip"` ならコピーし、終了コード `1` で終了します。`neoj submit --browser` は今回だけユーザースクリプトを強制し、`--no-browser` はコピーへフォールバックします。
 
 ### `submit.preview_lines`
 
@@ -429,16 +438,6 @@ run = ["{outfile}", "{infile}"]
 | 真偽値 | `true`     | グローバルまたはプロジェクト |
 
 プラットフォームの公開サイズ上限（AtCoder 512 KiB、yukicoder・ShareOJ 128 KiB）を超える提出を拒否します。サイズは `presubmit` 後の送信テキストの UTF-8 バイト数で判定されます。プラットフォーム側の上限変更に追随するまでの回避策として `false` にするか、1 回だけ `neoj submit --ignore-limit` を使えます。
-
-### `submit.atcoder_fallback`
-
-| 型     | デフォルト | スコープ                     |
-| ------ | ---------- | ---------------------------- |
-| 真偽値 | `true`     | グローバルまたはプロジェクト |
-
-Cloudflare によるブロックがほぼ確実な場合に AtCoder への自動提出をスキップします。問題 URL と `neoj download` で記録されたコンテスト期間からオフラインで判定され、期間終了後・開始前・常設コンテスト（終了年 3000）・AtCoder Daily Training（`adt_...`）に該当するとき発動します。
-
-発動時は `presubmit` とプレビューまで実行したあと、確認・待機・ログインを飛ばし、`submit.clip` が `"never"` 以外ならクリップボードへコピーして終了コード `1` で終了します。`false` にすると従来通り送信を試みます。
 
 ### `languages.<key>.source`
 
@@ -681,12 +680,12 @@ silent = false
 confirm = true
 wait = 3
 open = true
-clip = "never"
+fallback = "clip"
 preview_lines = 5
 presubmit_timeout = 30
 presubmit_output_limit = 8
 check_limit = true
-atcoder_fallback = true
+browser_timeout = 120
 
 [languages.cpp]
 source = "src/**/*.cpp"

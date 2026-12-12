@@ -23,6 +23,7 @@ description: "neoj CLI のすべてのコマンド、エイリアス、オプシ
 | `neoj run [source] [args...]`（エイリアス：`neoj r`）          | 解答をビルドし、テストなしで `args` を渡して実行します。                                                                    |
 | `neoj submit [source]`（エイリアス：`neoj s`, `neoj submits`） | 解答を提出します。blank ワークスペースではクリップボードへコピーします。                                                    |
 | `neoj languages [platform]`（エイリアス：`neoj langs`）        | プラットフォームが受け付ける言語 ID 一覧を表示します。                                                                      |
+| `neoj userscript [install\|print]`                             | neoj 経由で提出するブラウザユーザースクリプトを導入、または出力します。                                                     |
 | `neoj prune [--dry-run]`                                       | `.neoj/build/` 配下のキャッシュ済みビルドをすべて削除します。                                                               |
 | `neoj completions <shell>`（エイリアス：`neoj completion`）    | bash、zsh、fish、または PowerShell 向けの補完スクリプトを出力します。                                                       |
 
@@ -287,9 +288,9 @@ neoj run src/main.cpp --silent   # --silent はプログラムへ渡される
 
 `.neoj/problem.json` に記録されている問題へ解答を提出するため、先に `neoj download <url>` が必要です。ソースは `neoj test` と同様に `[alias]`、パス、`source.default` で解決され、複数言語に一致する場合は `-l` / `--language <key>` で指定します。提出前にコンパイルは行いません。
 
-AtCoder、ShareOJ、yukicoder は自動提出に対応しています。Codeforces は非対応で、提出ページを表示してブラウザからの提出を案内します（`--dry-run` のプレビューは利用可能）。
+AtCoder、ShareOJ、yukicoder は自動提出に対応しています。Codeforces は自動化された POST をすべてリダイレクトするため、`neoj submit` が直接提出することはありません。代わりに `submit.fallback` に従います（`--dry-run` のプレビューは利用可能）。
 
-`neoj d blank` / `neoj d blank/<id>` で作成したワークスペースには問題 URL がないため、提出の代わりに `presubmit` とプレビューを実行してテキストをクリップボードへコピーします。この場合 `submit.clip` は適用されず、コピー失敗時は終了コード `1`、`--platform-language` は拒否され、`--wait`、`--no-wait`、`--open`、`--no-open`、`--yes` は無視されます。
+`neoj d blank` / `neoj d blank/<id>` で作成したワークスペースには問題 URL がないため、提出の代わりに `presubmit` とプレビューを実行してテキストをクリップボードへコピーします。この場合 `submit.fallback` は適用されず、コピー失敗時は終了コード `1`、`--platform-language` は拒否され、`--wait`、`--no-wait`、`--open`、`--no-open`、`--yes` は無視されます。
 
 | オプション                       | 説明                                                               |
 | -------------------------------- | ------------------------------------------------------------------ |
@@ -302,6 +303,7 @@ AtCoder、ShareOJ、yukicoder は自動提出に対応しています。Codeforc
 | `--dry-run`                      | プラットフォームへ通信せずプレビューのみ表示します。               |
 | `--ignore-limit`                 | プラットフォームのサイズ上限を超えていても送信します。             |
 | `--open` / `--no-open`           | 提出後にブラウザで提出ページを開くかどうかを切り替えます。         |
+| `--browser` / `--no-browser`     | ユーザースクリプト連携を強制するか、コピーへ切り替えます。         |
 
 処理は `presubmit` → サイズチェック → プレビュー → 確認プロンプト（デフォルト **No**）→ 待機 → 提出、の順で実行されます。
 
@@ -313,11 +315,13 @@ AtCoder、ShareOJ、yukicoder は自動提出に対応しています。Codeforc
 
 有効なセッションがない場合、`login.auto_login` が `true`（デフォルト）なら自動でログインフローを開始します（キャンセル時は `0`、失敗時は `1`）。言語 ID は `--platform-language` → `languages.<key>.submit.<platform>` の順で解決され、未設定時は利用可能な ID 一覧を表示して終了コード `1` で終了します。
 
-提出成功後は提出 ID と URL を表示し、`--no-open` または `submit.open = false` でなければブラウザで開きます（ブラウザ起動失敗は警告のみで終了コード `0`）。`submit.clip` は `"never"`（デフォルト）、`"always"`（提出前にコピーして提出続行）、`"fail"`（提出失敗時のみコピー、終了コード `1`）を選択できます。
+提出成功後は提出 ID と URL を表示し、`--no-open` または `submit.open = false` でなければブラウザで開きます（ブラウザ起動失敗は警告のみで終了コード `0`）。
 
 `--dry-run` はネットワーク通信・ログイン・言語 ID 解決・クリップボードコピーを一切行わず、`presubmit` とプレビュー・サイズ表示だけを行います。`--platform-language` とは併用できず、`--wait`、`--no-wait`、`--open`、`--no-open`、`--yes` を無視します。
 
-自動提出の可否はプラットフォームに依存します。AtCoder はコンテスト期間外の提出フォームが Cloudflare の背後にあるため、デフォルト（`submit.atcoder_fallback = true`）ではコンテスト終了後・開始前・常設コンテスト（終了年 3000）・`adt_` コンテストの場合、`presubmit` とプレビューのあとに確認・待機を飛ばして終了コード `1` で停止します（`submit.clip` に応じてコピーされます）。それ以外でも期間外や Turnstile 検出時には警告を出します。yukicoder は Web フォームと同じ API を使用します。Codeforces は自動 POST をすべて `/` へリダイレクトするため、`neoj submit` は POST せず提出ページを表示して終了コード `1` で終了します。詳細は[解答を提出する](../../workflow/submit-a-solution/)を参照してください。
+自動提出の可否はプラットフォームに依存します。AtCoder はコンテスト期間外の提出フォームが Cloudflare の背後にあるため、デフォルト（`submit.fallback = "clip"`）ではコンテスト終了後・開始前・常設コンテスト（終了年 3000）・`adt_` コンテストの場合、`presubmit` とプレビューのあとに確認・待機を飛ばし、テキストをコピーして終了コード `1` で停止します。それ以外でも期間外や Turnstile 検出時には警告を出します。yukicoder は Web フォームと同じ API を使用します。Codeforces は自動 POST をすべて `/` へリダイレクトするため、常に `submit.fallback` に従います。詳細は[解答を提出する](../../workflow/submit-a-solution/)を参照してください。
+
+`submit.fallback = "userscript"` または `"userscript-clip"` にすると、そうした問題をクリップボードではなく neoj ユーザースクリプト経由で提出します。`neoj userscript install` がループバックサーバーからスクリプトを配信して導入ページを開きます。Tampermonkey などのユーザースクリプトマネージャーで導入すると、`neoj submit` はワンタイムトークン付きで提出ページを開きます。ユーザースクリプトが言語とソースを設定し、ブラウザ上で完了した Turnstile チャレンジを待ってから通常のフォームを 1 回だけ POST します。neoj は Turnstile を解読・回避しません。`--browser` は今回だけこの経路を強制し、`--no-browser` はコピーへ切り替えます。`submit.browser_timeout`（デフォルト 120 秒）がやり取り全体の上限で、ユーザースクリプトが 10 秒以内に接続しなければ警告を出し、タイムアウト時は `"userscript-clip"` ならコピーして終了コード `1` で終了します。ブラウザ側で対象サイトにログインしている必要があります。このブラウザのログインは、`neoj login` で保存した CLI のログインとは別のセッションであり、CLI にログイン済みでもブラウザ側にログインしている必要があります。AtCoder で CLI のセッションは提出 ID の確認にのみ使われます。詳細は [ブラウザ連携用ユーザースクリプト](../../workflow/userscript/) を参照してください。
 
 ### `languages`
 
@@ -334,6 +338,15 @@ AtCoder、ShareOJ、yukicoder は自動提出に対応しています。Codeforc
 `[platform]` 省略時は `.neoj/problem.json` のプラットフォームを使用します（問題未記録時はプラットフォーム指定を求めます）。`shareoj` と `yukicoder` はログイン不要です。`atcoder` と `codeforces` はセッションが必要で `login.auto_login` に従います（キャンセル時は `0`、失敗時は `1`）。問題未記録時は AtCoder は `abc100`、Codeforces はコンテスト `1` をフォールバックとして参照します。
 
 ID の使い方は[解答を提出する](../../workflow/submit-a-solution/)を参照してください。
+
+### `userscript`
+
+| サブコマンド | 説明                                                          |
+| ------------ | ------------------------------------------------------------- |
+| `install`    | スクリプトを配信して URL を開き、設定スニペットを表示します。 |
+| `print`      | スクリプトを標準出力へ書き出します。                          |
+
+`neoj userscript install` はループバック専用の HTTP サーバーを起動し、配信している `.user.js` の URL をブラウザで開き、`neoj.toml` を書き換えずに連携を有効にする `[submit]` スニペットを表示します。`--no-open` を付けると URL のみを表示します。`neoj userscript print` はスクリプトを標準出力へ書き出します。導入手順、バージョン、トラブルシューティングは [ブラウザ連携用ユーザースクリプト](../../workflow/userscript/) を参照してください。
 
 ### `prune`
 

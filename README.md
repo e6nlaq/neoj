@@ -35,14 +35,14 @@ standalone-binary instructions that skip the Node.js launcher.
 
 ## Supported services
 
-| Service                 | Sample download (`download`) | Contest problems (`contest`) | Submit (`submit`) | Login / sessions (`login`, `status`) |
-| ----------------------- | ---------------------------- | ---------------------------- | ----------------- | ------------------------------------ |
-| Aizu Online Judge (AOJ) | ✅                           | —                            | —                 | —                                    |
-| AtCoder                 | ✅                           | ✅                           | ✅                | ✅                                   |
-| AtCoder Problems        | —                            | ✅ (virtual contests)        | —                 | —                                    |
-| Codeforces              | ✅                           | ✅ (regular contests)        | —                 | ✅                                   |
-| ShareOJ                 | ✅                           | ✅                           | ✅                | ✅                                   |
-| yukicoder               | ✅                           | ✅                           | ✅                | ✅                                   |
+| Service                 | Sample download (`download`) | Contest problems (`contest`) | Submit (`submit`)    | Login / sessions (`login`, `status`) |
+| ----------------------- | ---------------------------- | ---------------------------- | -------------------- | ------------------------------------ |
+| Aizu Online Judge (AOJ) | ✅                           | —                            | —                    | —                                    |
+| AtCoder                 | ✅                           | ✅                           | ✅                   | ✅                                   |
+| AtCoder Problems        | (✅)                         | ✅ (virtual contests)        | (✅)                 | —                                    |
+| Codeforces              | ✅                           | ✅ (regular contests)        | ✅ (with userscript) | ✅                                   |
+| ShareOJ                 | ✅                           | ✅                           | ✅                   | ✅                                   |
+| yukicoder               | ✅                           | ✅                           | ✅                   | ✅                                   |
 
 `neoj contest` (alias `neoj c`) lists a contest's problems and downloads the
 chosen one; when no URL is given it reuses the contest recorded by the last
@@ -51,8 +51,15 @@ contest download. AtCoder Problems virtual contests are listed by their
 problems `1` through `N` in the site's order. AOJ support is download-only
 for now: samples can be fetched, but contest listings, submissions, and sessions
 are not implemented yet. Codeforces accepts no automated submissions
-(Cloudflare redirects every POST), so `neoj submit` points to the browser page
-instead.
+(Cloudflare redirects every POST), so `neoj submit` copies the source or uses the
+browser userscript, following `submit.fallback`.
+
+Submission automation can go through the bundled browser userscript instead of
+the clipboard: run `neoj userscript install`, then set
+`submit.fallback = "userscript-clip"`. The script fills the real submission form
+on AtCoder and Codeforces and waits for the Turnstile challenge you complete in
+the browser; neoj never solves or bypasses it. See
+[Browser userscript](https://e6nlaq.github.io/neoj/workflow/userscript/).
 
 ## API client
 

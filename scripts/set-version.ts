@@ -71,6 +71,22 @@ for (const { path, manifest } of manifests) {
     await Bun.write(path, `${JSON.stringify(manifest, null, 4)}\n`);
 }
 
+// The bundled userscript ships with the CLI and reports the CLI version to the
+// bridge server, so its metadata and runtime constant move with the packages.
+const userscriptPath = join(repositoryRoot, "src", "assets", "userscript", "neoj.user.js");
+const userscript = await Bun.file(userscriptPath).text();
+const metadataVersion = /^(\/\/ @version\s+)\S+$/mu;
+const runtimeVersion = /^(\s*const VERSION = ")[^"]+(";$)/mu;
+if (!metadataVersion.test(userscript) || !runtimeVersion.test(userscript)) {
+    throw new Error(`Could not find the version declarations in ${userscriptPath}.`);
+}
+await Bun.write(
+    userscriptPath,
+    userscript
+        .replace(metadataVersion, `$1${requestedVersion}`)
+        .replace(runtimeVersion, `$1${requestedVersion}$2`),
+);
+
 // Bun stores the workspace versions and the exact `@neoj/*` pins in bun.lock,
 // and `bun install --frozen-lockfile` (CI) fails when they disagree.
 const lockfilePath = join(repositoryRoot, "bun.lock");

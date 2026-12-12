@@ -1,0 +1,640 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import { join } from "node:path";
+
+import { AtCoderTurnstileError } from "@neoj/api/atcoder";
+
+import { installUserscript } from "@/feature/userscript";
+import { runBridgeSubmission } from "@/lib/submit-bridge/bridge";
+import {
+    appendBridgeFragment,
+    bridgeJobPath,
+    bridgeOrigins,
+    bridgeResultPath,
+    bridgeUserscriptPath,
+    expectedUserscriptVersion,
+    parseBridgeFragment,
+    userscriptHeader,
+    type AtCoderBridgeJob,
+    type CodeforcesBridgeJob,
+} from "@/lib/submit-bridge/protocol";
+import { createBridgeServer, isAllowedBridgeHost } from "@/lib/submit-bridge/server";
+import {
+    userscriptServeGraceMs,
+    userscriptSource,
+    userscriptVersion,
+} from "@/lib/submit-bridge/userscript";
+
+import cliPackage from "../package.json";
+
+const submitUrl = "https://atcoder.jp/contests/abc001/submit?taskScreenName=abc001_1";
+const codeforcesSubmitUrl = "https://codeforces.com/contest/1900/submit";
+
+function createJob(overrides: Partial<AtCoderBridgeJob> = {}): AtCoderBridgeJob {
+    return {
+        protocol: 1,
+        platform: "atcoder",
+        version: "0.5.0",
+        nonce: "a".repeat(32),
+        source: "int main() { return 0; }\n",
+        languageId: "5001",
+        problemUrl: "https://atcoder.jp/contests/abc001/tasks/abc001_1",
+        submitUrl,
+        contestId: "abc001",
+        taskScreenName: "abc001_1",
+        ...overrides,
+    };
+}
+
+function createCodeforcesJob(overrides: Partial<CodeforcesBridgeJob> = {}): CodeforcesBridgeJob {
+    return {
+        protocol: 1,
+        platform: "codeforces",
+        version: "0.5.0",
+        nonce: "a".repeat(32),
+        source: "int main() { return 0; }\n",
+        languageId: "89",
+        problemUrl: "https://codeforces.com/problemset/problem/1900/B",
+        submitUrl: codeforcesSubmitUrl,
+        contestId: "1900",
+        problemIndex: "B",
+        ...overrides,
+    };
+}
+
+function authHeaders(token: string): Record<string, string> {
+    return {
+        Authorization: `Bearer ${token}`,
+        [userscriptHeader]: String(expectedUserscriptVersion),
+    };
+}
+
+const servers: Array<{ stop(): void }> = [];
+
+afterEach(() => {
+    for (const server of servers.splice(0)) {
+        server.stop();
+    }
+});
+
+describe("submit bridge protocol", () => {
+    it("round-trips the handshake fragment", () => {
+        const url = appendBridgeFragment(
+            "https://atcoder.jp/contests/abc001/submit",
+            4321,
+            "b".repeat(32),
+        );
+        const fragment = new URL(url).hash;
+
+        expect(parseBridgeFragment(fragment)).toEqual({ port: 4321, token: "b".repeat(32) });
+        expect(parseBridgeFragment("#neoj=0." + "b".repeat(32))).toBeUndefined();
+        expect(parseBridgeFragment("#neoj=4321.short")).toBeUndefined();
+        expect(parseBridgeFragment("#other=1")).toBeUndefined();
+    });
+
+    it("scopes the API paths by platform", () => {
+        expect(bridgeJobPath("atcoder")).toBe("/v1/atcoder/job");
+        expect(bridgeResultPath("atcoder")).toBe("/v1/atcoder/result");
+        expect(bridgeJobPath("codeforces")).toBe("/v1/codeforces/job");
+        expect(bridgeResultPath("codeforces")).toBe("/v1/codeforces/result");
+        expect(bridgeUserscriptPath).toBe("/v1/userscript.user.js");
+        expect(bridgeOrigins).toEqual({
+            atcoder: "https://atcoder.jp",
+            codeforces: "https://codeforces.com",
+        });
+    });
+
+    it("accepts only loopback Host headers", () => {
+        expect(isAllowedBridgeHost("127.0.0.1:3000", 3000)).toBe(true);
+        expect(isAllowedBridgeHost("localhost:3000", 3000)).toBe(true);
+        expect(isAllowedBridgeHost("example.com:3000", 3000)).toBe(false);
+        expect(isAllowedBridgeHost("127.0.0.1:3001", 3000)).toBe(false);
+        expect(isAllowedBridgeHost(null, 3000)).toBe(false);
+    });
+});
+
+describe("bridge server", () => {
+    it("serves one token-guarded job and accepts one result", async () => {
+        const job = createJob();
+        const results: string[] = [];
+        const server = createBridgeServer({
+            script: "// userscript",
+            job,
+            onResult: (result) => results.push(result.status),
+        });
+        servers.push(server);
+
+        expect(server.userscriptUrl).toStartWith("http://127.0.0.1:");
+        const base = `http://127.0.0.1:${server.port}`;
+
+        const preflight = await fetch(`${base}/v1/atcoder/job`, {
+            method: "OPTIONS",
+            headers: {
+                Origin: "https://atcoder.jp",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "authorization,x-neoj-userscript",
+                "Access-Control-Request-Private-Network": "true",
+            },
+        });
+        expect(preflight.status).toBe(204);
+        expect(preflight.headers.get("access-control-allow-origin")).toBe("https://atcoder.jp");
+        expect(preflight.headers.get("access-control-allow-private-network")).toBe("true");
+
+        const untrusted = await fetch(`${base}/v1/atcoder/job`, {
+            headers: { ...authHeaders(server.token), Origin: "https://example.com" },
+        });
+        expect(untrusted.status).toBe(403);
+
+        const unauthorized = await fetch(`${base}/v1/atcoder/job`, {
+            headers: { [userscriptHeader]: String(expectedUserscriptVersion) },
+        });
+        expect(unauthorized.status).toBe(401);
+
+        const outdated = await fetch(`${base}/v1/atcoder/job`, {
+            headers: { Authorization: `Bearer ${server.token}`, [userscriptHeader]: "0" },
+        });
+        expect(outdated.status).toBe(426);
+        await expect(server.outdatedUserscript).resolves.toBeUndefined();
+
+        const jobResponse = await fetch(`${base}/v1/atcoder/job`, {
+            headers: authHeaders(server.token),
+        });
+        expect(jobResponse.status).toBe(200);
+        expect(await jobResponse.json()).toEqual(job);
+
+        const repeated = await fetch(`${base}/v1/atcoder/job`, {
+            headers: authHeaders(server.token),
+        });
+        expect(repeated.status).toBe(404);
+
+        const wrongNonce = await fetch(`${base}/v1/atcoder/result`, {
+            method: "POST",
+            headers: { ...authHeaders(server.token), "Content-Type": "application/json" },
+            body: JSON.stringify({ nonce: "c".repeat(32), status: "submitted" }),
+        });
+        expect(wrongNonce.status).toBe(409);
+
+        const interaction = await fetch(`${base}/v1/atcoder/result`, {
+            method: "POST",
+            headers: { ...authHeaders(server.token), "Content-Type": "application/json" },
+            body: JSON.stringify({ nonce: job.nonce, status: "needs-interaction" }),
+        });
+        expect(interaction.status).toBe(204);
+        expect(results).toEqual(["needs-interaction"]);
+
+        const submitted = await fetch(`${base}/v1/atcoder/result`, {
+            method: "POST",
+            headers: { ...authHeaders(server.token), "Content-Type": "application/json" },
+            body: JSON.stringify({
+                nonce: job.nonce,
+                status: "submitted",
+                submissionUrl: "https://atcoder.jp/contests/abc001/submissions/123456",
+            }),
+        });
+        expect(submitted.status).toBe(204);
+        await expect(server.result).resolves.toEqual({
+            nonce: job.nonce,
+            status: "submitted",
+            submissionUrl: "https://atcoder.jp/contests/abc001/submissions/123456",
+        });
+    });
+
+    it("serves a Codeforces job only to the Codeforces origin", async () => {
+        const job = createCodeforcesJob();
+        const server = createBridgeServer({ script: "// userscript", job });
+        servers.push(server);
+
+        const base = `http://127.0.0.1:${server.port}`;
+        const preflight = await fetch(`${base}/v1/codeforces/job`, {
+            method: "OPTIONS",
+            headers: {
+                Origin: "https://codeforces.com",
+                "Access-Control-Request-Method": "GET",
+                "Access-Control-Request-Headers": "authorization,x-neoj-userscript",
+                "Access-Control-Request-Private-Network": "true",
+            },
+        });
+        expect(preflight.status).toBe(204);
+        expect(preflight.headers.get("access-control-allow-origin")).toBe("https://codeforces.com");
+
+        const atCoderOrigin = await fetch(`${base}/v1/codeforces/job`, {
+            headers: { ...authHeaders(server.token), Origin: "https://atcoder.jp" },
+        });
+        expect(atCoderOrigin.status).toBe(403);
+
+        const jobResponse = await fetch(`${base}/v1/codeforces/job`, {
+            headers: authHeaders(server.token),
+        });
+        expect(jobResponse.status).toBe(200);
+        expect(await jobResponse.json()).toEqual(job);
+    });
+
+    it("serves the userscript without a job", async () => {
+        const server = createBridgeServer({ script: "// installed userscript" });
+        servers.push(server);
+
+        const response = await fetch(server.userscriptUrl);
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toContain("text/javascript");
+        expect(await response.text()).toBe("// installed userscript");
+        await expect(server.scriptRequested).resolves.toBeUndefined();
+    });
+});
+
+describe("runBridgeSubmission", () => {
+    it("passes the source to a userscript that fetches the job and reports back", async () => {
+        const seen: Array<AtCoderBridgeJob> = [];
+        const infos: string[] = [];
+
+        const submission = await runBridgeSubmission({
+            platform: "atcoder",
+            source: "int main() { return 0; }\n",
+            problemUrl: "https://atcoder.jp/contests/abc001/tasks/abc001_1",
+            submitUrl,
+            contestId: "abc001",
+            taskScreenName: "abc001_1",
+            languageId: "5001",
+            timeoutSeconds: 5,
+            session: undefined,
+            version: "0.5.0",
+            warn: () => undefined,
+            info: (message) => infos.push(message),
+            openInBrowser: async (url) => {
+                const fragment = new URL(url).hash;
+                const handshake = parseBridgeFragment(fragment);
+                if (handshake === undefined) {
+                    throw new Error("missing handshake");
+                }
+                const base = `http://127.0.0.1:${handshake.port}`;
+                const jobResponse = await fetch(`${base}/v1/atcoder/job`, {
+                    headers: authHeaders(handshake.token),
+                });
+                const job = (await jobResponse.json()) as AtCoderBridgeJob;
+                seen.push(job);
+                await fetch(`${base}/v1/atcoder/result`, {
+                    method: "POST",
+                    headers: {
+                        ...authHeaders(handshake.token),
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        nonce: job.nonce,
+                        status: "submitted",
+                        submissionUrl: "https://atcoder.jp/contests/abc001/submissions/123456",
+                    }),
+                });
+                return true;
+            },
+        });
+
+        expect(submission).toEqual({
+            submissionId: undefined,
+            submissionUrl: "https://atcoder.jp/contests/abc001/submissions/123456",
+        });
+        expect(seen).toHaveLength(1);
+        expect(seen[0]).toMatchObject({
+            platform: "atcoder",
+            source: "int main() { return 0; }\n",
+            languageId: "5001",
+            contestId: "abc001",
+            taskScreenName: "abc001_1",
+            submitUrl,
+        });
+        expect(infos).toEqual([]);
+    });
+
+    it("posts a Codeforces job and keeps the reported submission URL", async () => {
+        const seen: Array<CodeforcesBridgeJob> = [];
+
+        const submission = await runBridgeSubmission({
+            platform: "codeforces",
+            source: "int main() { return 0; }\n",
+            problemUrl: "https://codeforces.com/problemset/problem/1900/B",
+            submitUrl: codeforcesSubmitUrl,
+            contestId: "1900",
+            problemIndex: "B",
+            languageId: "89",
+            timeoutSeconds: 5,
+            version: "0.5.0",
+            warn: () => undefined,
+            info: () => undefined,
+            openInBrowser: async (url) => {
+                const handshake = parseBridgeFragment(new URL(url).hash);
+                if (handshake === undefined) {
+                    throw new Error("missing handshake");
+                }
+                const base = `http://127.0.0.1:${handshake.port}`;
+                const job = (await (
+                    await fetch(`${base}/v1/codeforces/job`, {
+                        headers: authHeaders(handshake.token),
+                    })
+                ).json()) as CodeforcesBridgeJob;
+                seen.push(job);
+                await fetch(`${base}/v1/codeforces/result`, {
+                    method: "POST",
+                    headers: {
+                        ...authHeaders(handshake.token),
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        nonce: job.nonce,
+                        status: "submitted",
+                        submissionUrl: "https://codeforces.com/contest/1900/submission/12345",
+                    }),
+                });
+                return true;
+            },
+        });
+
+        expect(submission).toEqual({
+            submissionId: undefined,
+            submissionUrl: "https://codeforces.com/contest/1900/submission/12345",
+        });
+        expect(seen).toHaveLength(1);
+        expect(seen[0]).toMatchObject({
+            platform: "codeforces",
+            problemIndex: "B",
+            languageId: "89",
+            contestId: "1900",
+            submitUrl: codeforcesSubmitUrl,
+        });
+    });
+
+    it("ignores a submission URL from another platform", async () => {
+        const submission = await runBridgeSubmission({
+            platform: "codeforces",
+            source: "source",
+            problemUrl: "https://codeforces.com/problemset/problem/1900/B",
+            submitUrl: codeforcesSubmitUrl,
+            contestId: "1900",
+            problemIndex: "B",
+            languageId: "89",
+            timeoutSeconds: 5,
+            version: "0.5.0",
+            warn: () => undefined,
+            info: () => undefined,
+            openInBrowser: async (url) => {
+                const handshake = parseBridgeFragment(new URL(url).hash);
+                if (handshake === undefined) {
+                    throw new Error("missing handshake");
+                }
+                const base = `http://127.0.0.1:${handshake.port}`;
+                const job = (await (
+                    await fetch(`${base}/v1/codeforces/job`, {
+                        headers: authHeaders(handshake.token),
+                    })
+                ).json()) as CodeforcesBridgeJob;
+                await fetch(`${base}/v1/codeforces/result`, {
+                    method: "POST",
+                    headers: {
+                        ...authHeaders(handshake.token),
+                        "Content-Type": "application/json",
+                    },
+                    body: JSON.stringify({
+                        nonce: job.nonce,
+                        status: "submitted",
+                        submissionUrl: "https://atcoder.jp/contests/abc001/submissions/1",
+                    }),
+                });
+                return true;
+            },
+        });
+
+        expect(submission).toEqual({
+            submissionId: undefined,
+            submissionUrl: "https://codeforces.com/contest/1900/my",
+        });
+    });
+
+    it("gives up when no userscript connects", async () => {
+        await expect(
+            runBridgeSubmission({
+                platform: "atcoder",
+                source: "source",
+                problemUrl: "https://atcoder.jp/contests/abc001/tasks/abc001_1",
+                submitUrl,
+                contestId: "abc001",
+                taskScreenName: "abc001_1",
+                languageId: "5001",
+                timeoutSeconds: 0.2,
+                session: undefined,
+                version: "0.5.0",
+                warn: () => undefined,
+                info: () => undefined,
+                openInBrowser: async () => true,
+            }),
+        ).rejects.toThrow("The neoj userscript did not connect within 0.2 seconds.");
+    });
+
+    it("stops when the installed userscript is out of date", async () => {
+        const delays: number[] = [];
+        await expect(
+            runBridgeSubmission({
+                platform: "atcoder",
+                source: "source",
+                problemUrl: "https://atcoder.jp/contests/abc001/tasks/abc001_1",
+                submitUrl,
+                contestId: "abc001",
+                taskScreenName: "abc001_1",
+                languageId: "5001",
+                timeoutSeconds: 5,
+                session: undefined,
+                version: "0.5.0",
+                warn: () => undefined,
+                info: () => undefined,
+                openInBrowser: async (url) => {
+                    const handshake = parseBridgeFragment(new URL(url).hash);
+                    if (handshake === undefined) {
+                        throw new Error("missing handshake");
+                    }
+                    await fetch(`http://127.0.0.1:${handshake.port}/v1/atcoder/job`, {
+                        headers: {
+                            Authorization: `Bearer ${handshake.token}`,
+                            [userscriptHeader]: "0",
+                        },
+                    });
+                    return true;
+                },
+                dependencies: {
+                    sleep: async (milliseconds) => {
+                        delays.push(milliseconds);
+                    },
+                },
+            }),
+        ).rejects.toThrow("The neoj userscript is out of date.");
+        expect(delays).toContain(userscriptServeGraceMs);
+    });
+
+    it("reports the message from a failed submission", async () => {
+        await expect(
+            runBridgeSubmission({
+                platform: "atcoder",
+                source: "source",
+                problemUrl: "https://atcoder.jp/contests/abc001/tasks/abc001_1",
+                submitUrl,
+                contestId: "abc001",
+                taskScreenName: "abc001_1",
+                languageId: "5001",
+                timeoutSeconds: 5,
+                session: undefined,
+                version: "0.5.0",
+                warn: () => undefined,
+                info: () => undefined,
+                openInBrowser: async (url) => {
+                    const handshake = parseBridgeFragment(new URL(url).hash);
+                    if (handshake === undefined) {
+                        throw new Error("missing handshake");
+                    }
+                    const base = `http://127.0.0.1:${handshake.port}`;
+                    const job = (await (
+                        await fetch(`${base}/v1/atcoder/job`, {
+                            headers: authHeaders(handshake.token),
+                        })
+                    ).json()) as AtCoderBridgeJob;
+                    await fetch(`${base}/v1/atcoder/result`, {
+                        method: "POST",
+                        headers: {
+                            ...authHeaders(handshake.token),
+                            "Content-Type": "application/json",
+                        },
+                        body: JSON.stringify({
+                            nonce: job.nonce,
+                            status: "failed",
+                            message: "言語 ID がありません。",
+                        }),
+                    });
+                    return true;
+                },
+            }),
+        ).rejects.toThrow("言語 ID がありません。");
+    });
+});
+
+describe("installUserscript", () => {
+    it("prints the served URL and the configuration snippet", async () => {
+        let output = "";
+        const delays: number[] = [];
+        const completed = await installUserscript({
+            open: true,
+            stdout: {
+                write(chunk: string) {
+                    output += chunk;
+                    return true;
+                },
+            },
+            timeoutMs: 1000,
+            sleep: async (milliseconds) => {
+                delays.push(milliseconds);
+            },
+            createServer: (options) => {
+                const server = createBridgeServer({ script: options.script });
+                servers.push(server);
+                return server;
+            },
+            openInBrowser: async (url) => {
+                await fetch(url);
+                return true;
+            },
+        });
+
+        expect(completed).toBe(true);
+        expect(output).toContain("/v1/userscript.user.js");
+        expect(output).toContain('fallback = "userscript-clip"');
+        // The timeout race and the grace period both use the injected sleep.
+        expect(delays).toContain(3000);
+    });
+
+    it("keeps serving the script during the grace period", async () => {
+        let url = "";
+        let servedDuringGrace = false;
+        const completed = await installUserscript({
+            open: true,
+            stdout: { write: () => true },
+            timeoutMs: 1000,
+            sleep: async (milliseconds) => {
+                if (milliseconds !== 3000 || url === "") {
+                    return;
+                }
+                const response = await fetch(url);
+                servedDuringGrace = response.ok && (await response.text()) === userscriptSource;
+            },
+            createServer: (options) => {
+                const server = createBridgeServer({ script: options.script });
+                servers.push(server);
+                return server;
+            },
+            openInBrowser: async (value) => {
+                url = value;
+                await fetch(value);
+                return true;
+            },
+        });
+
+        expect(completed).toBe(true);
+        expect(servedDuringGrace).toBe(true);
+    });
+});
+
+describe("bundled userscript", () => {
+    it("matches the checked-in userscript", async () => {
+        const file = join(process.cwd(), "src", "assets", "userscript", "neoj.user.js");
+        expect(userscriptSource).toBe(await Bun.file(file).text());
+        expect(userscriptSource).toContain("@grant        none");
+        expect(userscriptSource).toContain("@match        https://atcoder.jp/contests/*/submit*");
+        expect(userscriptSource).toContain("@match        https://codeforces.com/contest/*/submit");
+        // The Codeforces form has a control named `action`, which shadows the
+        // form's `action` property, so the script reads the attribute instead.
+        expect(userscriptSource).not.toContain("fetch(form.action");
+        expect(userscriptSource).toContain('getAttribute("action")');
+        // The script resolves the platform from the page, so the job and result
+        // endpoints are never hardcoded to AtCoder.
+        expect(userscriptSource).not.toContain("/v1/atcoder");
+        // An outdated script opens the install page the same way `neoj
+        // userscript install` does.
+        expect(userscriptSource).toContain(`const USERSCRIPT_PATH = "${bridgeUserscriptPath}";`);
+        // A rejected AtCoder submission is the form page with status 200, so
+        // the script reads the reason from the alert elements.
+        expect(userscriptSource).toContain('div[role="alert"]');
+        expect(userscriptSource).toContain("alertText");
+        expect(userscriptSource).toContain("rejectionMessage");
+        // Cloudflare adds the Turnstile token field after the page loads, so a
+        // missing field is not "no challenge": wait while the widget is present.
+        expect(userscriptSource).toContain("TURNSTILE_WIDGET_SELECTOR");
+        expect(userscriptSource).toContain('".cf-turnstile"');
+        expect(userscriptSource).toContain("hasTurnstileWidget");
+        // The panel keeps a fixed width and a minimum height, and removes
+        // itself once its status has been unchanged for a while.
+        expect(userscriptSource).toContain('"width:340px"');
+        expect(userscriptSource).toContain('"min-height:76px"');
+        expect(userscriptSource).toContain("PANEL_LIFETIME_MS");
+        expect(userscriptSource).toContain("scheduleHide()");
+    });
+
+    it("keeps the metadata and runtime version in sync with the CLI", () => {
+        // The script ships with the CLI, so both versions move together.
+        expect(userscriptVersion).toBe(cliPackage.version);
+        expect(expectedUserscriptVersion).toBe(cliPackage.version);
+        expect(userscriptSource).toContain(`// @version      ${cliPackage.version}`);
+        expect(userscriptSource).toContain(`const VERSION = "${cliPackage.version}";`);
+    });
+
+    it("inlines the wordmark shown in the page panel", async () => {
+        // The panel cannot load a local file, so the wordmark is copied into the
+        // script; keep the copy in step with the documentation asset.
+        const logo = await Bun.file(
+            join(process.cwd(), "docs", "src", "assets", "logo.svg"),
+        ).text();
+        const paths = [...logo.matchAll(/ d="([^"]+)"/gu)].map((match) => match[1] as string);
+        expect(paths.length).toBeGreaterThan(0);
+        for (const path of paths) {
+            expect(userscriptSource).toContain(`d="${path}"`);
+        }
+    });
+});
+
+describe("AtCoderTurnstileError", () => {
+    it("names the submission page", () => {
+        const error = new AtCoderTurnstileError(submitUrl);
+        expect(error).toBeInstanceOf(Error);
+        expect(error.submitUrl).toBe(submitUrl);
+    });
+});

@@ -93,7 +93,7 @@ The source is 140.0 KiB (143,360 bytes), over the yukicoder limit of 128 KiB (13
 confirm = true
 wait = 3
 open = true
-clip = "never"
+fallback = "clip"
 preview_lines = 5
 check_limit = true
 ```
@@ -140,7 +140,7 @@ Copying src/main.cpp (languages.cpp, blank workspace)
 Copied the source to the clipboard for manual submission.
 ```
 
-ここでは `submit.clip` の設定は適用されず、常にコピーが行われます。クリップボードが利用できない場合は終了コード `1` で停止します。確認プロンプト、待機時間、ログイン、言語 ID の照合、プラットフォームのサイズチェックは行われません。`--wait`、`--no-wait`、`--open`、`--no-open`、`--yes` は無視され、`--platform-language` はプラットフォームが存在しないため拒否されます。`--language` と `--no-presubmit` は引き続き使用できます。`presubmit` の環境変数には `NEOJ_PLATFORM=blank` と空の `NEOJ_PROBLEM_URL` が渡されます。
+ここでは `submit.fallback` の設定は適用されず、常にコピーが行われます。クリップボードが利用できない場合は終了コード `1` で停止します。確認プロンプト、待機時間、ログイン、言語 ID の照合、プラットフォームのサイズチェックは行われません。`--wait`、`--no-wait`、`--open`、`--no-open`、`--yes` は無視され、`--platform-language` はプラットフォームが存在しないため拒否されます。`--language` と `--no-presubmit` は引き続き使用できます。`presubmit` の環境変数には `NEOJ_PLATFORM=blank` と空の `NEOJ_PROBLEM_URL` が渡されます。
 
 ## 提出せずに確認する（ドライラン）
 
@@ -150,40 +150,49 @@ neoj submit --dry-run
 
 `--dry-run` は `presubmit` コマンドを実行してプレビューとサイズを表示しますが、ログイン、プラットフォームへの通信、言語 ID の解決、クリップボードへのコピーは行いません。`--wait`、`--no-wait`、`--open`、`--no-open`、`--yes` は無視され、`--platform-language` とは併用できません。blank ワークスペースでは `Copying` プレビューを表示し、クリップボードは変更しません。
 
-## クリップボードにコピーを残す
+## 自動提出がブロックされる場合
 
-`submit.clip` で提出テキストをクリップボードへコピーするかどうかを制御できます。
+AtCoder はコンテスト開催期間外の提出に Cloudflare/Turnstile を適用するため、自動提出が安定して動作するのはコンテスト期間内のみです。Codeforces は自動化された POST リクエストに対してすべて `/` へリダイレクトを返すため、`neoj submit` が直接 POST することはありません。
+
+こうしたプラットフォームでどう動くかは `submit.fallback` が決めます。yukicoder と ShareOJ は API で提出を受け付けるため、フォールバックは使われません。
 
 ```toml
 [submit]
-clip = "never"   # デフォルト
-# clip = "always"  # presubmit 後にコピーしてから提出
-# clip = "fail"    # 提出に失敗したときだけコピー
+fallback = "clip"  # デフォルト: 手動提出用にソースをコピー
+# fallback = "userscript"       # ユーザースクリプト経由で提出
+# fallback = "userscript-clip"  # ユーザースクリプトを試し、だめならコピー
+# fallback = false              # それでも通常の提出を試す
 ```
 
-`"always"` の場合、クリップボードが利用できなくても警告を出すだけで提出は続行されます。`"fail"` は自動提出がブロックされたときに便利で、ブラウザの提出フォームへすぐ貼り付けられる状態にしてくれます（この場合も終了コードは `1` になります）。blank ワークスペースではコピー自体が主目的であるため、`submit.clip` に関係なく常にコピーされます。
+`"clip"` と `"userscript-clip"` はソースをクリップボードへコピーし、終了コード `1` で終了します。ブラウザの提出フォームへそのまま貼り付けられます。`"userscript"` はワンタイムトークン付きで提出ページを開き、スクリプトにフォームを送信させます（コピーはしません）。`"userscript-clip"` はやり取りに失敗したときだけコピーするため、スクリプト導入後の既定として安全です。
 
-## 自動提出がブロックされる場合
+### AtCoder
 
-AtCoder はコンテスト開催期間外の提出に Cloudflare/Turnstile を適用するため、自動提出が安定して動作するのはコンテスト期間内のみです。デフォルト（`submit.atcoder_fallback = true`）では、ブロックされる可能性が極めて高い以下の場合に `neoj submit` は送信を試みません。
+デフォルト（`submit.fallback = "clip"`）では、ブロックされる可能性が極めて高い以下の場合に `neoj submit` は送信を試みません。
 
 - 記録されているコンテスト期間が終了している
 - コンテストがまだ開始していない
 - 常設コンテスト（終了年が 3000 年）である
 - コンテスト ID が `adt_`（AtCoder Daily Training）で始まる
 
-この場合でも `presubmit` の実行とプレビュー表示は行われ、`submit.clip` が `"never"` 以外ならテキストをクリップボードへコピーして終了コード `1` で終了します。ブラウザで提出ページを開いて貼り付けてください。既知の期間内でも強行したい場合は `submit.atcoder_fallback = false` を設定します。
+この場合でも `presubmit` の実行とプレビュー表示は行われ、テキストをクリップボードへコピーして終了コード `1` で終了します。ブラウザで提出ページを開いて貼り付けてください。既知の期間内でも強行したい場合は `submit.fallback = false` を設定します。
 
 フォールバックが発動しない場合でも、次の条件では提出前に警告が表示されます。
 
 - 現在時刻が `neoj download` で記録されたコンテスト期間外である
 - 提出ページに Turnstile チャレンジが含まれている
 
-AtCoder にリクエストを拒否された場合、エラーメッセージに提出ページの URL が含まれます。ブラウザで開いてそこから提出してください（`submit.clip = "fail"` にしておくと貼り付けがスムーズです）。
+AtCoder にリクエストを拒否された場合、エラーメッセージに提出ページの URL が含まれます。ブラウザで開いてそこから提出するか、ユーザースクリプトのフォールバックを使ってください。
+
+### Codeforces
+
+Codeforces は自動化された POST をすべて拒否するため、`neoj submit` が直接提出することはありません。`submit.fallback = false` の場合、コマンドは提出ページの URL を表示して終了コード `1` で終了します。それ以外は上のフォールバックに従い、ソースをコピーするか、ブラウザから提出します。`--dry-run` でのプレビューは利用できます。ダウンロード、サンプル取得、言語一覧、セッション確認は通常通り動作します。Gym やグループの問題は対象外です。
+
+### ブラウザのユーザースクリプト経由で提出する
+
+`submit.fallback = "userscript"` または `"userscript-clip"`（あるいは 1 回だけ `--browser`）を指定すると、これらの問題をクリップボードへのコピーではなく、自分のブラウザから提出します。`neoj userscript install` でスクリプトを導入し、ブラウザで対象サイトにログインし、Turnstile チャレンジを完了すると、スクリプトがフォームを 1 回だけ POST します。ブラウザへのログインは、`neoj login` で保存した CLI のログインとは別に行います。CLI のログインが保存されていても、提出にはブラウザのログインセッションが必要です。neoj は Turnstile を解読・回避しません。導入手順、提出の仕組み、`submit.browser_timeout`、トラブルシューティングは [ブラウザ連携用ユーザースクリプト](../userscript/) を参照してください。
 
 yukicoder は Web フォームと同じ API で提出を受け付けるため、コンテスト期間の記録や制限はありません。
-
-Codeforces は自動化された POST リクエストに対してすべて `/` へのリダイレクトを返します。提出フォームが非ブラウザクライアントを弾く Cloudflare チェックの背後にあるため、`neoj submit` は Codeforces へ POST しません。代わりに提出ページの URL を表示してブラウザからの提出を案内します。`--dry-run` でのプレビューや `submit.clip`（例：`"always"`）によるクリップボードコピーは利用可能です。ダウンロード、サンプル取得、言語一覧、セッション確認は通常通り動作します。Gym やグループの問題は対象外です。
 
 ShareOJ の提出には `neoj login shareoj` のログイン情報を用いた公式 API を使用します。コンテスト URL からダウンロードした問題はそのコンテストへ提出されます。事前に Web サイト上でコンテストへ参加登録しておいてください（未参加の場合はその旨のメッセージを出して停止します）。また ShareOJ ではプロフィールの作成が必須です（未作成の場合は <https://www.share-oj.net/my/settings> で作成してください）。提出は 1 分間に 2 回までのレート制限があり、制限に達した場合は待機すべき時間を表示します。問題のテストケース準備中、ジャッジメンテナンス中、または一時的にジャッジできない状態では時間をおいて再試行するよう案内します。ShareOJ が提出を受理すると即座に返り、提出ページの URL を表示します（コンテスト提出の場合はコンテスト固有の URL になります）。
 

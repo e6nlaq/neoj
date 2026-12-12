@@ -23,6 +23,7 @@ description: "Every command, alias, option, and argument in the neoj CLI."
 | `neoj run [source] [args...]` (alias: `neoj r`)            | Build the solution and run it without tests, forwarding `args`.                                                                         |
 | `neoj submit [source]` (aliases: `neoj s`, `neoj submits`) | Submit the solution, or copy it to the clipboard in a blank workspace.                                                                  |
 | `neoj languages [platform]` (alias: `neoj langs`)          | List the language IDs a platform accepts.                                                                                               |
+| `neoj userscript [install\|print]`                         | Install the browser userscript that submits through neoj, or print it.                                                                  |
 | `neoj prune [--dry-run]`                                   | Remove every cached build under `.neoj/build/`.                                                                                         |
 | `neoj completions <shell>` (alias: `neoj completion`)      | Print a completion script for bash, zsh, fish, or PowerShell.                                                                           |
 
@@ -416,15 +417,15 @@ Submits the solution to the problem recorded in `.neoj/problem.json`, so run
 name, a path, or `source.default`; `-l`, `--language <key>` chooses among several
 matching `[languages.<key>]` entries. The file is not compiled before submission.
 
-AtCoder, ShareOJ, and yukicoder accept automated submissions. Codeforces does not:
-the command prints the submission page and asks you to submit in the browser
-(`--dry-run` still shows the preview).
+AtCoder, ShareOJ, and yukicoder accept automated submissions. Codeforces answers
+every automated POST with a redirect, so the command never posts to it: it
+follows `submit.fallback` instead (`--dry-run` still shows the preview).
 
 A workspace created by `neoj d blank` or `neoj d blank/<id>` has no problem URL.
 There, `neoj submit` runs the presubmit command, prints the preview, and copies
-the text to the clipboard instead of submitting. `submit.clip` does not apply, a
-failed copy exits with `1`, and `--platform-language` is rejected. `--wait`,
-`--no-wait`, `--open`, `--no-open`, and `--yes` are ignored.
+the text to the clipboard instead of submitting. `submit.fallback` does not
+apply, a failed copy exits with `1`, and `--platform-language` is rejected.
+`--wait`, `--no-wait`, `--open`, `--no-open`, and `--yes` are ignored.
 
 | Option                           | Description                                                  |
 | -------------------------------- | ------------------------------------------------------------ |
@@ -437,6 +438,7 @@ failed copy exits with `1`, and `--platform-language` is rejected. `--wait`,
 | `--dry-run`                      | Show the preview without contacting the platform.            |
 | `--ignore-limit`                 | Send the source even if it exceeds the platform's limit.     |
 | `--open` / `--no-open`           | Open or do not open the submission page afterwards.          |
+| `--browser` / `--no-browser`     | Force the userscript or copy the source instead.             |
 
 The command runs these steps in order: the language's `presubmit` command, the
 size check, a preview, the confirmation prompt (default **No**), the wait, and
@@ -477,11 +479,8 @@ prompting.
 After a successful submission, the command prints the submission ID and URL and
 opens the submission page in the browser unless `--no-open` or
 `submit.open = false` is set. A browser that cannot be started only produces a
-warning, and the command still exits with `0`. `submit.clip` copies the submitted
-text to the clipboard: `"never"` (default), `"always"` (before submitting, while
-still submitting), or `"fail"` (only when submitting fails, which still exits
-with `1`). In a blank workspace the copy is the whole operation, so it always
-happens regardless of `submit.clip`.
+warning, and the command still exits with `0`. In a blank workspace the copy is
+the whole operation, so it always happens.
 
 `--dry-run` performs no network request, login, language-ID lookup, or clipboard
 copy; it runs the presubmit command and prints the preview and size. It cannot be
@@ -490,20 +489,34 @@ combined with `--platform-language`, and it ignores `--wait`, `--no-wait`,
 preview and leaves the clipboard unchanged.
 
 Submission automation depends on the platform. AtCoder keeps the submit form
-behind Cloudflare outside contest windows: by default
-(`submit.atcoder_fallback = true`) the command skips the submission — after the
-presubmit command and the preview, but before the confirmation prompt and the
-wait — and exits with `1` when the recorded contest window has ended or has not
-started yet, the contest is permanent (ends in 3000), or the contest is a Daily
-Training contest (`adt_...`). `submit.clip` decides whether the text is copied
-for a browser submission. Otherwise AtCoder shows warnings outside the contest
-window recorded by `neoj download` and when the submit page contains a
-Turnstile challenge. yukicoder submissions use the same API as the web form.
-Codeforces answers every automated POST with a redirect to `/` behind a
-Cloudflare check, so `neoj submit` does not post to Codeforces at all: it
-prints the submission page and exits with `1` before the confirmation prompt and
-the wait. See
+behind Cloudflare outside contest windows: by default (`submit.fallback = "clip"`)
+the command skips the submission — after the presubmit command and the preview,
+but before the confirmation prompt and the wait — and exits with `1` after copying
+the text when the recorded contest window has ended or has not started yet, the
+contest is permanent (ends in 3000), or the contest is a Daily Training contest
+(`adt_...`). Otherwise AtCoder shows warnings outside the contest window recorded
+by `neoj download` and when the submit page contains a Turnstile challenge.
+yukicoder submissions use the same API as the web form. Codeforces answers every
+automated POST with a redirect to `/` behind a Cloudflare check, so the command
+always follows `submit.fallback` there. See
 [Submit a solution](../../workflow/submit-a-solution/).
+
+Set `submit.fallback = "userscript"` or `"userscript-clip"` to submit those
+problems through the neoj userscript instead of copying the source.
+`neoj userscript install` serves the script from a loopback server and opens its
+install page. After installing it in Tampermonkey or another userscript manager,
+`neoj submit` opens the submission page with a one-time token in the fragment.
+The userscript fills the language and source, waits for the Turnstile challenge
+that you complete in the browser, and posts the real form once. neoj never solves
+or bypasses Turnstile. `--browser` forces this path for one run, and
+`--no-browser` copies the source instead. `submit.browser_timeout` (default 120
+seconds) bounds the exchange; the command warns after 10 seconds when the
+userscript has not connected, and on timeout it copies the text when the fallback
+is `"userscript-clip"` and exits with `1`. The browser must be logged in to the
+target platform. This login is separate from the login session saved by
+`neoj login`; even if the CLI is logged in, the browser must also have an active
+login session. On AtCoder the CLI session is only used to read back the submission
+ID. See [Browser userscript](../../workflow/userscript/).
 
 ### `languages`
 
@@ -534,6 +547,20 @@ Codeforces queries contest `1`; both label the contest as a fallback in the
 header, because the language list is the same across contests.
 
 See [Submit a solution](../../workflow/submit-a-solution/) for how the IDs are used.
+
+### `userscript`
+
+| Subcommand | Description                                                          |
+| ---------- | -------------------------------------------------------------------- |
+| `install`  | Serve the script, open its URL, and print the configuration snippet. |
+| `print`    | Write the script to standard output.                                 |
+
+`neoj userscript install` starts a loopback-only HTTP server, opens the served
+`.user.js` URL in your browser, and prints the `[submit]` snippet that enables
+the bridge without editing `neoj.toml`; `--no-open` prints the URL instead.
+`neoj userscript print` writes the script to standard output. See
+[Browser userscript](../../workflow/userscript/) for installation,
+versioning, and troubleshooting.
 
 ### `prune`
 

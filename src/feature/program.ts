@@ -19,6 +19,7 @@ import { createStashCommand } from "@/feature/stash";
 import { createStatusCommand } from "@/feature/status";
 import { createSubmitCommand } from "@/feature/submit";
 import { createTestCommand } from "@/feature/test";
+import { createUserscriptCommand } from "@/feature/userscript";
 
 import { description, version } from "../../package.json";
 
@@ -46,6 +47,7 @@ export function createProgram(): Command {
     program.addCommand(createRunCommand());
     program.addCommand(createSubmitCommand());
     program.addCommand(createLanguagesCommand());
+    program.addCommand(createUserscriptCommand());
     program.addCommand(createPruneCommand());
     program.addCommand(createCompletionsCommand(program));
 

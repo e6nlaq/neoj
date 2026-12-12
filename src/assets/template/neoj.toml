@@ -49,7 +49,7 @@ source = ["src/**/*.cpp", "judge/*.cpp"]
 compile = ["g++", "-std=c++23", "-O2", "-o", "{outfile}", "{source}"]
 run = ["{outfile}"]
 # Platform language IDs for `neoj submit`, keyed by platform name.
-submit = { atcoder = "6017", yukicoder = "cpp23_gcc16", shareoj = "cpp23-gcc" }
+submit = { atcoder = "6017", yukicoder = "cpp23_gcc16", shareoj = "cpp23-gcc", codeforces = "91" }
 # Convert the source into the submitted text before submitting.
 # presubmit = ["python", "tools/expand.py", "{source}", "{outfile}"]
 
@@ -57,13 +57,13 @@ submit = { atcoder = "6017", yukicoder = "cpp23_gcc16", shareoj = "cpp23-gcc" }
 [languages.python]
 source = "**/*.py"
 run = ["python", "{source}"]
-submit = { atcoder = "6082", yukicoder = "python3", shareoj = "python314" }
+submit = { atcoder = "6082", yukicoder = "python3", shareoj = "python314", codeforces = "31" }
 
 [submit]
 confirm = true
 wait = 3
 open = true
-clip = "never"
+fallback = "clip"
 preview_lines = 5
 presubmit_timeout = 30
 
@@ -76,4 +76,4 @@ auto_stash = false
 auto_apply = false
 # Files a stash saves, relative to the project root. Only regular files are
 # saved; symbolic links are rejected.
-# include = ["src/**/*", "judge/**/*", "test/**/*"]
+include = ["src/**/*", "judge/**/*", "test/**/*"]

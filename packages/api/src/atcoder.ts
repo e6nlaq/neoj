@@ -77,6 +77,21 @@ export class AtCoderProblemRequestError extends Error {
     }
 }
 
+/**
+ * AtCoder answered a submission with its Turnstile challenge.
+ *
+ * The challenge page means no submission was created, so a caller can retry
+ * through a browser session instead of reporting a generic failure.
+ */
+export class AtCoderTurnstileError extends Error {
+    constructor(readonly submitUrl: string) {
+        super(
+            `AtCoder rejected the submission because of Turnstile. Open ${submitUrl} in your browser and submit from there.`,
+        );
+        this.name = "AtCoderTurnstileError";
+    }
+}
+
 function parseContestTime(value: string): Temporal.Instant {
     const isoValue = value.replace(" ", "T").replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
     try {
@@ -597,6 +612,17 @@ export class AtCoderClient {
     }
 
     /**
+     * The newest submission for the task at `url`, when one is visible.
+     *
+     * Returns `undefined` when the submissions page cannot be read, so a caller
+     * polling for a new submission can skip verification instead of failing.
+     */
+    async getLatestSubmission(url: string): Promise<AtCoderSubmissionResult | undefined> {
+        const task = parseTaskPath(url);
+        return await this.findLatestSubmission(task.contestId, buildAtCoderSubmissionsUrl(url));
+    }
+
+    /**
      * List the languages of a contest without a task.
      *
      * The submit page for a contest shows the same language select even when no
@@ -693,9 +719,7 @@ export class AtCoderClient {
 
         const html = await response.text();
         if (TURNSTILE_PATTERN.test(html)) {
-            throw new Error(
-                `AtCoder rejected the submission because of Turnstile. Open ${submitPage.submitUrl} in your browser and submit from there.`,
-            );
+            throw new AtCoderTurnstileError(submitPage.submitUrl);
         }
 
         throw new Error(

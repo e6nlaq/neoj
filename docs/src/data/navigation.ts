@@ -66,6 +66,11 @@ export const docsGroups: DocGroup[] = [
                 slug: "workflow/submit-a-solution",
             },
             {
+                label: "Browser userscript",
+                ja: "ブラウザ連携用ユーザースクリプト",
+                slug: "workflow/userscript",
+            },
+            {
                 label: "Stash and restore",
                 ja: "スタッシュと復元",
                 slug: "workflow/stash-and-restore",
