@@ -1061,6 +1061,38 @@ describe("runSubmit", () => {
         });
     });
 
+    it("waits before handing a Codeforces problem to the browser userscript", async () => {
+        const root = await createProject({
+            problemUrl: "https://codeforces.com/problemset/problem/1900/B",
+        });
+        const config = createConfig({ wait: 2.5, fallback: "userscript" });
+        setSubmitLanguages(config, { codeforces: "89" });
+        const stderr = createCapture();
+        let stderrAtBridge = "";
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config,
+            cwd: root,
+            waitSeconds: 2.5,
+            yes: true,
+            stdout: createCapture().stream,
+            stderr: stderr.stream,
+            dependencies: {
+                bridge: async () => {
+                    stderrAtBridge = stderr.text();
+                    return {
+                        submissionId: undefined,
+                        submissionUrl: "https://codeforces.com/contest/1900/my",
+                    };
+                },
+            },
+        });
+
+        expect(stderrAtBridge).toBe("Waiting 2.5 seconds before submitting...\n");
+        expect(result.status).toBe("submitted");
+    });
+
     it("rejects --platform-language together with --dry-run", async () => {
         const root = await createProject({ problemUrl });
 

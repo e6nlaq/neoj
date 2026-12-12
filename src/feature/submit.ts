@@ -1146,15 +1146,25 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         return { status: "dry-run" };
     }
 
-    // Fail before the confirmation prompt, the wait, and the login: these
-    // platforms keep the submit form behind Cloudflare, so the POST would be
-    // rejected. The preview above stays visible, and `submit.fallback` decides
-    // whether the text is copied or handed to the browser userscript.
+    const wait = async (): Promise<void> => {
+        await waitBeforeSubmit(options.waitSeconds ?? options.config.submit.wait, {
+            stream: stderr,
+            sleep: dependencies.sleep,
+        });
+    };
+
+    // Fail before the confirmation prompt and the login: these platforms keep
+    // the submit form behind Cloudflare, so the POST would be rejected. The
+    // preview above stays visible, and `submit.fallback` decides whether the
+    // text is copied or handed to the browser userscript after the usual wait.
     const runFallback = async (
         targetPlatform: "atcoder" | "codeforces",
         message: string,
     ): Promise<SubmitResult> => {
         if (fallbackPlan === "userscript" || fallbackPlan === "userscript-clip") {
+            // The userscript is a submission path too, so honor submit.wait with
+            // the same countdown bar as a direct submission.
+            await wait();
             return await submitThroughBridge(targetPlatform);
         }
 
@@ -1194,10 +1204,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         }
     }
 
-    await waitBeforeSubmit(options.waitSeconds ?? options.config.submit.wait, {
-        stream: stderr,
-        sleep: dependencies.sleep,
-    });
+    await wait();
 
     const target = await (dependencies.createTarget ?? createDefaultTarget)({
         platform,

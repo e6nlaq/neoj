@@ -496,10 +496,12 @@ Ask for confirmation before submitting. The prompt defaults to **No**.
 | ---------------- | ------- | ----------------- |
 | number (seconds) | `3`     | global or project |
 
-Time to wait after the confirmation and before contacting the platform, so a
-last check is still possible. On a terminal the command draws a countdown bar on
-standard error; otherwise it prints one line. `--wait <seconds>` and `--no-wait`
-override it for one run, and `--yes` does not skip the wait.
+Time to wait before contacting the platform, so a last check is still possible.
+A direct submission waits after the confirmation; a browser-userscript
+submission waits before it opens the form. On a terminal the command draws a
+countdown bar on standard error; otherwise it prints one line. `--wait
+<seconds>` and `--no-wait` override it for one run, and `--yes` does not skip the
+wait.
 
 ### `submit.open`
 
@@ -530,8 +532,9 @@ Daily Training contest (`adt_...`).
   then skips the confirmation prompt, the wait, and the login, and exits with `1`
   after copying the text for a browser submission.
 - `"userscript"` hands the source to the neoj userscript in your browser instead
-  of copying it. Install it with `neoj userscript install`; the browser waits for
-  the Turnstile challenge you complete, then posts the form once. See
+  of copying it. It honors `submit.wait` with the same countdown bar as a direct
+  submission, then waits for the Turnstile challenge you complete before posting
+  the form once. Install it with `neoj userscript install`; see
   [Browser userscript](../../workflow/userscript/).
 - `"userscript-clip"` tries the userscript first and copies the text when the
   exchange fails.

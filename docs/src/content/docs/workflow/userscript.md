@@ -69,7 +69,8 @@ always uses the fallback, because the CLI never posts to it.
 ## How a submission runs
 
 1. `neoj submit` prints the preview as usual and starts a short-lived server on
-   `127.0.0.1`.
+   `127.0.0.1`. It first honors `submit.wait` with the same countdown bar as a
+   direct submission.
 2. It opens the submission form with a one-time token in the URL fragment.
 3. The script reads the token from the fragment, removes it from the address
    bar, and asks the loopback server for the job.
