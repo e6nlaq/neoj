@@ -604,7 +604,7 @@ describe("bundled userscript", () => {
         // The panel keeps a fixed width and a minimum height, and removes
         // itself once its status has been unchanged for a while.
         expect(userscriptSource).toContain('"width:340px"');
-        expect(userscriptSource).toContain('"min-height:96px"');
+        expect(userscriptSource).toContain('"min-height:76px"');
         expect(userscriptSource).toContain("PANEL_LIFETIME_MS");
         expect(userscriptSource).toContain("scheduleHide()");
     });
