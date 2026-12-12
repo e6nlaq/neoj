@@ -256,10 +256,13 @@ ready to paste in that case.
 
 `submit.atcoder_fallback = "userscript"` (or `--browser` for one run) submits
 these problems from your own browser instead of copying the source. Install the
-script once with `neoj userscript install`, complete the Turnstile challenge in
-the browser, and the script posts the form once. neoj never solves or bypasses
-Turnstile. See [AtCoder userscript](../atcoder-userscript/) for installation,
-the submission handshake, `submit.browser_timeout`, and troubleshooting.
+script once with `neoj userscript install`, sign in to the target platform in
+the browser, complete the Turnstile challenge, and let the script post the form
+once. Browser sign-in is separate from the login session saved by `neoj login`;
+even if the CLI is logged in, the browser must have its own active login
+session. neoj never solves or bypasses Turnstile. See
+[Browser userscript](../userscript/) for installation, the submission handshake,
+`submit.browser_timeout`, and troubleshooting.
 
 yukicoder accepts submissions through the same API as its web form, so no contest
 window is recorded or required.

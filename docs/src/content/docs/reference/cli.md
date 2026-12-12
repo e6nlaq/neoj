@@ -518,9 +518,11 @@ bypasses Turnstile. `--browser` forces this path for one run, and `--no-browser`
 uses the clipboard fallback instead. `submit.browser_timeout` (default 120
 seconds) bounds the exchange; the command warns after 10 seconds when the
 userscript has not connected, and on timeout it copies the text according to
-`submit.clip` and exits with `1`. The browser must be logged in to AtCoder; the
-CLI session is only used to read back the submission ID. See
-[AtCoder userscript](../../workflow/atcoder-userscript/).
+`submit.clip` and exits with `1`. The browser must be logged in to the target
+platform. This login is separate from the login session saved by `neoj login`;
+even if the CLI is logged in, the browser must also have an active login
+session. The CLI session is only used to read back the submission ID. See
+[Browser userscript](../../workflow/userscript/).
 
 ### `languages`
 
@@ -563,7 +565,7 @@ See [Submit a solution](../../workflow/submit-a-solution/) for how the IDs are u
 `.user.js` URL in your browser, and prints the `[submit]` snippet that enables
 the bridge without editing `neoj.toml`; `--no-open` prints the URL instead.
 `neoj userscript print` writes the script to standard output. See
-[AtCoder userscript](../../workflow/atcoder-userscript/) for installation,
+[Browser userscript](../../workflow/userscript/) for installation,
 versioning, and troubleshooting.
 
 ### `prune`

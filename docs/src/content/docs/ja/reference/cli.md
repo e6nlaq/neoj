@@ -321,7 +321,7 @@ AtCoder、ShareOJ、yukicoder は自動提出に対応しています。Codeforc
 
 自動提出の可否はプラットフォームに依存します。AtCoder はコンテスト期間外の提出フォームが Cloudflare の背後にあるため、デフォルト（`submit.atcoder_fallback = "clip"`）ではコンテスト終了後・開始前・常設コンテスト（終了年 3000）・`adt_` コンテストの場合、`presubmit` とプレビューのあとに確認・待機を飛ばして終了コード `1` で停止します（`submit.clip` に応じてコピーされます）。それ以外でも期間外や Turnstile 検出時には警告を出します。yukicoder は Web フォームと同じ API を使用します。Codeforces は自動 POST をすべて `/` へリダイレクトするため、`neoj submit` は POST せず提出ページを表示して終了コード `1` で終了します。詳細は[解答を提出する](../../workflow/submit-a-solution/)を参照してください。
 
-`submit.atcoder_fallback = "userscript"` にすると、そうした AtCoder の問題をクリップボードではなく neoj ユーザースクリプト経由で提出します。`neoj userscript install` がループバックサーバーからスクリプトを配信して導入ページを開きます。Tampermonkey などのユーザースクリプトマネージャーで導入すると、`neoj submit` はワンタイムトークン付きで提出ページを開きます。ユーザースクリプトが言語とソースを設定し、ブラウザ上で完了した Turnstile チャレンジを待ってから通常のフォームを 1 回だけ POST します。neoj は Turnstile を解読・回避しません。`--browser` は今回だけこの経路を強制し、`--no-browser` はクリップボードへのフォールバックを使います。`submit.browser_timeout`（デフォルト 120 秒）がやり取り全体の上限で、ユーザースクリプトが 10 秒以内に接続しなければ警告を出し、タイムアウト時は `submit.clip` に従ってコピーして終了コード `1` で終了します。ブラウザ側で AtCoder にログインしている必要があり、CLI のセッションは提出 ID の確認にのみ使われます。詳細は [AtCoder ユーザースクリプト](../../workflow/atcoder-userscript/) を参照してください。
+`submit.atcoder_fallback = "userscript"` にすると、そうした AtCoder の問題をクリップボードではなく neoj ユーザースクリプト経由で提出します。`neoj userscript install` がループバックサーバーからスクリプトを配信して導入ページを開きます。Tampermonkey などのユーザースクリプトマネージャーで導入すると、`neoj submit` はワンタイムトークン付きで提出ページを開きます。ユーザースクリプトが言語とソースを設定し、ブラウザ上で完了した Turnstile チャレンジを待ってから通常のフォームを 1 回だけ POST します。neoj は Turnstile を解読・回避しません。`--browser` は今回だけこの経路を強制し、`--no-browser` はクリップボードへのフォールバックを使います。`submit.browser_timeout`（デフォルト 120 秒）がやり取り全体の上限で、ユーザースクリプトが 10 秒以内に接続しなければ警告を出し、タイムアウト時は `submit.clip` に従ってコピーして終了コード `1` で終了します。ブラウザ側で対象サイトにログインしている必要があります。このブラウザのログインは、`neoj login` で保存した CLI のログインとは別のセッションであり、CLI にログイン済みでもブラウザ側にログインしている必要があります。CLI のセッションは提出 ID の確認にのみ使われます。詳細は [ブラウザ連携用ユーザースクリプト](../../workflow/userscript/) を参照してください。
 
 ### `languages`
 
@@ -346,7 +346,7 @@ ID の使い方は[解答を提出する](../../workflow/submit-a-solution/)を�
 | `install`    | スクリプトを配信して URL を開き、設定スニペットを表示します。 |
 | `print`      | スクリプトを標準出力へ書き出します。                          |
 
-`neoj userscript install` はループバック専用の HTTP サーバーを起動し、配信している `.user.js` の URL をブラウザで開き、`neoj.toml` を書き換えずに連携を有効にする `[submit]` スニペットを表示します。`--no-open` を付けると URL のみを表示します。`neoj userscript print` はスクリプトを標準出力へ書き出します。導入手順、バージョン、トラブルシューティングは [AtCoder ユーザースクリプト](../../workflow/atcoder-userscript/) を参照してください。
+`neoj userscript install` はループバック専用の HTTP サーバーを起動し、配信している `.user.js` の URL をブラウザで開き、`neoj.toml` を書き換えずに連携を有効にする `[submit]` スニペットを表示します。`--no-open` を付けると URL のみを表示します。`neoj userscript print` はスクリプトを標準出力へ書き出します。導入手順、バージョン、トラブルシューティングは [ブラウザ連携用ユーザースクリプト](../../workflow/userscript/) を参照してください。
 
 ### `prune`
 

@@ -183,7 +183,7 @@ AtCoder にリクエストを拒否された場合、エラーメッセージに
 
 ### ブラウザのユーザースクリプト経由で提出する
 
-`submit.atcoder_fallback = "userscript"`（または 1 回だけ `--browser`）を指定すると、これらの問題をクリップボードへのコピーではなく、自分のブラウザから提出します。`neoj userscript install` でスクリプトを導入し、ブラウザで Turnstile チャレンジを完了すると、スクリプトがフォームを 1 回だけ POST します。neoj は Turnstile を解読・回避しません。導入手順、提出の仕組み、`submit.browser_timeout`、トラブルシューティングは [AtCoder ユーザースクリプト](../atcoder-userscript/) を参照してください。
+`submit.atcoder_fallback = "userscript"`（または 1 回だけ `--browser`）を指定すると、これらの問題をクリップボードへのコピーではなく、自分のブラウザから提出します。`neoj userscript install` でスクリプトを導入し、ブラウザで対象サイトにログインし、Turnstile チャレンジを完了すると、スクリプトがフォームを 1 回だけ POST します。ブラウザへのログインは、`neoj login` で保存した CLI のログインとは別に行います。CLI のログインが保存されていても、提出にはブラウザのログインセッションが必要です。neoj は Turnstile を解読・回避しません。導入手順、提出の仕組み、`submit.browser_timeout`、トラブルシューティングは [ブラウザ連携用ユーザースクリプト](../userscript/) を参照してください。
 
 yukicoder は Web フォームと同じ API で提出を受け付けるため、コンテスト期間の記録や制限はありません。
 

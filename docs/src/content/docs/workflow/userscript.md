@@ -1,17 +1,17 @@
 ---
-title: "AtCoder userscript"
-description: "Submit AtCoder problems from your own browser when Turnstile blocks the CLI."
+title: "Browser userscript"
+description: "Submit source code through a userscript when the CLI cannot use the browser form."
 ---
 
-AtCoder keeps the submission form behind Cloudflare Turnstile outside a contest
-window, so `neoj submit` cannot post there. The bundled userscript hands the
-prepared submission to the real form in your browser: you complete the Turnstile
-challenge once, and the script posts the form once. neoj never solves, reuses, or
-bypasses Turnstile.
+The browser userscript connects your browser to the neoj CLI. It hands the
+prepared submission to the browser form, waits for the browser to finish sign-in
+or verification, and then submits the form. The script communicates with neoj
+only through the loopback server.
 
-The script is shared by every platform with a bridge, is served from the
-loopback server, and runs only on AtCoder submission pages and the submission
-list they redirect to. Its version tracks the neoj CLI version.
+AtCoder keeps its submission form behind Cloudflare Turnstile outside a contest
+window, so `neoj submit` cannot post to the form directly. With the userscript,
+you complete the Turnstile challenge once in your browser, and the script submits
+the normal form once. neoj never solves, reuses, or bypasses Turnstile.
 
 ## Install the userscript
 
@@ -74,13 +74,17 @@ automatically, and the failed POST does not create a submission.
    task's submission list to print the new submission ID (a best-effort check
    that takes up to 30 seconds).
 
-The browser must be logged in to AtCoder. The CLI session is not used to post;
-it only verifies the submission afterwards.
+The browser must be logged in to the target platform. This browser login is a
+separate session from the login saved by `neoj login`. Even if the CLI is logged
+in, the browser must also have an active login session to submit.
+
+The CLI session is not used to post; it is used only to verify the submission
+afterward.
 
 ## When something goes wrong
 
 - **The script did not connect.** If the command warns after 10 seconds, the
-  script is probably not installed or is disabled for AtCoder. Run
+  script is probably not installed or is disabled for the target platform. Run
   `neoj userscript install` again.
 - **The userscript is out of date.** The server rejects a script from another
   neoj release. Reinstall it with `neoj userscript install`.
@@ -98,7 +102,7 @@ it only verifies the submission afterwards.
 `neoj userscript print` writes the script to standard output:
 
 ```sh
-neoj userscript print > neoj-atcoder.user.js
+neoj userscript print > neoj.user.js
 ```
 
 You can keep that file, commit it to a dotfiles repository, or serve it from
