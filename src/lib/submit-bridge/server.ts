@@ -86,7 +86,7 @@ export function createBridgeServer(options: CreateBridgeServerOptions): BridgeSe
     const platform = options.platform ?? bridgePlatforms[0];
     const jobPath = bridgeJobPath(platform);
     const resultPath = bridgeResultPath(platform);
-    const scriptPath = bridgeUserscriptPath(platform);
+    const scriptPath = bridgeUserscriptPath;
     const token = createToken();
     // The CLI stops the server when it gives up, so this only bounds a token
     // that outlives the command because the process was suspended.

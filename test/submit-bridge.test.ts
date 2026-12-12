@@ -69,7 +69,7 @@ describe("submit bridge protocol", () => {
     it("scopes the API paths by platform", () => {
         expect(bridgeJobPath("atcoder")).toBe("/v1/atcoder/job");
         expect(bridgeResultPath("atcoder")).toBe("/v1/atcoder/result");
-        expect(bridgeUserscriptPath("atcoder")).toBe("/v1/atcoder/userscript.user.js");
+        expect(bridgeUserscriptPath).toBe("/v1/userscript.user.js");
     });
 
     it("accepts only loopback Host headers", () => {
@@ -305,6 +305,7 @@ describe("runBridgeSubmission", () => {
 describe("installUserscript", () => {
     it("prints the served URL and the configuration snippet", async () => {
         let output = "";
+        const delays: number[] = [];
         const completed = await installUserscript({
             open: true,
             stdout: {
@@ -314,6 +315,9 @@ describe("installUserscript", () => {
                 },
             },
             timeoutMs: 1000,
+            sleep: async (milliseconds) => {
+                delays.push(milliseconds);
+            },
             createServer: (options) => {
                 const server = createBridgeServer({ script: options.script });
                 servers.push(server);
@@ -326,8 +330,40 @@ describe("installUserscript", () => {
         });
 
         expect(completed).toBe(true);
-        expect(output).toContain("/v1/atcoder/userscript.user.js");
+        expect(output).toContain("/v1/userscript.user.js");
         expect(output).toContain("atcoder_fallback");
+        // The timeout race and the grace period both use the injected sleep.
+        expect(delays).toContain(3000);
+    });
+
+    it("keeps serving the script during the grace period", async () => {
+        let url = "";
+        let servedDuringGrace = false;
+        const completed = await installUserscript({
+            open: true,
+            stdout: { write: () => true },
+            timeoutMs: 1000,
+            sleep: async (milliseconds) => {
+                if (milliseconds !== 3000 || url === "") {
+                    return;
+                }
+                const response = await fetch(url);
+                servedDuringGrace = response.ok && (await response.text()) === userscriptSource;
+            },
+            createServer: (options) => {
+                const server = createBridgeServer({ script: options.script });
+                servers.push(server);
+                return server;
+            },
+            openInBrowser: async (value) => {
+                url = value;
+                await fetch(value);
+                return true;
+            },
+        });
+
+        expect(completed).toBe(true);
+        expect(servedDuringGrace).toBe(true);
     });
 });
 
@@ -337,6 +373,12 @@ describe("generated userscript asset", () => {
         expect(userscriptSource).toBe(await Bun.file(file).text());
         expect(userscriptSource).toContain("@grant        none");
         expect(userscriptSource).toContain("@match        https://atcoder.jp/contests/*/submit*");
+        // AtCoder has no <html lang>, so the cancel label reads the header's
+        // language dropdown.
+        expect(userscriptSource).toContain("/flag-lang/ja.png");
+        // The script resolves the platform from the page, so the job and result
+        // endpoints are never hardcoded to AtCoder.
+        expect(userscriptSource).not.toContain("/v1/atcoder");
         expect(userscriptVersion).toBe(1);
     });
 });

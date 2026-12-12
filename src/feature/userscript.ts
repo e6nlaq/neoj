@@ -7,9 +7,16 @@ import { openInBrowser } from "@/lib/util/browser";
 
 const installTimeoutMs = 60_000;
 
+/**
+ * How long to keep serving after the script is fetched. The manager may still
+ * be reading the response, and stopping the server immediately truncates it.
+ */
+const installGraceMs = 3_000;
+
 export interface InstallUserscriptOptions {
     open?: boolean;
     timeoutMs?: number;
+    graceMs?: number;
     openInBrowser?: (url: string) => Promise<boolean>;
     sleep?: (milliseconds: number) => Promise<void>;
     stdout?: { write(chunk: string): unknown };
@@ -53,6 +60,10 @@ export async function installUserscript(options: InstallUserscriptOptions = {}):
             warn("The userscript was not downloaded in time.");
             return false;
         }
+
+        // The download is recorded when the request starts; keep the server
+        // alive until the response has certainly been read.
+        await sleep(options.graceMs ?? installGraceMs);
 
         stdout.write(
             [

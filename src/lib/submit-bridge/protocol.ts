@@ -83,9 +83,10 @@ export function bridgeResultPath(platform: BridgePlatform): string {
 }
 
 /**
- * The URL that serves the userscript. The `.user.js` suffix is part of the
- * path because Tampermonkey only offers an install from a URL ending in it.
+ * The URL that serves the userscript.
+ *
+ * One script serves every platform with a bridge, so the path is not scoped by
+ * platform. The `.user.js` suffix is part of the path because Tampermonkey only
+ * offers an install from a URL ending in it.
  */
-export function bridgeUserscriptPath(platform: BridgePlatform): string {
-    return `/v1/${platform}/userscript.user.js`;
-}
+export const bridgeUserscriptPath = "/v1/userscript.user.js";

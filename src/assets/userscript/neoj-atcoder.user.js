@@ -24,10 +24,20 @@
     const TURNSTILE_FIRST_WAIT_MS = 60_000;
     const TURNSTILE_SECOND_WAIT_MS = 50_000;
 
+    // One script serves every platform with a bridge; the host selects the
+    // platform-scoped job and result endpoints.
+    const PLATFORM_BY_HOST = {
+        "atcoder.jp": "atcoder",
+    };
+
     const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
-    function endpoint(port, path) {
-        return `http://127.0.0.1:${port}/v1/atcoder${path}`;
+    function currentPlatform() {
+        return PLATFORM_BY_HOST[location.hostname];
+    }
+
+    function endpoint(port, platform, path) {
+        return `http://127.0.0.1:${port}/v1/${platform}${path}`;
     }
 
     function headers(token) {
@@ -35,6 +45,25 @@
             Authorization: `Bearer ${token}`,
             "X-Neoj-Userscript": String(VERSION),
         };
+    }
+
+    /**
+     * Whether the page is shown in Japanese.
+     *
+     * AtCoder does not set `<html lang>`, so read the language dropdown in the
+     * header: its toggle shows the language currently in use.
+     */
+    function isJapanesePage() {
+        for (const toggle of document.querySelectorAll("a.dropdown-toggle")) {
+            if (toggle.querySelector('img[src*="/flag-lang/ja.png"]') !== null) {
+                return true;
+            }
+            if (toggle.querySelector('img[src*="/flag-lang/en.png"]') !== null) {
+                return false;
+            }
+        }
+
+        return (document.documentElement.lang || "").toLowerCase().startsWith("ja");
     }
 
     function createPanel() {
@@ -57,7 +86,9 @@
         const status = document.createElement("div");
         const cancel = document.createElement("button");
         cancel.type = "button";
-        cancel.textContent = "中断";
+        // AtCoder shows its own controls in the page language, so the button
+        // follows it. Everything neoj reports stays in English like the CLI.
+        cancel.textContent = isJapanesePage() ? "中断" : "Cancel";
         cancel.style.cssText =
             "margin-top:8px;padding:2px 10px;font:inherit;color:#fff;background:#555;border:1px solid #777;border-radius:4px;cursor:pointer";
         panel.append(status, cancel);
@@ -136,9 +167,9 @@
         }
     }
 
-    async function report(port, token, result) {
+    async function report(port, platform, token, result) {
         try {
-            await fetch(endpoint(port, "/result"), {
+            await fetch(endpoint(port, platform, "/result"), {
                 method: "POST",
                 headers: { ...headers(token), "Content-Type": "application/json" },
                 body: JSON.stringify(result),
@@ -149,26 +180,19 @@
         }
     }
 
-    async function requestJob(port, token) {
-        const response = await fetch(endpoint(port, "/job"), {
+    async function requestJob(port, platform, token) {
+        const response = await fetch(endpoint(port, platform, "/job"), {
             headers: headers(token),
             cache: "no-store",
         });
         if (response.status === 426) {
-            let message = "neoj: このユーザースクリプトは古いため更新が必要です。";
-            try {
-                const body = await response.json();
-                if (typeof body.error === "string") {
-                    message = `neoj: ${body.error}`;
-                }
-            } catch {
-                // Keep the generic message.
-            }
-            throw new Error(message);
+            throw new Error(
+                'neoj: This userscript is out of date. Reinstall it with "neoj userscript install".',
+            );
         }
         if (!response.ok) {
             throw new Error(
-                `neoj: 提出内容を取得できませんでした (HTTP ${response.status})。neoj をもう一度実行してください。`,
+                `neoj: Could not fetch the submission job (HTTP ${response.status}). Run "neoj submit" again.`,
             );
         }
         return await response.json();
@@ -199,10 +223,10 @@
         }
     }
 
-    function selectLanguage(languageId) {
+    function selectLanguage(platform, languageId) {
         const select = document.querySelector('select[name="data.LanguageId"]');
         if (select === null) {
-            throw new Error("neoj: 提出フォームに言語の選択欄が見つかりません。");
+            throw new Error("neoj: The submission form has no language selector.");
         }
 
         const options = Array.from(select.options);
@@ -212,7 +236,7 @@
                 .map((option) => `  ${option.value}: ${option.textContent.trim()}`)
                 .join("\n");
             throw new Error(
-                `neoj: 言語 ID "${languageId}" が提出フォームにありません。languages.<key>.submit.atcoder を次のいずれかに設定してください。\n${available}`,
+                `neoj: Language ID "${languageId}" is not offered by the submission form. Set languages.<key>.submit.${platform} to one of:\n${available}`,
             );
         }
 
@@ -241,17 +265,22 @@
     }
 
     async function fillAndSubmit(port, token) {
+        const platform = currentPlatform();
+        if (platform === undefined) {
+            return;
+        }
+
         const panel = createPanel();
         let cancelled = false;
         let nonce = "";
 
-        panel.set("neoj: 提出内容を取得しています…");
+        panel.set("neoj: Reading the submission job...");
         panel.onCancel(() => {
             cancelled = true;
-            panel.set("neoj: 中断しました。");
+            panel.set("neoj: Cancelled.");
             panel.hideCancel();
             if (nonce !== "") {
-                void report(port, token, {
+                void report(port, platform, token, {
                     nonce,
                     status: "failed",
                     message: "Cancelled in the browser.",
@@ -260,33 +289,35 @@
         });
 
         try {
-            const job = await requestJob(port, token);
+            const job = await requestJob(port, platform, token);
             if (job.protocol !== PROTOCOL) {
-                throw new Error("neoj: このユーザースクリプトは古いため更新が必要です。");
+                throw new Error(
+                    'neoj: This userscript is out of date. Reinstall it with "neoj userscript install".',
+                );
             }
             nonce = job.nonce;
 
             const page = describePage();
             if (page === undefined || page.kind !== "submit") {
-                throw new Error("neoj: 提出ページではないタブで実行されました。");
+                throw new Error("neoj: This tab is not a submission page.");
             }
             if (job.contestId !== page.contestId || job.taskScreenName !== page.taskScreenName) {
                 throw new Error(
-                    "neoj: 開いている提出ページが neoj の対象問題と一致しません。もう一度 neoj submit を実行してください。",
+                    'neoj: The open submission page does not match the problem neoj prepared. Run "neoj submit" again.',
                 );
             }
 
-            panel.set("neoj: 言語とソースコードを設定しています…");
-            selectLanguage(job.languageId);
+            panel.set("neoj: Setting the language and source...");
+            selectLanguage(platform, job.languageId);
             writeSource(job.source);
 
-            panel.set("neoj: Turnstile の確認を待っています…");
+            panel.set("neoj: Waiting for the Turnstile challenge...");
             let state = await waitForTurnstile(TURNSTILE_FIRST_WAIT_MS, () => cancelled);
             if (state === "timeout") {
                 panel.set(
-                    "neoj: ブラウザで Turnstile を完了してください。完了すると自動で提出します。",
+                    "neoj: Complete the Turnstile challenge in the browser. The form is submitted automatically when it finishes.",
                 );
-                void report(port, token, {
+                void report(port, platform, token, {
                     nonce,
                     status: "needs-interaction",
                     message: "The Turnstile challenge is waiting for the user.",
@@ -297,12 +328,12 @@
                 return;
             }
             if (state !== "ready" && state !== "absent") {
-                throw new Error("neoj: Turnstile が完了しなかったため、提出しませんでした。");
+                throw new Error("neoj: Turnstile was not completed, so nothing was submitted.");
             }
 
             const form = document.getElementById("submit")?.form ?? document.querySelector("form");
             if (form === null || form === undefined) {
-                throw new Error("neoj: 提出フォームが見つかりません。");
+                throw new Error("neoj: The submission form was not found.");
             }
 
             const data = new FormData(form);
@@ -310,7 +341,7 @@
             data.set("data.TaskScreenName", job.taskScreenName);
             data.set("sourceCode", job.source);
 
-            panel.set("neoj: 提出しています…");
+            panel.set("neoj: Submitting...");
             writePending({ port, token, nonce });
             const response = await fetch(form.action, {
                 method: "POST",
@@ -323,11 +354,11 @@
             if (!response.ok || /\/submit\/?$/u.test(finalPath)) {
                 clearPending();
                 throw new Error(
-                    `neoj: AtCoder が提出を受け付けませんでした (HTTP ${response.status})。`,
+                    `neoj: The platform rejected the submission (HTTP ${response.status}).`,
                 );
             }
 
-            panel.set("neoj: 提出しました。");
+            panel.set("neoj: Submitted.");
             panel.hideCancel();
             location.href = response.url || form.action;
         } catch (error) {
@@ -335,15 +366,16 @@
             const message = error instanceof Error ? error.message : String(error);
             panel.set(message);
             if (nonce !== "") {
-                void report(port, token, { nonce, status: "failed", message });
+                void report(port, platform, token, { nonce, status: "failed", message });
             }
         }
     }
 
     async function reportSubmission(pending) {
         clearPending();
+        const platform = currentPlatform();
         const page = describePage();
-        if (page === undefined || page.kind !== "submissions") {
+        if (platform === undefined || page === undefined || page.kind !== "submissions") {
             return;
         }
 
@@ -363,7 +395,7 @@
             }
         }
 
-        await report(pending.port, pending.token, {
+        await report(pending.port, platform, pending.token, {
             nonce: pending.nonce,
             status: "submitted",
             submissionUrl,
