@@ -207,21 +207,50 @@ function attestationUrl(stdout: string): string | null {
         return null;
     }
 
-    let url = trimmed;
+    let parsed: unknown = trimmed;
     try {
-        const parsed: unknown = JSON.parse(trimmed);
-        if (typeof parsed === "string") {
-            url = parsed;
-        }
+        parsed = JSON.parse(trimmed);
     } catch {
-        // `npm view --json` normally prints a JSON string, but npm writes the
-        // bare URL when it decides to skip the JSON encoding.
+        // `npm view --json` normally prints JSON, but npm writes the bare URL
+        // when it decides to skip the JSON encoding.
+    }
+
+    const url = firstAttestationUrl(parsed);
+    if (url === null) {
+        return null;
     }
 
     if (!/^https?:\/\//u.test(url)) {
-        url = `https://${url}`;
+        return `https://${url}`;
     }
     return url;
+}
+
+/**
+ * Picks the URL out of `dist.attestations.url`: npm prints an array because a
+ * package usually has both its publish attestation and the provenance
+ * statement. Older npm versions print a bare string, and `dist.attestations`
+ * itself is an array of objects, so accept every shape instead of treating a
+ * valid response as unreadable.
+ */
+function firstAttestationUrl(value: unknown): string | null {
+    if (typeof value === "string") {
+        const url = value.trim();
+        return url === "" ? null : url;
+    }
+    if (Array.isArray(value)) {
+        for (const entry of value) {
+            const url = firstAttestationUrl(entry);
+            if (url !== null) {
+                return url;
+            }
+        }
+        return null;
+    }
+    if (typeof value === "object" && value !== null) {
+        return firstAttestationUrl((value as { url?: unknown }).url);
+    }
+    return null;
 }
 
 function findGitCommit(statement: unknown): string | null {

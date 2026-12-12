@@ -172,7 +172,33 @@ describe("fetchPublishedCommit", () => {
         });
     }
 
-    it("reads the commit out of the provenance and prefixes the missing scheme", async () => {
+    it("reads the commit from the first URL in npm's attestation array", async () => {
+        let requested = "";
+        // `npm view <spec> dist.attestations.url --json` prints an array, not
+        // the bare string the script used to expect.
+        const run: CommandRunner = () =>
+            Promise.resolve(
+                output(
+                    JSON.stringify([
+                        "https://registry.npmjs.org/-/npm/v1/attestations/@neoj%2fcli@0.6.0",
+                        "https://registry.npmjs.org/-/npm/v1/attestations/@neoj%2fcli@0.6.0",
+                    ]),
+                ),
+            );
+        const fetchImplementation = (async (url: string) => {
+            requested = url;
+            return new Response(attestationBody(statement), { status: 200 });
+        }) as unknown as typeof fetch;
+
+        expect(await fetchPublishedCommit("@neoj/cli", "0.6.0", run, fetchImplementation)).toBe(
+            commit,
+        );
+        expect(requested).toBe(
+            "https://registry.npmjs.org/-/npm/v1/attestations/@neoj%2fcli@0.6.0",
+        );
+    });
+
+    it("accepts a bare URL and restores the missing scheme", async () => {
         let requested = "";
         const run: CommandRunner = () =>
             Promise.resolve(output('"registry.npmjs.org/-/npm/v1/attestations/@neoj%2fcli@0.6.0"'));
@@ -186,6 +212,26 @@ describe("fetchPublishedCommit", () => {
         );
         expect(requested).toBe(
             "https://registry.npmjs.org/-/npm/v1/attestations/@neoj%2fcli@0.6.0",
+        );
+    });
+
+    it("accepts the unprojected dist.attestations objects", async () => {
+        const run: CommandRunner = () =>
+            Promise.resolve(
+                output(
+                    JSON.stringify([
+                        {
+                            url: "https://registry.npmjs.org/-/npm/v1/attestations/@neoj%2fcli@0.6.0",
+                            provenance: { predicateType: "https://slsa.dev/provenance/v1" },
+                        },
+                    ]),
+                ),
+            );
+        const fetchImplementation = (async () =>
+            new Response(attestationBody(statement), { status: 200 })) as unknown as typeof fetch;
+
+        expect(await fetchPublishedCommit("@neoj/cli", "0.6.0", run, fetchImplementation)).toBe(
+            commit,
         );
     });
 
