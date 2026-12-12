@@ -48,7 +48,7 @@ pre-commit フックはフォーマット・lint・型チェックを実行し�
 2. Actions タブで **Release** ワークフローを開いて実行します（ドライランとして実行することもできます）。バージョンはルートの `package.json` から読み取られます。
 3. ワークフローはバージョンと、すべてのパッケージが未公開であることを確認します。そのうえで、Linux・macOS・Windows 向けのスタンドアロンバイナリをコンパイルします。続いて `THIRD_PARTY_NOTICES.txt` を生成し（`bun run notices <output>`、このファイルはコミットしません）、バイナリ・このファイル・`LICENSE` を GitHub Release 用の zip アーカイブにまとめます。さらに各バイナリを `@neoj/cli-<platform>` パッケージに配置し、プラットフォームパッケージ、`@neoj/api`、`@neoj/cli` の順に依存関係どおりに公開します。最後に zip アーカイブとチェックサムを添付した GitHub Release に `v<version>` のタグを付けます。
 
-公開対象のすべてのパッケージ（`@neoj/cli`、`@neoj/api`、5 つの `@neoj/cli-<platform>`）について、npmjs.com で npm の trusted publishing を設定する必要があります。設定値は、リポジトリをこのリポジトリ、ワークフローファイルを `release.yml`、environment は指定しないとします。ワークフローは `npm publish --ignore-scripts` で公開します。
+公開対象のすべてのパッケージ（`@neoj/cli`、`@neoj/api`、5 つの `@neoj/cli-<platform>`）について、npmjs.com で npm の trusted publishing を設定する必要があります。設定値は、リポジトリをこのリポジトリ、ワークフローファイルを `release.yml`、environment は指定しないとします。ワークフローは `npm publish --ignore-scripts --provenance` で公開し、`--fetch-timeout=120000` で透明性ログのリトライ問題を回避します。
 
 trusted publishing はパッケージが存在しないと設定できないため、`@neoj/api` とプラットフォームパッケージの初回公開はメンテナが行います。先にコンパイル済みバイナリを `packages/cli-<platform>/` へコピーし、ラッパー以外のすべてを公開してください。
 

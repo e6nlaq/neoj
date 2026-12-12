@@ -39,6 +39,7 @@
         "set-version": "bun run scripts/set-version.ts",
         "template-assets": "bun run scripts/generate-template-assets.ts",
         "notices": "bun run scripts/generate-notices.ts",
+        "publish-packages": "bun run scripts/publish.ts",
         "format": "bun fmt",
         "format:check": "bun fmt --check",
         "lint": "oxlint",
