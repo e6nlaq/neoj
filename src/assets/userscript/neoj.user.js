@@ -6,9 +6,10 @@
 // @description:ja neoj CLIとブラウザを連携し、自動化を支援します。
 // @match        https://atcoder.jp/contests/*/submit*
 // @match        https://atcoder.jp/contests/*/submissions*
-// @match        https://codeforces.com/contest/*/submit
-// @match        https://codeforces.com/contest/*/my
-// @run-at       document-idle
+// @match        https://codeforces.com/contest/*/submit*
+// @match        https://codeforces.com/contest/*/my*
+// @match        https://codeforces.com/contest/*/submissions*
+// @run-at       document-start
 // @grant        none
 // @noframes
 // ==/UserScript==
@@ -150,11 +151,19 @@
         scheduleHide();
 
         return {
-            set(text) {
+            /**
+             * Update the status. In-progress statuses pass `{ sticky: true }` so
+             * the panel (and its Cancel button) stays while waiting on Turnstile;
+             * only terminal states schedule the automatic removal.
+             */
+            set(text, options = {}) {
                 // The logo labels the panel; the shared messages keep the
                 // `neoj: ` prefix for terminal output.
                 status.textContent = text.replace(/^neoj: /u, "");
-                scheduleHide();
+                clearTimeout(hideTimer);
+                if (options.sticky !== true) {
+                    scheduleHide();
+                }
             },
             hideCancel() {
                 cancel.remove();
@@ -193,6 +202,10 @@
         return undefined;
     }
 
+    function isValidPort(value) {
+        return Number.isInteger(value) && value >= 1 && value <= 65535;
+    }
+
     function readPending() {
         try {
             const raw = sessionStorage.getItem(PENDING_KEY);
@@ -203,7 +216,7 @@
             if (
                 typeof value !== "object" ||
                 value === null ||
-                !Number.isInteger(value.port) ||
+                !isValidPort(value.port) ||
                 typeof value.token !== "string" ||
                 typeof value.nonce !== "string"
             ) {
@@ -481,6 +494,12 @@
         return `neoj: The platform rejected the submission (HTTP ${response.status}).`;
     }
 
+    /** Whether `pathname` is the submission list for the job's contest. */
+    function isSubmissionResultPath(platform, job, pathname) {
+        const match = SUBMISSIONS_PATH[platform].exec(pathname);
+        return match !== null && match[1] === String(job.contestId);
+    }
+
     async function fillAndSubmit(port, token) {
         const platform = currentPlatform();
         if (platform === undefined) {
@@ -490,19 +509,29 @@
         const panel = createPanel();
         let cancelled = false;
         let nonce = "";
+        let cancelReported = false;
+        let postStarted = false;
 
-        panel.set("neoj: Reading the submission job...");
+        const reportCancelled = () => {
+            if (cancelReported || nonce === "" || postStarted) {
+                return;
+            }
+            cancelReported = true;
+            void report(port, platform, token, {
+                nonce,
+                status: "failed",
+                message: "Cancelled in the browser.",
+            });
+        };
+
+        panel.set("neoj: Reading the submission job...", { sticky: true });
         panel.onCancel(() => {
             cancelled = true;
             panel.set("neoj: Cancelled.");
             panel.hideCancel();
-            if (nonce !== "") {
-                void report(port, platform, token, {
-                    nonce,
-                    status: "failed",
-                    message: "Cancelled in the browser.",
-                });
-            }
+            // Before the job arrives there is no nonce to report yet; the
+            // check after requestJob sends the cancellation instead.
+            reportCancelled();
         });
 
         try {
@@ -511,6 +540,10 @@
                 throw new OutdatedUserscriptError(port);
             }
             nonce = job.nonce;
+            if (cancelled) {
+                reportCancelled();
+                return;
+            }
 
             const page = describePage();
             if (page === undefined || page.kind !== "submit") {
@@ -522,18 +555,19 @@
                 );
             }
 
-            panel.set("neoj: Setting the language and source...");
+            panel.set("neoj: Setting the language and source...", { sticky: true });
             if (platform === "codeforces") {
                 selectProblemIndex(job.problemIndex);
             }
             selectLanguage(platform, job.languageId);
             writeSource(platform, job.source);
 
-            panel.set("neoj: Waiting for the Turnstile challenge...");
+            panel.set("neoj: Waiting for the Turnstile challenge...", { sticky: true });
             let state = await waitForTurnstile(TURNSTILE_FIRST_WAIT_MS, () => cancelled);
             if (state === "timeout") {
                 panel.set(
                     "neoj: Complete the Turnstile challenge in the browser. The form is submitted automatically when it finishes.",
+                    { sticky: true },
                 );
                 void report(port, platform, token, {
                     nonce,
@@ -543,6 +577,7 @@
                 state = await waitForTurnstile(TURNSTILE_SECOND_WAIT_MS, () => cancelled);
             }
             if (state === "cancelled") {
+                reportCancelled();
                 return;
             }
             if (state !== "ready" && state !== "absent") {
@@ -556,25 +591,51 @@
             const body = buildRequestBody(platform, form, job);
             const action = formAction(form);
 
-            panel.set("neoj: Submitting...");
+            if (cancelled) {
+                reportCancelled();
+                return;
+            }
+            panel.set("neoj: Submitting...", { sticky: true });
+            // Once the POST is sent the browser cannot know whether it created a
+            // submission, so hide Cancel instead of reporting a failed attempt
+            // that could lead the user to submit twice.
+            panel.hideCancel();
+            postStarted = true;
             writePending({ port, token, nonce });
-            const response = await fetch(action, {
-                method: "POST",
-                headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                body,
-                credentials: "same-origin",
-            });
-
-            const finalPath = new URL(response.url || action, location.origin).pathname;
-            if (!response.ok || /\/submit\/?$/u.test(finalPath)) {
+            let response;
+            try {
+                response = await fetch(action, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                    body,
+                    credentials: "same-origin",
+                });
+            } catch (error) {
                 clearPending();
+                throw error;
+            }
+
+            const finalUrl = new URL(response.url || action, location.origin);
+            if (!response.ok || !isSubmissionResultPath(platform, job, finalUrl.pathname)) {
+                clearPending();
+                if (response.ok && /\/login(?:\/|$)/u.test(finalUrl.pathname)) {
+                    throw new Error(
+                        'neoj: The browser session is not signed in. Sign in again and run "neoj submit" again.',
+                    );
+                }
                 throw new Error(await rejectionMessage(platform, response));
             }
 
             panel.set("neoj: Submitted.");
             panel.hideCancel();
-            location.href = response.url || action;
+            await report(port, platform, token, {
+                nonce,
+                status: "submitted",
+                submissionUrl: finalUrl.href,
+            });
+            location.href = finalUrl.href;
         } catch (error) {
+            clearPending();
             if (error instanceof OutdatedUserscriptError) {
                 // Tampermonkey shows its install/update screen for a `.user.js`
                 // URL, which is exactly what `neoj userscript install` opens.
@@ -586,7 +647,8 @@
             panel.hideCancel();
             const message = error instanceof Error ? error.message : String(error);
             panel.set(message);
-            if (nonce !== "") {
+            if (nonce !== "" && !cancelReported) {
+                cancelReported = true;
                 void report(port, platform, token, { nonce, status: "failed", message });
             }
         }
@@ -641,21 +703,52 @@
         });
     }
 
-    async function main() {
-        const handshake = HANDSHAKE.exec(location.hash);
-        if (handshake !== null) {
-            const port = Number(handshake[1]);
-            const token = handshake[2];
+    function readHandshake() {
+        const match = HANDSHAKE.exec(location.hash);
+        if (match === null) {
+            return undefined;
+        }
+
+        // Strip the one-time token before the page's own scripts run: at
+        // document-start no same-origin script has seen the fragment yet.
+        try {
             history.replaceState(null, "", location.pathname + location.search);
-            await fillAndSubmit(port, token);
+        } catch {
+            // Sandboxed frames may forbid replaceState; there is no token left
+            // to remove in that case.
+        }
+
+        const port = Number(match[1]);
+        if (!isValidPort(port)) {
+            return undefined;
+        }
+        return { port, token: match[2] };
+    }
+
+    function whenDomReady(callback) {
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", callback, { once: true });
+        } else {
+            callback();
+        }
+    }
+
+    function main() {
+        const handshake = readHandshake();
+        if (handshake !== undefined) {
+            whenDomReady(() => {
+                void fillAndSubmit(handshake.port, handshake.token);
+            });
             return;
         }
 
         const pending = readPending();
         if (pending !== undefined) {
-            await reportSubmission(pending);
+            whenDomReady(() => {
+                void reportSubmission(pending);
+            });
         }
     }
 
-    void main();
+    main();
 })();

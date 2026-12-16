@@ -136,13 +136,15 @@ export function normalizeRevelSession(value: string): string {
 }
 
 /** Parse and validate `/contests/<contestId>/tasks/<taskId>` on AtCoder. */
+const ATCODER_TASK_PATH_PATTERN = /^\/contests\/([\w-]+)\/tasks\/([\w-]+)\/?$/u;
+
 export function parseAtCoderProblemUrl(value: string): URL {
     const problemUrl = new URL(value);
     if (
         problemUrl.origin !== ATCODER_ORIGIN ||
         problemUrl.username ||
         problemUrl.password ||
-        !/^\/contests\/[^/]+\/tasks\/[^/]+\/?$/.test(problemUrl.pathname)
+        !ATCODER_TASK_PATH_PATTERN.test(problemUrl.pathname)
     ) {
         throw new TypeError("Expected an AtCoder contest task URL.");
     }
@@ -233,9 +235,9 @@ export function parseAtCoderContestPage(html: string, contestId: string): Contes
 
 function parseTaskPath(value: string): { contestId: string; taskId: string } {
     const problemUrl = parseAtCoderProblemUrl(value);
-    const segments = problemUrl.pathname.split("/").filter((segment) => segment.length > 0);
-    const contestId = segments[1];
-    const taskId = segments[3];
+    const match = ATCODER_TASK_PATH_PATTERN.exec(problemUrl.pathname);
+    const contestId = match?.[1];
+    const taskId = match?.[2];
     if (contestId === undefined || taskId === undefined) {
         throw new TypeError("Expected an AtCoder contest task URL.");
     }
@@ -312,6 +314,16 @@ export function parseAtCoderSubmitPage(
     submitUrl: string,
     task: { contestId: string; taskId: string },
 ): AtCoderSubmitPage {
+    const parsedSubmitUrl = new URL(submitUrl);
+    if (
+        parsedSubmitUrl.origin !== ATCODER_ORIGIN ||
+        parsedSubmitUrl.username ||
+        parsedSubmitUrl.password ||
+        parsedSubmitUrl.pathname !== `/contests/${task.contestId}/submit`
+    ) {
+        throw new TypeError("Expected an AtCoder submit URL for the task's contest.");
+    }
+
     const document = parse(html);
     const csrfToken = document
         .querySelector('input[name="csrf_token"]')
@@ -333,10 +345,24 @@ export function parseAtCoderSubmitPage(
         .find((option) => option.hasAttribute("selected"))
         ?.getAttribute("value")
         ?.trim();
-    const taskScreenName =
-        task.taskId !== ""
-            ? task.taskId
-            : (hiddenTaskScreenName ?? selectedTaskScreenName ?? task.taskId);
+    const pageTaskScreenNames = [hiddenTaskScreenName, selectedTaskScreenName].filter(
+        (name): name is string => name !== undefined && name !== "",
+    );
+    const uniquePageTaskScreenNames = new Set(pageTaskScreenNames);
+    if (uniquePageTaskScreenNames.size > 1) {
+        throw new Error("AtCoder submit page contains conflicting task screen names.");
+    }
+    const pageTaskScreenName = pageTaskScreenNames[0];
+    if (
+        task.taskId !== "" &&
+        pageTaskScreenName !== undefined &&
+        pageTaskScreenName !== task.taskId
+    ) {
+        throw new Error(
+            `AtCoder submit page was for task "${pageTaskScreenName}", not "${task.taskId}".`,
+        );
+    }
+    const taskScreenName = task.taskId !== "" ? task.taskId : (pageTaskScreenName ?? task.taskId);
     if (taskScreenName === "") {
         throw new Error("AtCoder submit page did not contain the task screen name.");
     }
@@ -448,21 +474,40 @@ function parseProblem(html: string, url: string): AtCoderProblem {
     };
 }
 
-function parseLocationSubmissionId(location: string, contestId: string): string | undefined {
-    let pathname: string;
+function resolveAtCoderLocation(location: string): URL | undefined {
+    let url: URL;
     try {
-        pathname = new URL(location, ATCODER_ORIGIN).pathname;
+        url = new URL(location, ATCODER_ORIGIN);
     } catch {
+        return undefined;
+    }
+    if (url.origin !== ATCODER_ORIGIN || url.username || url.password) {
+        return undefined;
+    }
+    return url;
+}
+
+function parseLocationSubmissionId(location: string, contestId: string): string | undefined {
+    const destination = resolveAtCoderLocation(location);
+    if (destination === undefined) {
         return undefined;
     }
 
     const prefix = `/contests/${contestId}/submissions/`;
-    if (!pathname.startsWith(prefix)) {
+    if (!destination.pathname.startsWith(prefix)) {
         return undefined;
     }
 
-    const id = pathname.slice(prefix.length).replace(/\/$/u, "");
+    const id = destination.pathname.slice(prefix.length).replace(/\/$/u, "");
     return /^\d+$/u.test(id) ? id : undefined;
+}
+
+function isSubmissionsListLocation(destination: URL, contestId: string): boolean {
+    const path = destination.pathname.replace(/\/$/u, "");
+    return (
+        path === `/contests/${contestId}/submissions` ||
+        path === `/contests/${contestId}/submissions/me`
+    );
 }
 
 /**
@@ -497,6 +542,13 @@ export class AtCoderClient {
         return headers;
     }
 
+    private clearSession(): void {
+        this.session = undefined;
+        this.csrfTokenValue = undefined;
+        this.usernameValue = undefined;
+        this.submitPages.clear();
+    }
+
     /**
      * Validate a `REVEL_SESSION` cookie against `/settings` and keep it for
      * later requests. Returns `false` when AtCoder rejects the session.
@@ -505,36 +557,37 @@ export class AtCoderClient {
         const session = normalizeRevelSession(revelSession);
         const decodedSession = decodeURIComponent(session);
         const csrfToken = decodedSession.match(/(?:^|\0)csrf_token:([^\0]*)/i)?.[1];
-        this.session = session;
-        this.csrfTokenValue = csrfToken || undefined;
-        this.usernameValue = undefined;
-        this.submitPages.clear();
 
-        // Unauthenticated requests to /settings redirect to /login, so a plain 200
-        // means the session is valid. This does not detect a 200 sign-in page;
-        // switch to a DOM marker if AtCoder changes that behavior.
-        const response = await request(LOGIN_CHECK_URL, {
-            headers: { Cookie: `REVEL_SESSION=${session}`, "User-Agent": USER_AGENT },
-            redirect: "manual",
-        });
-        const redirected =
-            response.redirected ||
-            response.type === "opaqueredirect" ||
-            (response.status >= 300 && response.status < 400);
+        try {
+            // Unauthenticated requests to /settings redirect to /login, so a plain 200
+            // means the session is valid. This does not detect a 200 sign-in page;
+            // switch to a DOM marker if AtCoder changes that behavior.
+            const response = await request(LOGIN_CHECK_URL, {
+                headers: { Cookie: `REVEL_SESSION=${session}`, "User-Agent": USER_AGENT },
+                redirect: "manual",
+            });
+            const redirected =
+                response.redirected ||
+                response.type === "opaqueredirect" ||
+                (response.status >= 300 && response.status < 400);
 
-        if (redirected || !response.ok) {
-            this.session = undefined;
-            this.csrfTokenValue = undefined;
-            this.usernameValue = undefined;
+            if (redirected || !response.ok) {
+                this.clearSession();
+                return false;
+            }
+
+            // The same response carries the account name, so reading it costs no
+            // extra request. It stays undefined when the markup is unavailable.
+            const username = parseAtCoderUsername(await response.text());
+            this.session = session;
+            this.csrfTokenValue = csrfToken || undefined;
+            this.usernameValue = username;
             this.submitPages.clear();
-            return false;
+            return true;
+        } catch (error) {
+            this.clearSession();
+            throw error;
         }
-
-        // The same response carries the account name, so reading it costs no
-        // extra request. It stays undefined when the markup is unavailable.
-        this.usernameValue = parseAtCoderUsername(await response.text());
-
-        return true;
     }
 
     /** Fetch a contest's task list. */
@@ -623,6 +676,48 @@ export class AtCoderClient {
     }
 
     /**
+     * The newest submission for the task, distinguishing an empty list from a
+     * page that could not be read.
+     *
+     * Returns `undefined` when the page was read and has no submission yet and
+     * throws for transport, HTTP, or parse failures. Polling uses this so a
+     * failed read never looks like an empty history (which would make an old
+     * submission look new).
+     */
+    async getLatestSubmissionStrict(url: string): Promise<AtCoderSubmissionResult | undefined> {
+        const task = parseTaskPath(url);
+        const response = await request(buildAtCoderSubmissionsUrl(url), {
+            headers: this.createHeaders(),
+            redirect: "manual",
+        });
+        if (!response.ok) {
+            throw new Error(`AtCoder submissions page request failed (${response.status}).`);
+        }
+
+        const html = await response.text();
+        const submissionId = parseAtCoderLatestSubmission(html, task.contestId);
+        if (submissionId === undefined) {
+            const listPattern = new RegExp(`/contests/${task.contestId}/submissions`, "u");
+            if (
+                parseAtCoderUsername(html) === undefined ||
+                !/<table[\s>]/iu.test(html) ||
+                !listPattern.test(html)
+            ) {
+                throw new Error("AtCoder submissions page could not be parsed.");
+            }
+            return undefined;
+        }
+
+        return {
+            submissionId,
+            submissionUrl: new URL(
+                `/contests/${task.contestId}/submissions/${submissionId}`,
+                ATCODER_ORIGIN,
+            ).href,
+        };
+    }
+
+    /**
      * List the languages of a contest without a task.
      *
      * The submit page for a contest shows the same language select even when no
@@ -688,7 +783,13 @@ export class AtCoderClient {
         const submissionsUrl = buildAtCoderSubmissionsUrl(url);
         if (response.status >= 300 && response.status < 400) {
             const location = response.headers.get("Location") ?? "";
-            if (location.includes("/login")) {
+            const destination = resolveAtCoderLocation(location);
+            if (destination === undefined) {
+                throw new Error(
+                    `AtCoder rejected the submission with an unexpected redirect (${response.status}). Open ${submitPage.submitUrl} in your browser and submit from there.`,
+                );
+            }
+            if (/^\/login(?:\/|$)/u.test(destination.pathname)) {
                 throw new Error(
                     'AtCoder rejected the submission because the session is not logged in. Run "neoj login atcoder" and try again.',
                 );
@@ -703,6 +804,12 @@ export class AtCoderClient {
                         ATCODER_ORIGIN,
                     ).href,
                 };
+            }
+
+            if (!isSubmissionsListLocation(destination, task.contestId)) {
+                throw new Error(
+                    `AtCoder rejected the submission with an unexpected redirect (${response.status}). Open ${submitPage.submitUrl} in your browser and submit from there.`,
+                );
             }
 
             return (

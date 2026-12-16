@@ -21,6 +21,7 @@ import { describeReservedSegment, isWithin } from "@/lib/project/project-path";
 import { commitStagedDirectory } from "@/lib/util/directory-replace";
 import { snapshotDirectories } from "@/lib/util/directory-snapshot";
 import { hasErrorCode } from "@/lib/util/errors";
+import { assertNoSymbolicLinkAncestors as assertNoSymbolicLinkAncestorsUnder } from "@/lib/util/symlink";
 export interface StashMeta {
     /** Omitted for a blank workspace, which has no problem URL. */
     url?: string;
@@ -359,6 +360,11 @@ async function collectIncludedFiles(
                 continue;
             }
             assertStashPath(segments, "stash.include");
+            await assertNoSymbolicLinkAncestorsUnder(join(root, ...segments), {
+                root,
+                message: (link) =>
+                    `stash.include matched a path under the symbolic link "${link}" ("${path}").`,
+            });
             const stats = await lstat(join(root, ...segments));
             if (stats.isSymbolicLink()) {
                 throw new Error(`stash.include matched a symbolic link ("${path}").`);
@@ -388,17 +394,11 @@ async function assertNoSymbolicLinkAncestors(
     projectRoot: string,
     segments: readonly string[],
 ): Promise<void> {
-    for (const directory of ancestorDirectories(projectRoot, segments)) {
-        const stats = await lstatOptional(directory);
-        if (stats === undefined) {
-            return;
-        }
-        if (stats.isSymbolicLink()) {
-            throw new Error(
-                `Cannot restore "${fileKey(segments)}" because "${directory}" is a symbolic link.`,
-            );
-        }
-    }
+    await assertNoSymbolicLinkAncestorsUnder(join(resolve(projectRoot), ...segments), {
+        root: projectRoot,
+        message: (link) =>
+            `Cannot restore "${fileKey(segments)}" because "${link}" is a symbolic link.`,
+    });
 }
 
 async function pruneEmptyDirectories(
@@ -750,6 +750,7 @@ export async function applyStash(
     try {
         const emptiedDirectories: string[] = [];
         for (const segments of removedFiles) {
+            await assertNoSymbolicLinkAncestors(root, segments);
             await rm(join(root, ...segments));
             removed += 1;
             emptiedDirectories.push(...ancestorDirectories(root, segments));

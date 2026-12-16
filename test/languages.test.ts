@@ -189,6 +189,25 @@ describe("formatLanguageListing", () => {
         expect(listing("codeforces", "Codeforces")).toBe("Codeforces — 256 KiB source limit");
     });
 
+    it("aligns language names by terminal display width", () => {
+        const lines = formatLanguageListing({
+            displayName: "yukicoder",
+            context: undefined,
+            platform: "yukicoder",
+            languages: [
+                { id: "1", name: "日本語の言語名" },
+                { id: "2", name: "C++" },
+            ],
+            configuredIds: new Set(["2"]),
+            configuredKeys: ["cpp"],
+            filter: undefined,
+        });
+
+        // "日本語の言語名" is 7 characters but 14 terminal cells wide, so the
+        // shorter row is padded to that width before the configured marker.
+        expect(lines[3]).toBe(`  2   C++             *`);
+    });
+
     it("explains how to configure an ID when none is set", () => {
         const lines = formatLanguageListing({
             displayName: "yukicoder",

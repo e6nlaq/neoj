@@ -3,6 +3,7 @@ import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { hasErrorCode } from "@/lib/util/errors";
+import { assertNoSymbolicLinkAncestors } from "@/lib/util/symlink";
 
 /** A single template file, independent of where its contents are stored. */
 export interface TemplateFile {
@@ -29,6 +30,11 @@ export async function copyTemplateFiles(
         const destination = join(destinationDirectory, path);
 
         try {
+            await assertNoSymbolicLinkAncestors(destination, {
+                root: destinationDirectory,
+                message: (link) =>
+                    `Cannot copy template file "${path}" through the symbolic link "${link}".`,
+            });
             await mkdir(dirname(destination), { recursive: true });
 
             let existing: Stats | undefined;

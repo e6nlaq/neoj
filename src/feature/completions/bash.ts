@@ -44,21 +44,45 @@ function renderCommandCandidates(model: CompletionModel): string {
 }
 
 function renderOptionValues(model: CompletionModel): string {
-    const blocks: string[] = [];
-    for (const option of collectValueOptions(model)) {
-        const values = option.valueCandidates.map((candidate) => candidate.value).join(" ");
-        const assignment = `COMPREPLY=( $(compgen -W "${values}" -- "$cur") )`;
+    const groups = new Map<
+        string,
+        {
+            flags: readonly string[];
+            variadic: boolean;
+            entries: ReturnType<typeof collectValueOptions>;
+        }
+    >();
+    for (const entry of collectValueOptions(model)) {
+        const key = entry.option.flags.join("|");
+        let group = groups.get(key);
+        if (group === undefined) {
+            group = { flags: entry.option.flags, variadic: entry.option.variadic, entries: [] };
+            groups.set(key, group);
+        }
+        group.entries.push(entry);
+    }
 
-        if (option.variadic) {
-            blocks.push(
-                `        ${option.flags.join("|")})\n            ${assignment}\n            return 0\n            ;;`,
-            );
+    const blocks: string[] = [];
+    for (const group of groups.values()) {
+        const pathCases = group.entries
+            .map(({ option, paths }) => {
+                const values = option.valueCandidates.map((candidate) => candidate.value).join(" ");
+                return `                ${paths.map((path) => `"${path}"`).join("|")})
+                    COMPREPLY=( $(compgen -W "${values}" -- "$cur") )
+                    return 0
+                    ;;`;
+            })
+            .join("\n");
+        const body = `            case "$path" in\n${pathCases}\n            esac`;
+
+        if (group.variadic) {
+            blocks.push(`        ${group.flags.join("|")})\n${body}\n            ;;`);
             continue;
         }
 
-        const checks = option.flags.map((flag) => `[ "$prev" = "${flag}" ]`).join(" || ");
+        const checks = group.flags.map((flag) => `[ "$prev" = "${flag}" ]`).join(" || ");
         blocks.push(
-            `        ${option.flags.join("|")})\n            if ${checks}; then\n                ${assignment}\n                return 0\n            fi\n            ;;`,
+            `        ${group.flags.join("|")})\n            if ${checks}; then\n${body}\n            fi\n            ;;`,
         );
     }
 

@@ -2,6 +2,7 @@ import { lstat, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
 import { hasErrorCode } from "@/lib/util/errors";
+import { assertNoSymbolicLinkAncestors } from "@/lib/util/symlink";
 
 /** Directory under `.neoj/` that holds compiled programs, one entry per cache key. */
 const buildCacheDirectoryName = "build";
@@ -68,6 +69,11 @@ export async function pruneBuildCache(
     if (stats.isSymbolicLink() || !stats.isDirectory()) {
         throw new Error(`Build cache "${directory}" is not a directory.`);
     }
+    await assertNoSymbolicLinkAncestors(directory, {
+        root: projectRoot,
+        message: (link) =>
+            `Build cache "${directory}" is reached through the symbolic link "${link}".`,
+    });
 
     const entries = await readdir(directory);
     let bytes = 0;

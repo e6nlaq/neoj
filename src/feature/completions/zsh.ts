@@ -6,6 +6,7 @@ import {
     type CompletionCandidate,
     type CompletionModel,
     type CompletionOption,
+    type CompletionValueOption,
 } from "@/lib/completion";
 
 function zshQuote(value: string): string {
@@ -25,10 +26,15 @@ function zshFunctionName(flag: string): string {
     return flag.replace(/^-+/u, "").replaceAll(/[^A-Za-z0-9]/gu, "_");
 }
 
-function renderValueFunctions(options: readonly CompletionOption[]): string {
+function zshValueFunctionName(option: CompletionOption, paths: readonly string[]): string {
+    const path = paths[0] === undefined || paths[0] === "" ? "root" : paths[0];
+    return `_neoj_values_${zshFunctionName(path)}_${zshFunctionName(option.flags[0] ?? "")}`;
+}
+
+function renderValueFunctions(options: readonly CompletionValueOption[]): string {
     return options
         .map(
-            (option) => `_neoj_values_${zshFunctionName(option.flags[0] ?? "")}() {
+            ({ option, paths }) => `${zshValueFunctionName(option, paths)}() {
     local -a candidates
     candidates=(
 ${option.valueCandidates.map((candidate) => `        ${zshCandidate(candidate)}`).join("\n")}
@@ -39,20 +45,42 @@ ${option.valueCandidates.map((candidate) => `        ${zshCandidate(candidate)}`
         .join("\n\n");
 }
 
-function renderOptionValues(options: readonly CompletionOption[]): string {
+function renderOptionValues(options: readonly CompletionValueOption[]): string {
+    const groups = new Map<
+        string,
+        { flags: readonly string[]; variadic: boolean; entries: CompletionValueOption[] }
+    >();
+    for (const entry of options) {
+        const key = entry.option.flags.join("|");
+        let group = groups.get(key);
+        if (group === undefined) {
+            group = { flags: entry.option.flags, variadic: entry.option.variadic, entries: [] };
+            groups.set(key, group);
+        }
+        group.entries.push(entry);
+    }
+
     const blocks: string[] = [];
-    for (const option of options) {
-        const call = `_neoj_values_${zshFunctionName(option.flags[0] ?? "")}`;
-        if (option.variadic) {
-            blocks.push(
-                `        ${option.flags.join("|")})\n            ${call}\n            return\n            ;;`,
-            );
+    for (const group of groups.values()) {
+        const pathCases = group.entries
+            .map(({ option, paths }) => {
+                const call = zshValueFunctionName(option, paths);
+                return `                    ${paths.map((path) => `"${path}"`).join("|")})
+                        ${call}
+                        return
+                        ;;`;
+            })
+            .join("\n");
+        const dispatch = `                case "$path" in\n${pathCases}\n                esac`;
+
+        if (group.variadic) {
+            blocks.push(`        ${group.flags.join("|")})\n${dispatch}\n            ;;`);
             continue;
         }
 
-        const checks = option.flags.map((flag) => `[[ "$prev" = "${flag}" ]]`).join(" || ");
+        const checks = group.flags.map((flag) => `[[ "$prev" = "${flag}" ]]`).join(" || ");
         blocks.push(
-            `        ${option.flags.join("|")})\n            if ${checks}; then\n                ${call}\n                return\n            fi\n            ;;`,
+            `        ${group.flags.join("|")})\n            if ${checks}; then\n${dispatch}\n            fi\n            ;;`,
         );
     }
 

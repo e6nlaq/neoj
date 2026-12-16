@@ -119,10 +119,9 @@ async function resolveContest(
             const contest = await (options.fetchContest ?? fetchContestInfo)(route);
             name = contest.name;
         } catch (error) {
-            // The URL came from the problem or the metadata, but without the
-            // name the contest is incomplete; warn and omit it.
+            // Keep the resolved URL even when the display name is unavailable.
             warnings.push(`Could not read the contest name: ${errorMessage(error)}`);
-            return undefined;
+            return { url: route.url };
         }
     }
 

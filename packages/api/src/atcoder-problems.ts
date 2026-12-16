@@ -285,13 +285,25 @@ function compareContestItems(
     left: AtCoderProblemsContestItem,
     right: AtCoderProblemsContestItem,
 ): number {
-    const leftOrder = left.order ?? null;
-    const rightOrder = right.order ?? null;
-    if (leftOrder !== null && rightOrder !== null) {
-        return leftOrder - rightOrder;
+    if (left === right) {
+        return 0;
     }
 
-    return left.id.localeCompare(right.id);
+    // A total order: explicitly ordered problems first (by order, then ID),
+    // then the unordered ones by ID. Mixing order and ID without groups makes
+    // the comparison cyclic (A<B<C<A) and the sorted result engine-dependent.
+    const leftHasOrder = left.order !== null && left.order !== undefined;
+    const rightHasOrder = right.order !== null && right.order !== undefined;
+    if (leftHasOrder !== rightHasOrder) {
+        return leftHasOrder ? -1 : 1;
+    }
+    if (leftHasOrder && rightHasOrder && left.order !== right.order) {
+        return left.order! < right.order! ? -1 : 1;
+    }
+    if (left.id === right.id) {
+        return 0;
+    }
+    return left.id < right.id ? -1 : 1;
 }
 
 /** The owning contest of a task ID, used when the catalog omits the task. */

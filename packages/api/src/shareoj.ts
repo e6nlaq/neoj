@@ -8,6 +8,13 @@ const API_ORIGIN = "https://api.share-oj.net";
 /** The site origin that serves problem pages with the 22-character IDs. */
 const SITE_ORIGIN = "https://www.share-oj.net";
 const REQUEST_TIMEOUT_MS = 15_000;
+/** Cap on the sample list accepted for one ShareOJ problem. */
+const MAX_SHARE_OJ_SAMPLES = 200;
+/** Cap on one inline or file-backed sample side. */
+const MAX_SHARE_OJ_SAMPLE_SIDE_BYTES = 32 * 1024 * 1024;
+/** Maximum sample file downloads in flight at once. */
+const SAMPLE_DOWNLOAD_CONCURRENCY = 4;
+const SHA256_PATTERN = /^[0-9a-f]{64}$/iu;
 
 /** UUIDs as used by the public API. */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
@@ -267,20 +274,6 @@ interface ShareOjProblemDetail {
     markdown?: string;
 }
 
-interface ShareOjDownload {
-    url?: string;
-    size?: number;
-    sha256?: string;
-}
-
-interface RawShareOjSample {
-    name?: string;
-    input?: string;
-    output?: string;
-    inputFile?: ShareOjDownload;
-    outputFile?: ShareOjDownload;
-}
-
 /** One sample, with the inline input/output text resolved. */
 export type ShareOjResolvedSample = ProblemSample;
 
@@ -309,6 +302,18 @@ async function request(url: URL, init: RequestInit): Promise<Response> {
     }
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function readJson(response: Response, errorMessage: string): Promise<unknown> {
+    try {
+        return await response.json();
+    } catch (error) {
+        throw new Error(errorMessage, { cause: error });
+    }
+}
+
 async function requestJson<T>(url: URL, errorMessage: string): Promise<T> {
     const response = await request(url, {
         headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
@@ -317,8 +322,8 @@ async function requestJson<T>(url: URL, errorMessage: string): Promise<T> {
         throw await parseErrorResponse(response);
     }
 
-    const body: unknown = await response.json();
-    if (typeof body !== "object" || body === null) {
+    const body = await readJson(response, errorMessage);
+    if (!isPlainRecord(body)) {
         throw new Error(errorMessage);
     }
 
@@ -334,22 +339,61 @@ async function requestJson<T>(url: URL, errorMessage: string): Promise<T> {
  * is validated against the reported size and SHA-256 hash before it is used.
  */
 async function resolveSampleText(
-    inline: string | undefined,
-    file: ShareOjDownload | undefined,
+    inline: unknown,
+    file: unknown,
     label: string,
     sampleName: string,
 ): Promise<string> {
-    if (file?.url === undefined) {
+    if (file === undefined || file === null) {
         if (typeof inline === "string") {
+            if (new TextEncoder().encode(inline).byteLength > MAX_SHARE_OJ_SAMPLE_SIDE_BYTES) {
+                throw new Error(
+                    `The ${label} of ShareOJ sample "${sampleName}" exceeds the ${
+                        MAX_SHARE_OJ_SAMPLE_SIDE_BYTES / (1024 * 1024)
+                    } MiB sample limit.`,
+                );
+            }
             return inline;
         }
         throw new Error(`ShareOJ sample "${sampleName}" is missing its ${label}.`);
     }
 
+    if (!isPlainRecord(file)) {
+        throw new ShareOjSampleDownloadError(
+            `The ${label} of ShareOJ sample "${sampleName}" has an invalid download reference.`,
+        );
+    }
+    const { url, size, sha256 } = file;
+    if (typeof url !== "string" || url === "") {
+        throw new ShareOjSampleDownloadError(
+            `The ${label} of ShareOJ sample "${sampleName}" has an invalid download URL.`,
+        );
+    }
+    if (
+        size !== undefined &&
+        (typeof size !== "number" || !Number.isSafeInteger(size) || size < 0)
+    ) {
+        throw new ShareOjSampleDownloadError(
+            `The ${label} of ShareOJ sample "${sampleName}" has an invalid size.`,
+        );
+    }
+    if (sha256 !== undefined && (typeof sha256 !== "string" || !SHA256_PATTERN.test(sha256))) {
+        throw new ShareOjSampleDownloadError(
+            `The ${label} of ShareOJ sample "${sampleName}" has an invalid SHA-256 hash.`,
+        );
+    }
+    if (size !== undefined && size > MAX_SHARE_OJ_SAMPLE_SIDE_BYTES) {
+        throw new ShareOjSampleDownloadError(
+            `The ${label} of ShareOJ sample "${sampleName}" exceeds the ${
+                MAX_SHARE_OJ_SAMPLE_SIDE_BYTES / (1024 * 1024)
+            } MiB download limit.`,
+        );
+    }
+
     // The URL comes from the API, but only an HTTPS download is accepted.
     let fileUrl: URL;
     try {
-        fileUrl = new URL(file.url);
+        fileUrl = new URL(url);
     } catch {
         throw new ShareOjSampleDownloadError(
             `The ${label} of ShareOJ sample "${sampleName}" has an invalid download URL.`,
@@ -358,6 +402,11 @@ async function resolveSampleText(
     if (fileUrl.protocol !== "https:") {
         throw new ShareOjSampleDownloadError(
             `The ${label} of ShareOJ sample "${sampleName}" has a non-HTTPS download URL.`,
+        );
+    }
+    if (fileUrl.username || fileUrl.password) {
+        throw new ShareOjSampleDownloadError(
+            `The ${label} of ShareOJ sample "${sampleName}" has an invalid download URL.`,
         );
     }
 
@@ -372,19 +421,19 @@ async function resolveSampleText(
 
     // Compare the raw bytes: a text length counts UTF-16 units, and decoding
     // and re-encoding would not reproduce the original file byte for byte.
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (file.size !== undefined && bytes.byteLength !== file.size) {
+    const bytes = await readSampleDownload(response, label, sampleName);
+    if (size !== undefined && bytes.byteLength !== size) {
         throw new ShareOjSampleDownloadError(
-            `The downloaded ${label} of ShareOJ sample "${sampleName}" has an unexpected size (${bytes.byteLength}, expected ${file.size}).`,
+            `The downloaded ${label} of ShareOJ sample "${sampleName}" has an unexpected size (${bytes.byteLength}, expected ${size}).`,
         );
     }
 
-    if (file.sha256 !== undefined) {
+    if (sha256 !== undefined) {
         const digest = await crypto.subtle.digest("SHA-256", bytes);
         const hash = [...new Uint8Array(digest)]
             .map((byte) => byte.toString(16).padStart(2, "0"))
             .join("");
-        if (hash !== file.sha256) {
+        if (hash !== sha256.toLowerCase()) {
             throw new ShareOjSampleDownloadError(
                 `The downloaded ${label} of ShareOJ sample "${sampleName}" does not match its SHA-256 hash.`,
             );
@@ -392,6 +441,95 @@ async function resolveSampleText(
     }
 
     return new TextDecoder().decode(bytes);
+}
+
+async function readSampleDownload(
+    response: Response,
+    label: string,
+    sampleName: string,
+): Promise<Uint8Array<ArrayBuffer>> {
+    const limitText = `${MAX_SHARE_OJ_SAMPLE_SIDE_BYTES / (1024 * 1024)} MiB`;
+    const tooLarge = (): Error =>
+        new ShareOjSampleDownloadError(
+            `The ${label} of ShareOJ sample "${sampleName}" exceeds the ${limitText} download limit.`,
+        );
+
+    const contentLength = response.headers.get("Content-Length")?.trim();
+    if (contentLength !== undefined && /^\d+$/u.test(contentLength)) {
+        const length = Number(contentLength);
+        if (Number.isSafeInteger(length) && length > MAX_SHARE_OJ_SAMPLE_SIDE_BYTES) {
+            if (response.body !== null) {
+                await response.body.cancel().catch(() => undefined);
+            }
+            throw tooLarge();
+        }
+    }
+
+    if (response.body === null) {
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.byteLength > MAX_SHARE_OJ_SAMPLE_SIDE_BYTES) {
+            throw tooLarge();
+        }
+        return bytes;
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) {
+                break;
+            }
+            total += value.byteLength;
+            if (total > MAX_SHARE_OJ_SAMPLE_SIDE_BYTES) {
+                await reader.cancel().catch(() => undefined);
+                throw tooLarge();
+            }
+            chunks.push(value);
+        }
+    } catch (error) {
+        if (error instanceof ShareOjSampleDownloadError) {
+            throw error;
+        }
+        await reader.cancel().catch(() => undefined);
+        throw new ShareOjSampleDownloadError(
+            `Downloading the ${label} of ShareOJ sample "${sampleName}" failed.`,
+            { cause: error },
+        );
+    } finally {
+        reader.releaseLock();
+    }
+
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+    }
+    return bytes;
+}
+
+async function mapWithConcurrency<T, R>(
+    items: readonly T[],
+    limit: number,
+    mapper: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+    const results: R[] = [];
+    let nextIndex = 0;
+    const worker = async (): Promise<void> => {
+        for (;;) {
+            const index = nextIndex;
+            nextIndex += 1;
+            if (index >= items.length) {
+                return;
+            }
+            results[index] = await mapper(items[index]!, index);
+        }
+    };
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+    return results;
 }
 
 function normalizeSampleText(value: string): string {
@@ -580,15 +718,6 @@ export interface ShareOjTokens {
     expiresAt?: Temporal.Instant;
 }
 
-interface RawAuthResult {
-    access_token?: string;
-    refresh_token?: string;
-    expires_in?: number;
-    challenge_name?: string;
-    session?: string;
-    challenge_parameters?: Record<string, string>;
-}
-
 /** A Cognito-style login challenge that must be continued with `/auth/challenge`. */
 export interface ShareOjChallenge {
     /** The challenge name, such as an MFA method. */
@@ -677,29 +806,69 @@ async function parseAuthResult(
         throw await parseErrorResponse(response);
     }
 
-    const body: unknown = await response.json();
-    if (typeof body !== "object" || body === null) {
-        throw new Error("ShareOJ login response was malformed.");
+    const malformedMessage = "ShareOJ login response was malformed.";
+    const body = await readJson(response, malformedMessage);
+    if (!isPlainRecord(body)) {
+        throw new Error(malformedMessage);
     }
-    const raw = body as RawAuthResult;
-    if (typeof raw.challenge_name === "string" && typeof raw.session === "string") {
+    const challengeName = body.challenge_name;
+    const session = body.session;
+    if (challengeName !== undefined || session !== undefined) {
+        if (
+            typeof challengeName !== "string" ||
+            challengeName === "" ||
+            typeof session !== "string" ||
+            session === ""
+        ) {
+            throw new Error(malformedMessage);
+        }
+        const rawParameters = body.challenge_parameters;
+        if (
+            rawParameters !== undefined &&
+            rawParameters !== null &&
+            (!isPlainRecord(rawParameters) ||
+                Object.values(rawParameters).some((value) => typeof value !== "string"))
+        ) {
+            throw new Error(malformedMessage);
+        }
         return {
-            name: raw.challenge_name,
-            session: raw.session,
-            parameters: raw.challenge_parameters ?? {},
+            name: challengeName,
+            session,
+            parameters:
+                rawParameters === undefined || rawParameters === null
+                    ? {}
+                    : { ...(rawParameters as Record<string, string>) },
         };
     }
-    if (typeof raw.access_token !== "string" || raw.access_token === "") {
+
+    const accessToken = body.access_token;
+    if (typeof accessToken !== "string" || accessToken === "") {
         throw new Error("ShareOJ login did not return an access token.");
+    }
+    const bodyRefreshToken =
+        typeof body.refresh_token === "string" && body.refresh_token !== ""
+            ? body.refresh_token
+            : undefined;
+    let expiresAt: Temporal.Instant | undefined;
+    if (body.expires_in !== undefined) {
+        if (
+            typeof body.expires_in !== "number" ||
+            !Number.isSafeInteger(body.expires_in) ||
+            body.expires_in <= 0
+        ) {
+            throw new Error(malformedMessage);
+        }
+        try {
+            expiresAt = Temporal.Now.instant().add({ seconds: body.expires_in });
+        } catch (error) {
+            throw new Error(malformedMessage, { cause: error });
+        }
     }
 
     return {
-        accessToken: raw.access_token,
-        refreshToken: typeof raw.refresh_token === "string" ? raw.refresh_token : refreshToken,
-        expiresAt:
-            typeof raw.expires_in === "number"
-                ? Temporal.Now.instant().add({ seconds: raw.expires_in })
-                : undefined,
+        accessToken,
+        refreshToken: bodyRefreshToken ?? refreshToken,
+        expiresAt,
     };
 }
 
@@ -711,11 +880,13 @@ async function requestAuthJson(
     url: URL,
     token: string,
     init: RequestInit & { body: string },
+    errorMessage: string,
 ): Promise<unknown> {
     const response = await request(url, {
         ...init,
         headers: {
             ...init.headers,
+            "User-Agent": USER_AGENT,
             Authorization: `Bearer ${token}`,
             "Content-Type": "application/json",
             Accept: "application/json",
@@ -725,7 +896,7 @@ async function requestAuthJson(
         throw await parseErrorResponse(response);
     }
 
-    return response.json();
+    return readJson(response, errorMessage);
 }
 
 /** The submission page displayed after a successful submission. */
@@ -734,10 +905,6 @@ export function buildShareOjSubmissionUrl(submissionUuid: string, contestShortId
     return contestShortId === undefined
         ? `${SITE_ORIGIN}/my/submissions/${id}`
         : `${SITE_ORIGIN}/contests/${contestShortId}/my-submissions/${id}`;
-}
-
-interface ShareOjContestProblems {
-    problems?: Array<{ id?: string } | undefined> | null;
 }
 
 interface ResolvedProblem {
@@ -781,17 +948,30 @@ export class ShareOjClient {
 
         const contestId = decodeShareOjShortId(contestRoute.contestShortId);
         const index = parseShareOjProblemLabel(contestRoute.label);
-        const contest = await requestJson<ShareOjContestProblems>(
+        const contest = await requestJson<{ problems?: unknown }>(
             new URL(`/contests/${contestId}`, API_ORIGIN),
             "ShareOJ contest response was malformed.",
         );
-        const contestProblems = Array.isArray(contest.problems) ? contest.problems : [];
+        const rawProblems = contest.problems;
+        if (rawProblems !== undefined && rawProblems !== null && !Array.isArray(rawProblems)) {
+            throw new Error("ShareOJ contest response was malformed.");
+        }
+        const contestProblems = Array.isArray(rawProblems) ? rawProblems : [];
         const contestProblem = contestProblems[index];
-        const problemId = typeof contestProblem?.id === "string" ? contestProblem.id : undefined;
-        if (problemId === undefined) {
+        const rawProblemId =
+            isPlainRecord(contestProblem) && typeof contestProblem.id === "string"
+                ? contestProblem.id.trim()
+                : "";
+        if (rawProblemId === "") {
             throw new Error(
                 `ShareOJ contest problem "${contestRoute.label}" could not be resolved. The contest may not have started yet, or the problem is not visible without logging in.`,
             );
+        }
+        let problemId: string;
+        try {
+            problemId = parseShareOjUuid(rawProblemId);
+        } catch {
+            throw new Error("ShareOJ contest response was malformed.");
         }
 
         const detail = await this.fetchProblemDetail(
@@ -831,15 +1011,32 @@ export class ShareOjClient {
 
         let samples: ShareOjResolvedSample[];
         try {
-            const samplesResponse = await requestJson<{ items?: RawShareOjSample[] }>(
+            const samplesResponse = await requestJson<{ items?: unknown }>(
                 new URL(`/problems/${problemId}/samples`, API_ORIGIN),
                 "ShareOJ samples response was malformed.",
             );
-            const rawSamples = Array.isArray(samplesResponse.items) ? samplesResponse.items : [];
+            const rawItems = samplesResponse.items;
+            if (rawItems !== undefined && rawItems !== null && !Array.isArray(rawItems)) {
+                throw new Error("ShareOJ samples response was malformed.");
+            }
+            const rawSamples = Array.isArray(rawItems) ? rawItems : [];
+            if (rawSamples.length > MAX_SHARE_OJ_SAMPLES) {
+                throw new Error(
+                    `ShareOJ problem has ${rawSamples.length} samples (limit ${MAX_SHARE_OJ_SAMPLES}).`,
+                );
+            }
 
-            samples = await Promise.all(
-                rawSamples.map(async (raw, index): Promise<ShareOjResolvedSample> => {
-                    const sampleName = typeof raw.name === "string" ? raw.name : `#${index + 1}`;
+            samples = await mapWithConcurrency(
+                rawSamples,
+                SAMPLE_DOWNLOAD_CONCURRENCY,
+                async (raw, index): Promise<ShareOjResolvedSample> => {
+                    if (!isPlainRecord(raw)) {
+                        throw new Error("ShareOJ samples response was malformed.");
+                    }
+                    const sampleName =
+                        typeof raw.name === "string" && raw.name !== ""
+                            ? raw.name
+                            : `#${index + 1}`;
                     return {
                         input: normalizeSampleText(
                             await resolveSampleText(raw.input, raw.inputFile, "input", sampleName),
@@ -853,7 +1050,7 @@ export class ShareOjClient {
                             ),
                         ),
                     };
-                }),
+                },
             );
         } catch (error) {
             // The public sample endpoint serves only published problems. While a
@@ -952,14 +1149,12 @@ export class ShareOjClient {
         }
 
         // `/auth/me` returns `{"id": "<user id>"}` at the top level.
-        const body: unknown = await response.json();
-        if (typeof body !== "object" || body === null) {
+        const body = await readJson(response, "ShareOJ account response was malformed.");
+        if (!isPlainRecord(body)) {
             return undefined;
         }
 
-        return typeof (body as { id?: unknown }).id === "string"
-            ? (body as { id: string }).id
-            : undefined;
+        return typeof body.id === "string" && body.id !== "" ? body.id : undefined;
     }
 
     /**
@@ -1006,13 +1201,38 @@ export class ShareOjClient {
 
     /** The language runtimes available for submissions, with the maintenance flag. */
     async getRuntimeStatus(): Promise<ShareOjRuntimeStatus> {
-        const response = await requestJson<{ items?: ShareOjRuntime[]; maintenance?: unknown }>(
+        const malformedMessage = "ShareOJ runtimes response was malformed.";
+        const response = await requestJson<{ items?: unknown; maintenance?: unknown }>(
             new URL("/runtimes", API_ORIGIN),
-            "ShareOJ runtimes response was malformed.",
+            malformedMessage,
         );
+        if (response.maintenance !== undefined && typeof response.maintenance !== "boolean") {
+            throw new Error(malformedMessage);
+        }
+        if (
+            response.items !== undefined &&
+            response.items !== null &&
+            !Array.isArray(response.items)
+        ) {
+            throw new Error(malformedMessage);
+        }
+
+        const runtimes: ShareOjRuntime[] = [];
+        for (const item of Array.isArray(response.items) ? response.items : []) {
+            if (
+                !isPlainRecord(item) ||
+                typeof item.id !== "string" ||
+                item.id === "" ||
+                typeof item.label !== "string" ||
+                item.label === ""
+            ) {
+                throw new Error(malformedMessage);
+            }
+            runtimes.push({ id: item.id, label: item.label });
+        }
 
         return {
-            runtimes: Array.isArray(response.items) ? response.items : [],
+            runtimes,
             maintenance: response.maintenance === true,
         };
     }
@@ -1027,19 +1247,25 @@ export class ShareOjClient {
      * (HTTP 202) and returns it with an ID for later status checks.
      */
     async submit(token: string, request: ShareOjSubmissionRequest): Promise<ShareOjSubmission> {
-        const body: unknown = await requestAuthJson(new URL("/my/submissions", API_ORIGIN), token, {
-            method: "POST",
-            body: JSON.stringify({
-                contestId: request.contestId,
-                problemId: request.problemId,
-                runtime: request.runtime,
-                source: request.source,
-            }),
-        });
-        if (typeof body !== "object" || body === null) {
-            throw new Error("ShareOJ submission response was malformed.");
+        const malformedMessage = "ShareOJ submission response was malformed.";
+        const body = await requestAuthJson(
+            new URL("/my/submissions", API_ORIGIN),
+            token,
+            {
+                method: "POST",
+                body: JSON.stringify({
+                    contestId: request.contestId,
+                    problemId: request.problemId,
+                    runtime: request.runtime,
+                    source: request.source,
+                }),
+            },
+            malformedMessage,
+        );
+        if (!isPlainRecord(body)) {
+            throw new Error(malformedMessage);
         }
-        const id = (body as { id?: unknown }).id;
+        const id = body.id;
         if (typeof id !== "string" || !UUID_PATTERN.test(id)) {
             throw new Error("ShareOJ submission response has no submission ID.");
         }

@@ -147,7 +147,12 @@ export class YukicoderProblemRequestError extends Error {
 
 /** Parse a `/problems/no/<n>` or `/problems/<id>` URL on yukicoder. */
 export function parseYukicoderProblemUrl(value: string): URL {
-    const problemUrl = new URL(value);
+    let problemUrl: URL;
+    try {
+        problemUrl = new URL(value);
+    } catch {
+        throw new TypeError("Expected a yukicoder problem URL.");
+    }
     if (
         problemUrl.origin !== YUKICODER_ORIGIN ||
         problemUrl.username ||
@@ -211,9 +216,10 @@ function parseJsonWithSchema<TSchema extends v.GenericSchema>(
     return result.output;
 }
 
+const problemNumberSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 const problemSummarySchema = v.object({
-    No: v.pipe(v.number(), v.integer()),
-    ContestId: v.optional(v.nullable(v.pipe(v.number(), v.integer()))),
+    No: problemNumberSchema,
+    ContestId: v.optional(v.nullable(problemNumberSchema)),
 });
 
 /** The kind and number parsed from a yukicoder problem URL. */
@@ -228,11 +234,17 @@ export interface YukicoderProblemRoute {
 export function parseYukicoderProblemRoute(value: string): YukicoderProblemRoute {
     const problemUrl = parseYukicoderProblemUrl(value);
     const match = /^\/problems\/(no\/)?(\d+)\/?$/u.exec(problemUrl.pathname);
-    if (match === null) {
+    if (match?.[2] === undefined) {
         throw new TypeError(`Expected a yukicoder problem URL with a problem number: "${value}".`);
     }
+    const number = Number(match[2]);
+    if (!Number.isSafeInteger(number) || number < 1) {
+        throw new TypeError(
+            `Expected a yukicoder problem URL with a valid problem number: "${value}".`,
+        );
+    }
 
-    return { kind: match[1] === undefined ? "id" : "no", number: Number(match[2]) };
+    return { kind: match[1] === undefined ? "id" : "no", number };
 }
 
 async function fetchProblemSummary(route: YukicoderProblemRoute) {
@@ -241,7 +253,7 @@ async function fetchProblemSummary(route: YukicoderProblemRoute) {
         headers: { "User-Agent": USER_AGENT },
     });
     if (!response.ok) {
-        throw new Error(`yukicoder problem request failed (${response.status}).`);
+        throw new YukicoderProblemRequestError(response.status);
     }
 
     return parseJsonWithSchema(
@@ -275,7 +287,12 @@ export function buildYukicoderSubmissionsUrl(value: string): URL {
 
 /** Parse a yukicoder contest page URL, including its subpages. */
 export function parseYukicoderContestUrl(value: string): { id: string; url: string } {
-    const contestUrl = new URL(value);
+    let contestUrl: URL;
+    try {
+        contestUrl = new URL(value);
+    } catch {
+        throw new TypeError(`Expected a yukicoder contest URL: "${value}".`);
+    }
     if (contestUrl.origin !== YUKICODER_ORIGIN || contestUrl.username || contestUrl.password) {
         throw new TypeError(`Expected a yukicoder contest URL: "${value}".`);
     }
@@ -318,7 +335,12 @@ export function parseYukicoderContestPage(html: string, contestId: string): Cont
         // The cell reads "No.5008"; only the number is used when the title has
         // no link to copy.
         const numberText = row.querySelector(".col-no")?.textContent.trim() ?? "";
-        const number = /(\d+)/u.exec(numberText)?.[1] ?? "";
+        const numberMatch = /(\d+)/u.exec(numberText);
+        const parsedNumber = numberMatch ? Number(numberMatch[1]) : Number.NaN;
+        const number =
+            numberMatch && Number.isSafeInteger(parsedNumber) && parsedNumber > 0
+                ? numberMatch[1]!
+                : "";
         const titleAnchor = row.querySelector(".col-title a[href]");
         const titleSpan = row.querySelector(".col-title .problem-title");
         const title =
@@ -332,7 +354,13 @@ export function parseYukicoderContestPage(html: string, contestId: string): Cont
             continue;
         }
 
-        const url = new URL(href, YUKICODER_ORIGIN).href;
+        let url: string;
+        try {
+            url = parseYukicoderProblemUrl(new URL(href, YUKICODER_ORIGIN).href).href;
+        } catch {
+            // Ignore links that do not point at a yukicoder problem.
+            continue;
+        }
         if (seen.has(url)) {
             continue;
         }

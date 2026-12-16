@@ -211,6 +211,17 @@ describe("findFreeCaseSpecs", () => {
         ]);
     });
 
+    it("avoids names that differ only by case", async () => {
+        const root = await createProject();
+        const directory = join(root, "test");
+        await mkdir(directory, { recursive: true });
+        await Bun.write(join(directory, "Random-1.in"), "1");
+
+        await expect(findFreeCaseSpecs(directory, "random-{}", 1)).resolves.toEqual([
+            { number: 2, baseName: "random-2" },
+        ]);
+    });
+
     it("applies the configured pattern", async () => {
         const root = await createProject();
         const directory = join(root, "test");
@@ -355,6 +366,63 @@ describe("runGenerate", () => {
                 }),
             }),
         ).rejects.toThrow('Generator timed out after 0.2 s on "random-1".');
+    });
+
+    it("refuses to overwrite a case file that appears after the scan", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+        const directory = join(projectRoot, "test");
+        await Bun.write(
+            join(projectRoot, "judge", "gen.ts"),
+            `import { mkdirSync, writeFileSync } from "node:fs";
+mkdirSync("test", { recursive: true });
+writeFileSync("test/random-1.in", "existing");
+console.log("seed " + process.argv[2]);
+`,
+        );
+
+        await expect(
+            runGenerate({
+                projectRoot,
+                config: createConfig({
+                    gen: "judge/gen.ts",
+                    naive: "judge/naive.ts",
+                    generate: { count: 1, parallel: false },
+                }),
+            }),
+        ).rejects.toThrow("Cannot write");
+
+        expect(await readFile(join(directory, "random-1.in"), "utf8")).toBe("existing");
+        expect(readdirSyncNames(directory).sort()).toEqual(["random-1.in"]);
+    });
+
+    it("stops a hanging compile when the signal is already aborted", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+        const controller = new AbortController();
+        controller.abort();
+        const languages = {
+            slow: {
+                source: "judge/*.ts",
+                compile: [process.execPath, "-e", "setInterval(() => {}, 1000)", "{outfile}"],
+                run: [process.execPath, "{outfile}"],
+            },
+        } satisfies Config["languages"];
+
+        await expect(
+            runGenerate({
+                projectRoot,
+                config: createConfig({
+                    gen: "judge/gen.ts",
+                    naive: "judge/naive.ts",
+                    languages,
+                    generate: { count: 1, parallel: false },
+                }),
+                signal: controller.signal,
+            }),
+        ).rejects.toBeInstanceOf(GenerateInterruptedError);
+
+        expect(await exists(join(projectRoot, ".neoj", "build"))).toBe(false);
     });
 
     it("stops when the generator exceeds the output limit", async () => {

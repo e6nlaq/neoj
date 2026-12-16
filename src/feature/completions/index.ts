@@ -50,7 +50,11 @@ export function getCompletionHints(): CompletionHints {
     return {
         optionValues: {
             "--service": platformCandidates(),
-            "--method": [...yukicoderLoginMethods, ...shareOjLoginMethods].map((method) => ({
+            "login:yukicoder:--method": yukicoderLoginMethods.map((method) => ({
+                value: method,
+                description: methodDescriptions[method] ?? method,
+            })),
+            "login:shareoj:--method": shareOjLoginMethods.map((method) => ({
                 value: method,
                 description: methodDescriptions[method] ?? method,
             })),

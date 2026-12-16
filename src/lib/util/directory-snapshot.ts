@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { cp, lstat, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
+import { commitStagedDirectory } from "@/lib/util/directory-replace";
 import { hasErrorCode } from "@/lib/util/errors";
 
 /** A directory, or a path that will become one, captured before a mutation. */
@@ -50,6 +52,33 @@ async function pathExists(path: string): Promise<boolean> {
 }
 
 /**
+ * Put one entry back without leaving a half-copied directory behind.
+ *
+ * The backup is copied into a sibling staging directory first and then swapped
+ * in with a rename, so a failure while copying cannot destroy the current
+ * contents (or the backup).
+ */
+async function restoreEntry(entry: SnapshotEntry): Promise<void> {
+    if (!entry.existed) {
+        await rm(entry.path, { recursive: true, force: true, maxRetries: 3, retryDelay: 50 });
+        return;
+    }
+
+    const parent = dirname(entry.path);
+    await mkdir(parent, { recursive: true });
+    const stagingPath = join(parent, `.${basename(entry.path)}-restore-${randomUUID()}`);
+    try {
+        await copyPath(entry.backupPath, stagingPath);
+        await commitStagedDirectory(stagingPath, entry.path, await pathExists(entry.path));
+    } catch (error) {
+        await rm(stagingPath, { recursive: true, force: true, maxRetries: 3 }).catch(
+            () => undefined,
+        );
+        throw error;
+    }
+}
+
+/**
  * Copy several paths to a temporary directory before a destructive operation.
  *
  * Most download and stash steps are individually atomic, but a failure after
@@ -85,35 +114,39 @@ export async function snapshotDirectories(
         throw error;
     }
 
+    // A failed restore is the one case where the backups must survive: they are
+    // the only remaining copy of the previous contents, so `dispose()` keeps
+    // them and the error message points at them.
+    let restoreFailed = false;
+
     return {
         async restore() {
             const errors: unknown[] = [];
             for (const entry of entries) {
                 try {
-                    await rm(entry.path, {
-                        recursive: true,
-                        force: true,
-                        maxRetries: 3,
-                        retryDelay: 50,
-                    });
-                    if (entry.existed) {
-                        await copyPath(entry.backupPath, entry.path);
-                    }
+                    await restoreEntry(entry);
                 } catch (error) {
                     errors.push(
-                        new Error(`Failed to restore ${entry.name} at "${entry.path}".`, {
-                            cause: error,
-                        }),
+                        new Error(
+                            entry.existed
+                                ? `Failed to restore ${entry.name} at "${entry.path}". The backup is kept at "${entry.backupPath}".`
+                                : `Failed to restore ${entry.name} at "${entry.path}".`,
+                            { cause: error },
+                        ),
                     );
                 }
             }
 
             if (errors.length > 0) {
+                restoreFailed = true;
                 throw new AggregateError(errors, "Failed to restore one or more directories.");
             }
         },
 
         async dispose() {
+            if (restoreFailed) {
+                return;
+            }
             await rm(temporaryRoot, { recursive: true, force: true, maxRetries: 3 }).catch(
                 () => undefined,
             );

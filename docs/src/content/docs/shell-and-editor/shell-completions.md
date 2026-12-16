@@ -74,7 +74,8 @@ completion is not available there.
   `neoj stash save`.
 - Platform names (`atcoder`, `shareoj`, `yukicoder`) for login commands, `--service`, and
   the `neoj languages` argument.
-- `token` and `api-key` for `neoj login yukicoder --method`.
+- `token` and `api-key` for `neoj login yukicoder --method`, and `password` for
+  `neoj login shareoj --method`.
 - Shell names for `neoj completions`.
 
 The `<url>` argument of `neoj download` and `neoj contest` has no candidates,

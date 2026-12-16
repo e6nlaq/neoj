@@ -225,12 +225,7 @@ interface TokenComparison {
     numericMismatch: NumericMismatch | undefined;
 }
 
-function compareTokens(
-    expected: string,
-    actual: string,
-    exponent: number,
-    expectedLineCount: number,
-): TokenComparison {
+function compareTokens(expected: string, actual: string, exponent: number): TokenComparison {
     const expectedTokens = splitTokens(expected);
     const actualTokens = splitTokens(actual);
     const length = Math.max(expectedTokens.length, actualTokens.length);
@@ -242,7 +237,7 @@ function compareTokens(
             // The actual output has tokens the expected output never had.
             return {
                 matched: false,
-                firstMismatchLine: expectedLineCount + 1,
+                firstMismatchLine: right?.line,
                 numericMismatch: undefined,
             };
         }
@@ -304,12 +299,7 @@ export function compareOutput(
     }
 
     if (options.errorExponent !== undefined) {
-        const compared = compareTokens(
-            expectedText,
-            actualText,
-            options.errorExponent,
-            expectedLines.length,
-        );
+        const compared = compareTokens(expectedText, actualText, options.errorExponent);
         // Whitespace is a separator, so trailing-newline differences cannot
         // make the output wrong once a tolerance is requested.
         return {
