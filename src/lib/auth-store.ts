@@ -1,8 +1,10 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, randomBytes, randomUUID } from "node:crypto";
 import { chmod, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import envPaths from "env-paths";
+
+import { hasErrorCode } from "@/lib/util/errors";
 
 const DATA_DIRECTORY_MODE = 0o700;
 const AUTH_FILE_MODE = 0o600;
@@ -26,6 +28,13 @@ export interface AuthStore {
     set(provider: string, key: string, value: string): Promise<void>;
     remove(provider: string, key: string): Promise<void>;
     removeAll(): Promise<void>;
+    /** Replace the provider's credentials in one write, when the backend supports it. */
+    replaceProvider?(
+        provider: string,
+        credentials: Readonly<Record<string, string>>,
+    ): Promise<void>;
+    /** Delete every credential of the provider in one write, when supported. */
+    removeProvider?(provider: string): Promise<void>;
 }
 
 export interface SecretsClient {
@@ -64,10 +73,18 @@ function authIndexFilePath(): string {
 async function writePrivateFile(path: string, contents: string): Promise<void> {
     await mkdir(dirname(path), { recursive: true, mode: DATA_DIRECTORY_MODE });
 
-    const temporaryPath = `${path}.tmp`;
-    await writeFile(temporaryPath, contents, { mode: AUTH_FILE_MODE });
-    await rename(temporaryPath, path);
-    // chmod is a no-op on Windows; ignore failures rather than losing credentials.
+    // A per-write name keeps concurrent processes from sharing a temporary
+    // file and renaming each other's partial data into place.
+    const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
+    try {
+        await writeFile(temporaryPath, contents, { mode: AUTH_FILE_MODE, flag: "wx" });
+        // chmod is a no-op on Windows; ignore failures rather than losing credentials.
+        await chmod(temporaryPath, AUTH_FILE_MODE).catch(() => undefined);
+        await rename(temporaryPath, path);
+    } catch (error) {
+        await rm(temporaryPath, { force: true }).catch(() => undefined);
+        throw error;
+    }
     await chmod(path, AUTH_FILE_MODE).catch(() => undefined);
 }
 
@@ -117,14 +134,18 @@ async function readAuthIndex(path: string): Promise<AuthIndex> {
 export function createOsAuthStore(secrets: SecretsClient = Bun.secrets): AuthStore {
     const secretName = (provider: string, key: string): string => `${provider}/${key}`;
 
-    const updateIndex = async (mutate: (index: AuthIndex) => AuthIndex): Promise<void> => {
-        const path = authIndexFilePath();
-        const index = mutate(await readAuthIndex(path));
+    const writeIndex = async (path: string, index: AuthIndex): Promise<void> => {
         if (Object.keys(index).length === 0) {
             await rm(path, { force: true });
             return;
         }
         await writePrivateFile(path, `${JSON.stringify(index)}\n`);
+    };
+
+    const updateIndex = async (mutate: (index: AuthIndex) => AuthIndex): Promise<void> => {
+        const path = authIndexFilePath();
+        const index = mutate(await readAuthIndex(path));
+        await writeIndex(path, index);
     };
 
     return {
@@ -186,6 +207,49 @@ export function createOsAuthStore(secrets: SecretsClient = Bun.secrets): AuthSto
             }
             await rm(path, { force: true });
         },
+        async replaceProvider(provider, credentials) {
+            const path = authIndexFilePath();
+            const index = await readAuthIndex(path);
+            for (const key of index[provider] ?? []) {
+                if (!(key in credentials)) {
+                    await secrets.delete({
+                        service: AUTH_SERVICE,
+                        name: secretName(provider, key),
+                    });
+                }
+            }
+            for (const [key, value] of Object.entries(credentials)) {
+                await secrets.set({
+                    service: AUTH_SERVICE,
+                    name: secretName(provider, key),
+                    value,
+                    persist: "local",
+                });
+            }
+
+            const keys = Object.keys(credentials);
+            const next = { ...index };
+            if (keys.length === 0) {
+                delete next[provider];
+            } else {
+                next[provider] = keys;
+            }
+            await writeIndex(path, next);
+        },
+        async removeProvider(provider) {
+            const path = authIndexFilePath();
+            const index = await readAuthIndex(path);
+            for (const key of index[provider] ?? []) {
+                await secrets.delete({
+                    service: AUTH_SERVICE,
+                    name: secretName(provider, key),
+                });
+            }
+
+            const next = { ...index };
+            delete next[provider];
+            await writeIndex(path, next);
+        },
     };
 }
 
@@ -216,22 +280,47 @@ function isEnvelope(value: unknown): value is Envelope {
  * ciphertext and the key do not live in the same file.
  */
 export function createEncryptedFileAuthStore(): AuthStore {
+    const readExistingEncryptionKey = async (path: string): Promise<Buffer | undefined> => {
+        const keyFile = Bun.file(path);
+        if (!(await keyFile.exists())) {
+            return undefined;
+        }
+        const key = Buffer.from(await keyFile.text(), "base64");
+        if (key.length === ENCRYPTION_KEY_LENGTH) {
+            return key;
+        }
+        throw new Error(
+            `The authentication encryption key file "${path}" is malformed. Delete it together with the authentication file, then log in again.`,
+        );
+    };
+
     const readEncryptionKey = async (): Promise<Buffer> => {
         const path = encryptionKeyFilePath();
-        const keyFile = Bun.file(path);
-        if (await keyFile.exists()) {
-            const key = Buffer.from(await keyFile.text(), "base64");
-            if (key.length === ENCRYPTION_KEY_LENGTH) {
-                return key;
-            }
-            throw new Error(
-                `The authentication encryption key file "${path}" is malformed. Delete it together with the authentication file, then log in again.`,
-            );
+        const existing = await readExistingEncryptionKey(path);
+        if (existing !== undefined) {
+            return existing;
         }
 
         const key = randomBytes(ENCRYPTION_KEY_LENGTH);
-        await writePrivateFile(path, key.toString("base64"));
-        return key;
+        await mkdir(dirname(path), { recursive: true, mode: DATA_DIRECTORY_MODE });
+        try {
+            // Create the key exclusively: if another process generated one first,
+            // use that key so the ciphertext and key cannot diverge.
+            await writeFile(path, key.toString("base64"), {
+                mode: AUTH_FILE_MODE,
+                flag: "wx",
+            });
+            await chmod(path, AUTH_FILE_MODE).catch(() => undefined);
+            return key;
+        } catch (error) {
+            if (hasErrorCode(error, "EEXIST")) {
+                const raced = await readExistingEncryptionKey(path);
+                if (raced !== undefined) {
+                    return raced;
+                }
+            }
+            throw error;
+        }
     };
 
     const readAuthMap = async (): Promise<Record<string, Record<string, string>>> => {
@@ -328,6 +417,20 @@ export function createEncryptedFileAuthStore(): AuthStore {
         async removeAll() {
             await rm(encryptedAuthFilePath(), { force: true });
             await rm(encryptionKeyFilePath(), { force: true });
+        },
+        async replaceProvider(provider, credentials) {
+            const auth = await readAuthMap();
+            if (Object.keys(credentials).length === 0) {
+                delete auth[provider];
+            } else {
+                auth[provider] = { ...credentials };
+            }
+            await writeAuthMap(auth);
+        },
+        async removeProvider(provider) {
+            const auth = await readAuthMap();
+            delete auth[provider];
+            await writeAuthMap(auth);
         },
     };
 }

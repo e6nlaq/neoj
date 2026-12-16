@@ -91,6 +91,8 @@ export interface CreateTargetInput {
     config: Config;
     /** The problem key recorded at download time (ShareOJ contest URLs). */
     problemKey?: ProblemKey;
+    /** Warning sink, so platform warnings reach the caller's injected handler. */
+    warn?: (message: string) => void;
 }
 
 export interface SubmitDependencies {
@@ -208,17 +210,19 @@ export async function waitBeforeSubmit(
     }
 
     const stream = options.stream ?? process.stderr;
-    if (stream.isTTY !== true) {
-        stream.write(`Waiting ${formatSeconds(seconds)} seconds before submitting...\n`);
-        return;
-    }
-
     const sleep =
         options.sleep ??
         ((milliseconds: number) =>
             new Promise<void>((resolve) => {
                 setTimeout(resolve, milliseconds);
             }));
+    if (stream.isTTY !== true) {
+        stream.write(`Waiting ${formatSeconds(seconds)} seconds before submitting...\n`);
+        // The wait protects the account even when stderr is captured, so a
+        // pipe still waits the full time instead of only printing the notice.
+        await sleep(seconds * 1000);
+        return;
+    }
     const intervalMs = options.intervalMs ?? 100;
     const totalMs = seconds * 1000;
     let remainingMs = totalMs;
@@ -718,7 +722,9 @@ async function createShareOjTarget(
                 );
             }
             if (status.maintenance) {
-                consola.warn("ShareOJ is running judge maintenance; submissions may be rejected.");
+                (input.warn ?? ((message: string) => consola.warn(message)))(
+                    "ShareOJ is running judge maintenance; submissions may be rejected.",
+                );
             }
 
             return status.runtimes.map((runtime) => ({
@@ -734,25 +740,16 @@ async function createShareOjTarget(
                     runtime: languageId,
                     source,
                 });
-            const postOnce = async (credential: string): Promise<ShareOjSubmission> => {
-                try {
-                    return await post(credential);
-                } catch (error) {
-                    // A 401 is retried below with a refreshed token.
-                    if (error instanceof ShareOjApiError && error.status === 401) {
-                        throw error;
-                    }
-                    throw describeShareOjSubmissionError(error, input.problemUrl);
-                }
-            };
+            const describe = (error: unknown): Error =>
+                describeShareOjSubmissionError(error, input.problemUrl);
 
             let submission: ShareOjSubmission;
             try {
-                submission = await postOnce(accessToken);
+                submission = await post(accessToken);
             } catch (error) {
                 // The access token may have expired since it was read.
                 if (!(error instanceof ShareOjApiError) || error.status !== 401) {
-                    throw error;
+                    throw describe(error);
                 }
                 const renewed = await getShareOjAccessToken((await readAuth()).shareoj, client, {
                     forceRefresh: true,
@@ -763,7 +760,11 @@ async function createShareOjTarget(
                         { cause: error },
                     );
                 }
-                submission = await postOnce(renewed);
+                try {
+                    submission = await post(renewed);
+                } catch (retryError) {
+                    throw describe(retryError);
+                }
             }
 
             return {
@@ -784,6 +785,14 @@ export function describeShareOjSubmissionError(error: unknown, problemUrl: strin
         return error instanceof Error ? error : new Error(String(error));
     }
 
+    if (error.status === 401) {
+        return new Error(
+            'The ShareOJ session has expired. Run "neoj login shareoj" and try again.',
+            {
+                cause: error,
+            },
+        );
+    }
     if (error.status === 409) {
         if (error.code === "contest_participation_required") {
             return new Error(
@@ -1153,6 +1162,20 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         });
     };
 
+    const confirmSubmission = async (): Promise<SubmitResult | undefined> => {
+        if (options.yes !== true && options.config.submit.confirm) {
+            const accepted = await (dependencies.confirm ?? confirm)({
+                message: `Submit ${resolved.relativePath} to ${problemSource.displayName}?`,
+                default: false,
+            });
+            if (!accepted) {
+                info("Submission cancelled.");
+                return { status: "cancelled" };
+            }
+        }
+        return undefined;
+    };
+
     // Fail before the confirmation prompt and the login: these platforms keep
     // the submit form behind Cloudflare, so the POST would be rejected. The
     // preview above stays visible, and `submit.fallback` decides whether the
@@ -1162,12 +1185,18 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         message: string,
     ): Promise<SubmitResult> => {
         if (fallbackPlan === "userscript" || fallbackPlan === "userscript-clip") {
-            // The userscript is a submission path too, so honor submit.wait with
-            // the same countdown bar as a direct submission.
+            // The browser userscript also submits to the platform, so ask for
+            // the same confirmation as a direct submission.
+            const cancelled = await confirmSubmission();
+            if (cancelled !== undefined) {
+                return cancelled;
+            }
+            // Honor submit.wait with the same countdown bar as a direct submission.
             await wait();
             return await submitThroughBridge(targetPlatform);
         }
 
+        await wait();
         await copyForBrowserSubmission(content, warn, dependencies);
         throw new Error(message);
     };
@@ -1193,15 +1222,9 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         return await runFallback("codeforces", message);
     }
 
-    if (options.yes !== true && options.config.submit.confirm) {
-        const accepted = await (dependencies.confirm ?? confirm)({
-            message: `Submit ${resolved.relativePath} to ${problemSource.displayName}?`,
-            default: false,
-        });
-        if (!accepted) {
-            info("Submission cancelled.");
-            return { status: "cancelled" };
-        }
+    const cancelled = await confirmSubmission();
+    if (cancelled !== undefined) {
+        return cancelled;
     }
 
     await wait();
@@ -1212,6 +1235,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         displayName: problemSource.displayName,
         config: options.config,
         problemKey: metadata.key,
+        warn,
     });
     if (target === undefined) {
         info("Login cancelled.");

@@ -176,8 +176,10 @@ export async function runBridgeSubmission(
         const url = server.authorize(options.submitUrl);
         const opened = await options.openInBrowser(url);
         if (!opened) {
-            throw new Error(
-                `Could not open the browser. Open this URL to finish the submission (the token works once):\n${url}`,
+            // Keep serving: the URL is still valid for this run, so the user
+            // can paste it into a browser while the CLI waits.
+            options.warn(
+                `Could not open the browser automatically. Open this URL to finish the submission (the token works once):\n${url}`,
             );
         }
 

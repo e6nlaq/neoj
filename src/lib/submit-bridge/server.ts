@@ -107,10 +107,12 @@ export function createBridgeServer(options: CreateBridgeServerOptions): BridgeSe
             return false;
         }
         const presented = header.slice(prefix.length);
-        if (presented.length !== token.length) {
-            return false;
-        }
-        return timingSafeEqual(Buffer.from(presented), Buffer.from(token));
+        const presentedBuffer = Buffer.from(presented);
+        const tokenBuffer = Buffer.from(token);
+        return (
+            presentedBuffer.length === tokenBuffer.length &&
+            timingSafeEqual(presentedBuffer, tokenBuffer)
+        );
     };
 
     const respond = (

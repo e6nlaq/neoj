@@ -2,15 +2,19 @@ import { AtCoderClient } from "@neoj/api/atcoder";
 
 export interface SubmissionBaseline {
     client: AtCoderClient;
-    /** The newest submission before the browser started, when known. */
+    /**
+     * The newest submission before the browser started, or `undefined` when
+     * the history was read and confirmed empty.
+     */
     submissionId: string | undefined;
 }
 
 /**
  * Read the newest submission before the browser takes over.
  *
- * Returns `undefined` when the saved session is not usable, so verification is
- * skipped instead of failing the submission the browser already made.
+ * Returns `undefined` when the saved session is not usable or the history
+ * cannot be read, so verification is skipped instead of risking an old
+ * submission being mistaken for a new one.
  */
 export async function captureSubmissionBaseline(options: {
     problemUrl: string;
@@ -25,8 +29,12 @@ export async function captureSubmissionBaseline(options: {
         return undefined;
     }
 
-    const latest = await client.getLatestSubmission(options.problemUrl);
-    return { client, submissionId: latest?.submissionId };
+    try {
+        const latest = await client.getLatestSubmissionStrict(options.problemUrl);
+        return { client, submissionId: latest?.submissionId };
+    } catch {
+        return undefined;
+    }
 }
 
 /** Poll the task's submissions until an ID other than the baseline appears. */
@@ -47,12 +55,20 @@ export async function waitForNewSubmission(options: {
     const deadline = Date.now() + options.timeoutMs;
 
     for (;;) {
-        const latest = await options.baseline.client.getLatestSubmission(options.problemUrl);
-        if (
-            latest?.submissionId !== undefined &&
-            latest.submissionId !== options.baseline.submissionId
-        ) {
-            return { submissionId: latest.submissionId, submissionUrl: latest.submissionUrl };
+        try {
+            const latest = await options.baseline.client.getLatestSubmissionStrict(
+                options.problemUrl,
+            );
+            if (
+                latest?.submissionId !== undefined &&
+                latest.submissionId !== options.baseline.submissionId
+            ) {
+                return { submissionId: latest.submissionId, submissionUrl: latest.submissionUrl };
+            }
+        } catch {
+            // A transient network/HTTP error while the browser already made the
+            // submission must not fail verification; keep polling until the
+            // deadline and let the caller fall back to the reported URL.
         }
 
         if (Date.now() + intervalMs > deadline) {

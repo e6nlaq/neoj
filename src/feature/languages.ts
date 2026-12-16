@@ -15,6 +15,7 @@ import {
 } from "@/feature/login/codeforces";
 import { findProblemSource } from "@/feature/problem-sources";
 import { readAuth } from "@/lib/auth";
+import { displayWidth } from "@/lib/judge/judge";
 import { isPlatformName, platformNames, type PlatformName } from "@/lib/platform";
 import { loadConfig, type Config } from "@/lib/project/config";
 import {
@@ -160,6 +161,10 @@ function languageLabel(language: PlatformLanguage): string {
         : `${language.name} (${language.detail})`;
 }
 
+function padEndDisplay(text: string, width: number): string {
+    return `${text}${" ".repeat(Math.max(0, width - displayWidth(text)))}`;
+}
+
 /** Render the listing as an aligned table with a marker for configured IDs. */
 export function formatLanguageListing(listing: LanguageListing): string[] {
     const title =
@@ -178,19 +183,19 @@ export function formatLanguageListing(listing: LanguageListing): string[] {
     }
 
     const idWidth = maxValue(
-        listing.languages.map((language) => language.id.length),
+        listing.languages.map((language) => displayWidth(language.id)),
         2,
     );
     const textWidth = maxValue(
-        listing.languages.map((language) => languageLabel(language).length),
+        listing.languages.map((language) => displayWidth(languageLabel(language))),
         "Language".length,
     );
 
-    lines.push(`  ${"ID".padEnd(idWidth)}  Language`);
+    lines.push(`  ${padEndDisplay("ID", idWidth)}  Language`);
     for (const language of listing.languages) {
         const marker = listing.configuredIds.has(language.id) ? "  *" : "";
         lines.push(
-            `  ${language.id.padEnd(idWidth)}  ${languageLabel(language).padEnd(textWidth)}${marker}`.trimEnd(),
+            `  ${padEndDisplay(language.id, idWidth)}  ${padEndDisplay(languageLabel(language), textWidth)}${marker}`.trimEnd(),
         );
     }
 

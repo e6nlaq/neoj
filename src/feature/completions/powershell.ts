@@ -48,12 +48,12 @@ function renderPathResolution(model: CompletionModel): string {
 function renderBranches(model: CompletionModel): string {
     const branches: { condition: string; body: string }[] = [];
 
-    for (const option of collectValueOptions(model)) {
-        const condition = option.variadic
+    for (const { option, paths } of collectValueOptions(model)) {
+        const optionCondition = option.variadic
             ? `$lastOption -in ${psArray(option.flags)}`
             : `$lastOption -in ${psArray(option.flags)} -and $previous -in ${psArray(option.flags)}`;
         branches.push({
-            condition,
+            condition: `$path -in ${psArray(paths)} -and ${optionCondition}`,
             body: `$candidates = @(\n${option.valueCandidates
                 .map((candidate) => `            ${psResult(candidate)}`)
                 .join("\n")}\n        )`,

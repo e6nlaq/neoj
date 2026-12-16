@@ -222,6 +222,15 @@ describe("naturalCompare", () => {
         expect(naturalCompare("b", "a")).toBe(1);
         expect(naturalCompare("a", "a")).toBe(0);
     });
+
+    it("compares arbitrarily long numbers without overflow", () => {
+        expect(
+            naturalCompare("sample-999999999999999999999999", "sample-1000000000000000000000000"),
+        ).toBe(-1);
+        expect(
+            naturalCompare("sample-1000000000000000000000000", "sample-999999999999999999999999"),
+        ).toBe(1);
+    });
 });
 
 describe("resolveSourceFile", () => {
@@ -842,7 +851,7 @@ describe("runTests", () => {
         });
 
         expect(result.results.map((item) => item.verdict)).toEqual(["AC", "AC"]);
-        expect(result.results[0]?.outputLimitBytes).toBe(2 * 1024 * 1024);
+        expect(result.results[0]?.outputLimitBytes).toBe(2 * 1024 * 1024 + 1024);
         expect(err.text().match(/Raised the output limit/gu)).toHaveLength(1);
         expect(result.exitCode).toBe(0);
     });

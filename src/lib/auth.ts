@@ -97,12 +97,18 @@ function validateAuthData(data: unknown): AuthData {
     return auth;
 }
 
-type AuthStoreOperation<T> = (store: AuthStore) => Promise<T>;
-
-async function runWithAuthStore<T>(operation: AuthStoreOperation<T>): Promise<T> {
+/**
+ * Load the auth data, falling back to the encrypted file only when the OS
+ * store cannot be read.
+ *
+ * Mutations are never replayed on another store: a failed delete or write in
+ * Keychain/Credential Manager must surface instead of being hidden by a file
+ * store that would leave the OS copy behind.
+ */
+async function loadAuthStore(): Promise<{ store: AuthStore; auth: AuthData }> {
     const primary = await resolveStore();
     try {
-        return await operation(primary);
+        return { store: primary, auth: validateAuthData(await primary.load()) };
     } catch (error) {
         if (primary.kind !== "os") {
             throw error;
@@ -114,12 +120,14 @@ async function runWithAuthStore<T>(operation: AuthStoreOperation<T>): Promise<T>
                 "The OS credential store is unavailable. Falling back to an encrypted file in the neoj data directory.",
             );
         }
-        return await operation(await resolveStore(primary));
+        const fallback = await resolveStore(primary);
+        return { store: fallback, auth: validateAuthData(await fallback.load()) };
     }
 }
 
 export async function readAuth(): Promise<AuthData> {
-    return await runWithAuthStore(async (store) => validateAuthData(await store.load()));
+    const { auth } = await loadAuthStore();
+    return auth;
 }
 
 export async function saveAuth(
@@ -127,24 +135,27 @@ export async function saveAuth(
     credentials: AuthCredentials,
     options: { replace?: boolean } = {},
 ): Promise<void> {
-    await runWithAuthStore(async (store) => {
-        const auth = validateAuthData(await store.load());
-        const previous = auth[provider] ?? {};
-        const next: AuthCredentials = options.replace
-            ? { ...credentials }
-            : { ...previous, ...credentials };
+    const { store, auth } = await loadAuthStore();
+    const previous = auth[provider] ?? {};
+    const next: AuthCredentials = options.replace
+        ? { ...credentials }
+        : { ...previous, ...credentials };
 
-        for (const [key, value] of Object.entries(next)) {
-            if (previous[key] !== value) {
-                await store.set(provider, key, value);
-            }
+    if (store.replaceProvider !== undefined) {
+        await store.replaceProvider(provider, next);
+        return;
+    }
+
+    for (const [key, value] of Object.entries(next)) {
+        if (previous[key] !== value) {
+            await store.set(provider, key, value);
         }
-        for (const key of Object.keys(previous)) {
-            if (!(key in next)) {
-                await store.remove(provider, key);
-            }
+    }
+    for (const key of Object.keys(previous)) {
+        if (!(key in next)) {
+            await store.remove(provider, key);
         }
-    });
+    }
 }
 
 export async function replaceAuth(provider: string, credentials: AuthCredentials): Promise<void> {
@@ -152,18 +163,19 @@ export async function replaceAuth(provider: string, credentials: AuthCredentials
 }
 
 export async function removeAuth(providers: readonly string[]): Promise<void> {
-    await runWithAuthStore(async (store) => {
-        const auth = validateAuthData(await store.load());
-        for (const provider of providers) {
-            for (const key of Object.keys(auth[provider] ?? {})) {
-                await store.remove(provider, key);
-            }
+    const { store, auth } = await loadAuthStore();
+    for (const provider of providers) {
+        if (store.removeProvider !== undefined) {
+            await store.removeProvider(provider);
+            continue;
         }
-    });
+        for (const key of Object.keys(auth[provider] ?? {})) {
+            await store.remove(provider, key);
+        }
+    }
 }
 
 export async function clearAuth(): Promise<void> {
-    await runWithAuthStore(async (store) => {
-        await store.removeAll();
-    });
+    const primary = await resolveStore();
+    await primary.removeAll();
 }

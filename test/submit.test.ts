@@ -281,7 +281,7 @@ describe("waitBeforeSubmit", () => {
         });
 
         expect(capture.text()).toBe("Waiting 2.5 seconds before submitting...\n");
-        expect(delays).toEqual([]);
+        expect(delays).toEqual([2500]);
     });
 
     it("draws a countdown bar on a terminal", async () => {

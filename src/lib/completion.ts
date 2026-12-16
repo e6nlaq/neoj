@@ -35,7 +35,8 @@ export interface CompletionModel extends CompletionCommand {}
 
 /**
  * Static values that cannot be derived from the Commander command tree, keyed
- * by long option flag and by `command path:argument name`.
+ * by long option flag, by `<command path>:<flag>`, and by
+ * `command path:argument name`.
  */
 export interface CompletionHints {
     optionValues?: Readonly<Record<string, readonly CompletionCandidate[]>>;
@@ -75,11 +76,15 @@ function optionFlags(option: Option): string[] {
     return flags;
 }
 
-function optionHintKey(option: Option): string {
-    return option.long ?? option.short ?? option.flags;
+function optionHintKey(path: readonly string[], option: Option): string {
+    return [...path, option.long ?? option.short ?? option.flags].join(":");
 }
 
-function collectOptions(command: CommandUnknownOpts, hints: CompletionHints): CompletionOption[] {
+function collectOptions(
+    command: CommandUnknownOpts,
+    path: readonly string[],
+    hints: CompletionHints,
+): CompletionOption[] {
     const options: CompletionOption[] = [];
     for (const option of command.options) {
         if (option.hidden) {
@@ -91,12 +96,17 @@ function collectOptions(command: CommandUnknownOpts, hints: CompletionHints): Co
             continue;
         }
 
+        const flag = option.long ?? option.short ?? option.flags;
         options.push({
             flags,
             description: option.description,
             takesValue: option.required || option.optional,
             variadic: option.variadic,
-            valueCandidates: hints.optionValues?.[optionHintKey(option)] ?? [],
+            valueCandidates:
+                hints.optionValues?.[optionHintKey(path, option)] ??
+                hints.optionValues?.[optionHintKey([], option)] ??
+                hints.optionValues?.[flag] ??
+                [],
         });
     }
 
@@ -142,7 +152,7 @@ function collectCommand(
         name: command.name(),
         aliases: command.aliases(),
         description: command.description(),
-        options: collectOptions(command, hints),
+        options: collectOptions(command, path, hints),
         args: collectArguments(command, path, hints),
         commands: command.commands.map((child) =>
             collectCommand(child, [...path, child.name()], hints),
@@ -154,7 +164,7 @@ export function buildCompletionModel(
     program: CommandUnknownOpts,
     hints: CompletionHints = {},
 ): CompletionModel {
-    const options = collectOptions(program, hints).filter(
+    const options = collectOptions(program, [], hints).filter(
         (option) => !option.flags.includes("--version"),
     );
 
@@ -201,22 +211,41 @@ export function commandPathKeys(entry: CompletionCommandEntry): string[] {
     return names.map((name) => commandPathKey([...parent, name]));
 }
 
-/** Options that have a fixed set of values, deduplicated by their flags. */
-export function collectValueOptions(model: CompletionModel): CompletionOption[] {
-    const seen = new Set<string>();
-    const options: CompletionOption[] = [];
-    for (const { command } of flattenCommands(model)) {
-        for (const option of command.options) {
-            const key = option.flags.join(",");
-            if (option.valueCandidates.length === 0 || seen.has(key)) {
+/** An option with value candidates and every command path that exposes it. */
+export interface CompletionValueOption {
+    option: CompletionOption;
+    paths: readonly string[];
+}
+
+/**
+ * Options with a fixed set of values, grouped by their flags and candidates so
+ * commands sharing the same completion list get one definition. Commands that
+ * give the same flag different candidates stay separate.
+ */
+export function collectValueOptions(model: CompletionModel): CompletionValueOption[] {
+    const groups = new Map<string, { option: CompletionOption; paths: string[] }>();
+    for (const entry of flattenCommands(model)) {
+        const paths = commandPathKeys(entry);
+        for (const option of entry.command.options) {
+            if (option.valueCandidates.length === 0) {
                 continue;
             }
-            seen.add(key);
-            options.push(option);
+
+            const key = JSON.stringify([option.flags, option.variadic, option.valueCandidates]);
+            let group = groups.get(key);
+            if (group === undefined) {
+                group = { option, paths: [] };
+                groups.set(key, group);
+            }
+            for (const path of paths) {
+                if (!group.paths.includes(path)) {
+                    group.paths.push(path);
+                }
+            }
         }
     }
 
-    return options;
+    return [...groups.values()];
 }
 
 export function commandCandidates(command: CompletionCommand): CompletionCandidate[] {

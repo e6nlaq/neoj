@@ -160,7 +160,7 @@ describe("readPwd", () => {
         expect(formatPwd(result.info)).toEqual(["Problem: Two Sum", `URL: ${aojProblemUrl}`]);
     });
 
-    it("warns and omits the contest when the name lookup fails", async () => {
+    it("keeps the derived contest URL when the name lookup fails", async () => {
         const root = await createProject({
             url: atCoderProblemUrl,
             title: "A - N-choice question",
@@ -177,10 +177,12 @@ describe("readPwd", () => {
         expect(formatPwd(result.info)).toEqual([
             "Problem: A - N-choice question",
             `URL: ${atCoderProblemUrl}`,
+            `Contest URL: ${atCoderContestUrl}`,
         ]);
         expect(await readMetadata(root)).toEqual({
             url: atCoderProblemUrl,
             title: "A - N-choice question",
+            contestUrl: atCoderContestUrl,
         });
     });
 

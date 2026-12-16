@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readFile, readdir, realpath, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { arch, availableParallelism, platform } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { createConsola, LogLevels } from "consola";
 
@@ -25,6 +25,7 @@ import {
     type CommandResult,
     type InteractiveLine,
 } from "@/lib/util/command-runner";
+import { commitStagedDirectory } from "@/lib/util/directory-replace";
 import { hasErrorCode } from "@/lib/util/errors";
 import { maxValue } from "@/lib/util/numbers";
 import { createProgressBar } from "@/lib/util/progress";
@@ -34,6 +35,8 @@ const executableBaseName = "a";
 const compileTimeoutMs = 10 * 60 * 1000;
 /** Cap for the compiler's own output; diagnostics beyond this are never useful. */
 const compileOutputLimitBytes = 32 * 1024 * 1024;
+/** Extra room so trailing-newline or CRLF differences do not trip the cap. */
+const outputLimitMarginBytes = 1024;
 
 export const placeholderNames = ["source", "outfile", "outdir", "dir", "testdir"] as const;
 
@@ -443,21 +446,18 @@ export function expandTokens(
 ): string[] {
     const allowed = [...placeholderNames, ...extraNames];
     return tokens.map((token) => {
-        for (const match of token.matchAll(placeholderPattern)) {
-            const name = match[1] ?? "";
+        // Validate and substitute in one pass so a value that itself looks like
+        // a placeholder is never expanded a second time.
+        return token.replace(placeholderPattern, (match, rawName: string) => {
+            const name = rawName ?? "";
             if (!allowed.includes(name)) {
                 throw new Error(
                     `${label} uses the unknown placeholder "{${name}}". Supported placeholders: ${allowed.map((placeholder) => `{${placeholder}}`).join(", ")}.`,
                 );
             }
-        }
 
-        let expanded = token;
-        for (const name of allowed) {
-            expanded = expanded.replaceAll(`{${name}}`, values[name] ?? "");
-        }
-
-        return expanded;
+            return values[name] ?? "";
+        });
     });
 }
 
@@ -478,9 +478,15 @@ export function naturalCompare(left: string, right: string): number {
         const rightNumeric = /^\d/u.test(rightChunk);
 
         if (leftNumeric && rightNumeric) {
-            const difference = Number(leftChunk) - Number(rightChunk);
-            if (difference !== 0) {
-                return difference < 0 ? -1 : 1;
+            // Compare arbitrarily long digit runs without converting them to a
+            // floating-point number, which would lose precision or overflow.
+            const leftDigits = leftChunk.replace(/^0+/u, "") || "0";
+            const rightDigits = rightChunk.replace(/^0+/u, "") || "0";
+            if (leftDigits.length !== rightDigits.length) {
+                return leftDigits.length - rightDigits.length;
+            }
+            if (leftDigits !== rightDigits) {
+                return leftDigits < rightDigits ? -1 : 1;
             }
             if (leftChunk.length !== rightChunk.length) {
                 return leftChunk.length - rightChunk.length;
@@ -851,6 +857,12 @@ export function judgeInteractiveResult(input: InteractiveJudgeInput): JudgeResul
     ) {
         return { verdict: "MLE", detail: undefined, comparison: undefined };
     }
+    // An interactor that floods its output makes the harness kill both sides,
+    // which leaves the solution with SIGKILL. Report the interactor's failure
+    // rather than blaming the solution for the kill.
+    if (input.interactor.outputLimitExceeded) {
+        return { verdict: "IE", detail: "interactor output limit exceeded", comparison: undefined };
+    }
     // The session timer kills both processes with SIGKILL; that kill is a
     // timeout, not a crash.
     if (
@@ -868,9 +880,6 @@ export function judgeInteractiveResult(input: InteractiveJudgeInput): JudgeResul
                     : `exit code ${input.solution.exitCode ?? "unknown"}`,
             comparison: undefined,
         };
-    }
-    if (input.interactor.outputLimitExceeded) {
-        return { verdict: "IE", detail: "interactor output limit exceeded", comparison: undefined };
     }
     if (input.sessionTimedOut) {
         return { verdict: "TLE", detail: "interactive session", comparison: undefined };
@@ -985,16 +994,17 @@ async function resolveOutputLimit(testCase: TestCase, context: CaseContext): Pro
     }
 
     const expectedBytes = await fileByteSize(testCase.expectedOutputPath);
-    if (expectedBytes <= context.outputLimitBytes) {
+    const limitBytes = expectedBytes + outputLimitMarginBytes;
+    if (limitBytes <= context.outputLimitBytes) {
         return context.outputLimitBytes;
     }
 
     context.onOutputLimitRaised?.({
         name: testCase.name,
         expectedBytes,
-        limitBytes: expectedBytes,
+        limitBytes,
     });
-    return expectedBytes;
+    return limitBytes;
 }
 
 async function runTestCase(testCase: TestCase, context: CaseContext): Promise<TestCaseResult> {
@@ -1558,6 +1568,156 @@ export interface BuiltInteractor {
  *
  * Throws for configuration, source, and compile problems.
  */
+const buildSuccessMarkerName = ".neoj-build-complete";
+
+function isCompleteCachedBuild(buildDirectory: string, outfilePath: string): boolean {
+    return (
+        existsSync(join(buildDirectory, buildSuccessMarkerName)) &&
+        existsSync(resolveExecutablePath(outfilePath))
+    );
+}
+
+function isRetryableRenameError(error: unknown): boolean {
+    return (
+        hasErrorCode(error, "EEXIST") ||
+        hasErrorCode(error, "ENOTEMPTY") ||
+        hasErrorCode(error, "EPERM") ||
+        hasErrorCode(error, "EACCES") ||
+        hasErrorCode(error, "EBUSY")
+    );
+}
+
+async function publishCompiledBuild(
+    stagingDirectory: string,
+    buildDirectory: string,
+    outfilePath: string,
+    replaceExisting: boolean,
+): Promise<void> {
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+        if (!replaceExisting && isCompleteCachedBuild(buildDirectory, outfilePath)) {
+            return;
+        }
+        try {
+            await commitStagedDirectory(
+                stagingDirectory,
+                buildDirectory,
+                existsSync(buildDirectory),
+            );
+            return;
+        } catch (error) {
+            if (
+                !existsSync(stagingDirectory) &&
+                isCompleteCachedBuild(buildDirectory, outfilePath)
+            ) {
+                return;
+            }
+            if (!replaceExisting && isCompleteCachedBuild(buildDirectory, outfilePath)) {
+                return;
+            }
+            if (!isRetryableRenameError(error) || attempt === 4) {
+                throw error;
+            }
+            await Bun.sleep(10);
+        }
+    }
+}
+
+interface CompiledBuildOptions {
+    projectRoot: string;
+    label: string;
+    cacheEnabled: boolean;
+    buildDirectory: string;
+    outfilePath: string;
+    sourceRelativePath: string;
+    /** Build the compile command for a staging output directory. */
+    compileTokens: (stagingOutfile: string, stagingDirectory: string) => string[];
+    onCompileStart?: (line: string) => void;
+    onCompileEnd?: () => void;
+    onCompilerOutput?: (chunk: string) => void;
+    onCompiled?: (line: string) => void;
+    onCached?: (line: string) => void;
+    signal?: AbortSignal;
+}
+
+/**
+ * Compile into a private staging directory and publish it only after success.
+ *
+ * A failed or concurrent compile therefore cannot leave a half-written entry
+ * that a later run mistakes for a cache hit.
+ */
+async function ensureCompiledBuild(options: CompiledBuildOptions): Promise<boolean> {
+    const { buildDirectory, outfilePath } = options;
+    if (options.cacheEnabled && isCompleteCachedBuild(buildDirectory, outfilePath)) {
+        options.onCached?.(
+            `Reused the cached build for ${options.sourceRelativePath} (${options.label}).`,
+        );
+        return false;
+    }
+
+    const parent = dirname(buildDirectory);
+    await mkdir(parent, { recursive: true });
+    const stagingDirectory = await mkdtemp(join(parent, `.${basename(buildDirectory)}-staging-`));
+    try {
+        const stagingOutfile = join(stagingDirectory, executableBaseName);
+        const argv = options.compileTokens(stagingOutfile, stagingDirectory);
+        options.onCompileStart?.(`Compiling ${options.sourceRelativePath} (${options.label})…`);
+        let compiled: CommandResult;
+        try {
+            compiled = await runCommand({
+                argv,
+                cwd: options.projectRoot,
+                timeoutMs: compileTimeoutMs,
+                outputLimitBytes: compileOutputLimitBytes,
+                signal: options.signal,
+            });
+        } finally {
+            options.onCompileEnd?.();
+        }
+        if (options.signal?.aborted === true) {
+            throw new Error(`Compilation interrupted for ${options.label}.`);
+        }
+        if (compiled.outputLimitExceeded) {
+            throw new Error(
+                `Compilation stopped for ${options.label}: the compiler printed more than ${formatMiB(compileOutputLimitBytes)}.`,
+            );
+        }
+        if (compiled.timedOut || compiled.exitCode !== 0) {
+            if (compiled.stdout.trim() !== "") {
+                options.onCompilerOutput?.(compiled.stdout.trimEnd());
+            }
+            if (compiled.stderr.trim() !== "") {
+                options.onCompilerOutput?.(compiled.stderr.trimEnd());
+            }
+            throw new Error(
+                compiled.timedOut
+                    ? `Compilation timed out for ${options.label} after 10 minutes.`
+                    : `Compilation failed for ${options.label} (${describeExit(compiled)}).`,
+            );
+        }
+
+        await writeFile(join(stagingDirectory, buildSuccessMarkerName), "");
+        await publishCompiledBuild(
+            stagingDirectory,
+            buildDirectory,
+            outfilePath,
+            !options.cacheEnabled,
+        );
+        options.onCompiled?.(
+            `Compiled ${options.sourceRelativePath} (${options.label}) in ${formatDuration(compiled.durationMs)}.`,
+        );
+        return true;
+    } finally {
+        // A published staging directory has been renamed away, so this only
+        // removes leftovers from a failed or superseded compile.
+        await rm(stagingDirectory, {
+            recursive: true,
+            force: true,
+            maxRetries: 3,
+            retryDelay: 50,
+        }).catch(() => undefined);
+    }
+}
+
 export async function buildSolution(options: BuildSolutionOptions): Promise<BuiltSolution> {
     const projectRoot = await realpath(options.projectRoot);
     const languages = readLanguages(options.config);
@@ -1615,68 +1775,46 @@ export async function buildSolution(options: BuildSolutionOptions): Promise<Buil
     };
 
     const label = `languages.${language.key}`;
-    const compileTokens =
-        language.compile === undefined
-            ? undefined
-            : expandTokens(language.compile, placeholders, `${label}.compile`);
-    if (compileTokens !== undefined) {
-        const referencesOutput = (language.compile ?? []).some(
+    if (language.compile !== undefined) {
+        const referencesOutput = language.compile.some(
             (token) => token.includes("{outfile}") || token.includes("{outdir}"),
         );
         if (!referencesOutput) {
             throw new Error(`${label}.compile must reference {outfile} or {outdir}.`);
         }
+        // Fail on unknown placeholders before running the compiler.
+        expandTokens(language.compile, placeholders, `${label}.compile`);
     }
-    // Fail on unknown placeholders before running the compiler.
+    // Fail on unknown placeholders before running the program.
     expandTokens(language.run, placeholders, `${label}.run`);
 
     let buildDirectoryCreated = false;
     try {
-        if (compileTokens !== undefined) {
-            if (cacheEnabled && existsSync(resolveExecutablePath(outfilePath))) {
-                options.onCached?.(
-                    `Reused the cached build for ${resolved.relativePath} (${label}).`,
-                );
-            } else {
-                await rm(buildDirectory, { recursive: true, force: true });
-                await mkdir(buildDirectory, { recursive: true });
-                buildDirectoryCreated = true;
-
-                options.onCompileStart?.(`Compiling ${resolved.relativePath} (${label})…`);
-                let compiled: CommandResult;
-                try {
-                    compiled = await runCommand({
-                        argv: compileTokens,
-                        cwd: projectRoot,
-                        timeoutMs: compileTimeoutMs,
-                        outputLimitBytes: compileOutputLimitBytes,
-                    });
-                } finally {
-                    options.onCompileEnd?.();
-                }
-                if (compiled.outputLimitExceeded) {
-                    throw new Error(
-                        `Compilation stopped for ${label}: the compiler printed more than ${formatMiB(compileOutputLimitBytes)}.`,
-                    );
-                }
-                if (compiled.timedOut || compiled.exitCode !== 0) {
-                    if (compiled.stdout.trim() !== "") {
-                        options.onCompilerOutput?.(compiled.stdout.trimEnd());
-                    }
-                    if (compiled.stderr.trim() !== "") {
-                        options.onCompilerOutput?.(compiled.stderr.trimEnd());
-                    }
-                    throw new Error(
-                        compiled.timedOut
-                            ? `Compilation timed out for ${label} after 10 minutes.`
-                            : `Compilation failed for ${label} (${describeExit(compiled)}).`,
-                    );
-                }
-
-                options.onCompiled?.(
-                    `Compiled ${resolved.relativePath} (${label}) in ${formatDuration(compiled.durationMs)}.`,
-                );
-            }
+        if (language.compile !== undefined) {
+            const compile = language.compile;
+            buildDirectoryCreated = await ensureCompiledBuild({
+                projectRoot,
+                label,
+                cacheEnabled,
+                buildDirectory,
+                outfilePath,
+                sourceRelativePath: resolved.relativePath,
+                compileTokens: (stagingOutfile, stagingDirectory) =>
+                    expandTokens(
+                        compile,
+                        {
+                            ...placeholders,
+                            outfile: stagingOutfile,
+                            outdir: stagingDirectory,
+                        },
+                        `${label}.compile`,
+                    ),
+                onCompileStart: options.onCompileStart,
+                onCompileEnd: options.onCompileEnd,
+                onCompilerOutput: options.onCompilerOutput,
+                onCompiled: options.onCompiled,
+                onCached: options.onCached,
+            });
         } else if (language.run.some((token) => token.includes("{outdir}"))) {
             await mkdir(buildDirectory, { recursive: true });
             buildDirectoryCreated = true;
@@ -1728,6 +1866,8 @@ export interface BuildInteractorOptions {
     onCompileStart?: (line: string) => void;
     /** Called when the compiler exits, before any output or result line is shown. */
     onCompileEnd?: () => void;
+    /** Kills a running compiler when aborted. */
+    signal?: AbortSignal;
 }
 
 function requireInteractorSettings(config: Config): NonNullable<Config["test"]["interactor"]> {
@@ -1896,8 +2036,6 @@ async function buildAuxiliary(options: BuildAuxiliaryToolOptions): Promise<Built
         testdir: testDirectory ?? "",
     };
 
-    const compileTokens =
-        compile === undefined ? undefined : expandTokens(compile, placeholders, `${label}.compile`);
     if (compile !== undefined) {
         const referencesOutput = compile.some(
             (token) => token.includes("{outfile}") || token.includes("{outdir}"),
@@ -1905,55 +2043,37 @@ async function buildAuxiliary(options: BuildAuxiliaryToolOptions): Promise<Built
         if (!referencesOutput) {
             throw new Error(`${label}.compile must reference {outfile} or {outdir}.`);
         }
+        expandTokens(compile, placeholders, `${label}.compile`);
     }
 
     let buildDirectoryCreated = false;
     try {
-        if (compileTokens !== undefined) {
-            if (cacheEnabled && existsSync(resolveExecutablePath(outfilePath))) {
-                options.onCached?.(
-                    `Reused the cached build for ${resolved.source.relativePath} (${label}).`,
-                );
-            } else {
-                await rm(buildDirectory, { recursive: true, force: true });
-                await mkdir(buildDirectory, { recursive: true });
-                buildDirectoryCreated = true;
-
-                options.onCompileStart?.(`Compiling ${resolved.source.relativePath} (${label})…`);
-                let compiled: CommandResult;
-                try {
-                    compiled = await runCommand({
-                        argv: compileTokens,
-                        cwd: projectRoot,
-                        timeoutMs: compileTimeoutMs,
-                        outputLimitBytes: compileOutputLimitBytes,
-                    });
-                } finally {
-                    options.onCompileEnd?.();
-                }
-                if (compiled.outputLimitExceeded) {
-                    throw new Error(
-                        `Compilation stopped for ${label}: the compiler printed more than ${formatMiB(compileOutputLimitBytes)}.`,
-                    );
-                }
-                if (compiled.timedOut || compiled.exitCode !== 0) {
-                    if (compiled.stdout.trim() !== "") {
-                        options.onCompilerOutput?.(compiled.stdout.trimEnd());
-                    }
-                    if (compiled.stderr.trim() !== "") {
-                        options.onCompilerOutput?.(compiled.stderr.trimEnd());
-                    }
-                    throw new Error(
-                        compiled.timedOut
-                            ? `Compilation timed out for ${label} after 10 minutes.`
-                            : `Compilation failed for ${label} (${describeExit(compiled)}).`,
-                    );
-                }
-
-                options.onCompiled?.(
-                    `Compiled ${resolved.source.relativePath} (${label}) in ${formatDuration(compiled.durationMs)}.`,
-                );
-            }
+        if (compile !== undefined) {
+            const compileTokens = compile;
+            buildDirectoryCreated = await ensureCompiledBuild({
+                projectRoot,
+                label,
+                cacheEnabled,
+                buildDirectory,
+                outfilePath,
+                sourceRelativePath: resolved.source.relativePath,
+                compileTokens: (stagingOutfile, stagingDirectory) =>
+                    expandTokens(
+                        compileTokens,
+                        {
+                            ...placeholders,
+                            outfile: stagingOutfile,
+                            outdir: stagingDirectory,
+                        },
+                        `${label}.compile`,
+                    ),
+                onCompileStart: options.onCompileStart,
+                onCompileEnd: options.onCompileEnd,
+                onCompilerOutput: options.onCompilerOutput,
+                onCompiled: options.onCompiled,
+                onCached: options.onCached,
+                signal: options.signal,
+            });
         } else if (run.some((token) => token.includes("{outdir}"))) {
             await mkdir(buildDirectory, { recursive: true });
             buildDirectoryCreated = true;

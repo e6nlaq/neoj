@@ -328,6 +328,170 @@ describe("ShareOjClient", () => {
         expect(error.status).toBe(404);
         expect(error.code).toBe("problem_not_found");
     });
+
+    it("reports malformed problem and sample JSON as domain errors", async () => {
+        setFetch(async () => new Response("not json", { status: 200 }));
+        await expect(new ShareOjClient().getProblem(problemUrl)).rejects.toThrow(
+            "ShareOJ problem response was malformed.",
+        );
+
+        setFetch(async (input) => {
+            const url = String(input);
+            if (url === "https://api.share-oj.net/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13") {
+                return jsonResponse({ id: "x", title: "Broken samples" });
+            }
+            return new Response("not json", { status: 200 });
+        });
+        await expect(new ShareOjClient().getProblem(problemUrl)).rejects.toThrow(
+            "ShareOJ samples response was malformed.",
+        );
+    });
+
+    it("rejects malformed sample list items", async () => {
+        for (const items of ["not an array", [null]]) {
+            setFetch(async (input) => {
+                const url = String(input);
+                if (
+                    url === "https://api.share-oj.net/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13"
+                ) {
+                    return jsonResponse({ id: "x", title: "Broken samples" });
+                }
+                return jsonResponse({ items });
+            });
+
+            await expect(new ShareOjClient().getProblem(problemUrl)).rejects.toThrow(
+                "ShareOJ samples response was malformed.",
+            );
+        }
+    });
+
+    it("rejects a problem with too many samples before downloading", async () => {
+        let downloaded = false;
+        setFetch(async (input) => {
+            const url = String(input);
+            if (url === "https://api.share-oj.net/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13") {
+                return jsonResponse({ id: "x", title: "Too many" });
+            }
+            if (url.endsWith("/samples")) {
+                return jsonResponse({
+                    items: Array.from({ length: 201 }, (_, index) => ({
+                        name: `sample_${index + 1}`,
+                        input: "1",
+                        output: "1",
+                    })),
+                });
+            }
+            downloaded = true;
+            return new Response("unexpected", { status: 500 });
+        });
+
+        await expect(new ShareOjClient().getProblem(problemUrl)).rejects.toThrow(
+            "ShareOJ problem has 201 samples (limit 200).",
+        );
+        expect(downloaded).toBe(false);
+    });
+
+    it("rejects malformed or oversized sample files before downloading", async () => {
+        const cases: Array<[unknown, string]> = [
+            ["not an object", "has an invalid download reference."],
+            [{ url: "http://api.share-oj.net/files/input.bin" }, "has a non-HTTPS download URL."],
+            [{ url: "https://api.share-oj.net/files/input.bin", size: -1 }, "has an invalid size."],
+            [
+                { url: "https://api.share-oj.net/files/input.bin", sha256: "bad" },
+                "has an invalid SHA-256 hash.",
+            ],
+            [
+                { url: "https://api.share-oj.net/files/input.bin", size: 32 * 1024 * 1024 + 1 },
+                "exceeds the 32 MiB download limit.",
+            ],
+        ];
+
+        for (const [inputFile, message] of cases) {
+            let downloaded = false;
+            setFetch(async (input) => {
+                const url = String(input);
+                if (
+                    url === "https://api.share-oj.net/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13"
+                ) {
+                    return jsonResponse({ id: "x", title: "Invalid file" });
+                }
+                if (url.endsWith("/samples")) {
+                    return jsonResponse({
+                        items: [{ name: "bad.txt", inputFile, output: "3" }],
+                    });
+                }
+                downloaded = true;
+                return new Response("unexpected", { status: 500 });
+            });
+
+            await expect(new ShareOjClient().getProblem(problemUrl)).rejects.toThrow(message);
+            expect(downloaded).toBe(false);
+        }
+    });
+
+    it("stops a sample download whose declared length exceeds the limit", async () => {
+        setFetch(async (input) => {
+            const url = String(input);
+            if (url === "https://api.share-oj.net/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13") {
+                return jsonResponse({ id: "x", title: "Oversized" });
+            }
+            if (url.endsWith("/samples")) {
+                return jsonResponse({
+                    items: [
+                        {
+                            name: "big.txt",
+                            inputFile: { url: "https://api.share-oj.net/files/big.bin" },
+                            output: "3",
+                        },
+                    ],
+                });
+            }
+            return new Response("x", {
+                status: 200,
+                headers: { "Content-Length": String(32 * 1024 * 1024 + 1) },
+            });
+        });
+
+        await expect(new ShareOjClient().getProblem(problemUrl)).rejects.toThrow(
+            "exceeds the 32 MiB download limit.",
+        );
+    });
+
+    it("bounds how many sample files are downloaded at once", async () => {
+        const sampleCount = 10;
+        let active = 0;
+        let maxActive = 0;
+        setFetch(async (input) => {
+            const url = String(input);
+            if (url === "https://api.share-oj.net/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13") {
+                return jsonResponse({ id: "x", title: "Many files" });
+            }
+            if (url.endsWith("/samples")) {
+                return jsonResponse({
+                    items: Array.from({ length: sampleCount }, (_, index) => ({
+                        name: `sample_${index + 1}`,
+                        inputFile: {
+                            url: `https://api.share-oj.net/files/input-${index}.bin`,
+                        },
+                        output: "3",
+                    })),
+                });
+            }
+            if (url.startsWith("https://api.share-oj.net/files/")) {
+                active += 1;
+                maxActive = Math.max(maxActive, active);
+                await new Promise((resolve) => setTimeout(resolve, 5));
+                active -= 1;
+                return new Response("input", { status: 200 });
+            }
+            throw new Error(`Unexpected fetch: ${url}`);
+        });
+
+        const problem = await new ShareOjClient().getProblem(problemUrl);
+        expect(problem.samples).toHaveLength(sampleCount);
+        expect(maxActive).toBeLessThanOrEqual(4);
+        expect(maxActive).toBeGreaterThan(1);
+    });
 });
 
 describe("ShareOjClient authentication and submission", () => {

@@ -182,6 +182,8 @@ export function parseCodeforcesContestPage(html: string, contestId: string): Con
         }
         if (
             url.origin !== CODEFORCES_ORIGIN ||
+            url.username ||
+            url.password ||
             !CODEFORCES_CONTEST_PATH_PATTERN.test(url.pathname)
         ) {
             continue;
@@ -497,29 +499,34 @@ export class CodeforcesClient {
         }
 
         for (const header of getSetCookieValues(response.headers)) {
-            const pair = header.split(";", 1)[0] ?? "";
+            const parts = header.split(";");
+            const pair = parts[0]?.trim() ?? "";
             const separator = pair.indexOf("=");
             if (separator <= 0) {
                 continue;
             }
 
             const name = pair.slice(0, separator).trim();
+            if (name !== "JSESSIONID" && name !== FTAA_COOKIE) {
+                continue;
+            }
+
             const rawValue = pair.slice(separator + 1).trim();
             const value =
                 rawValue.startsWith('"') && rawValue.endsWith('"')
                     ? rawValue.slice(1, -1)
                     : rawValue;
-            if (
-                !COOKIE_VALUE_PATTERN.test(value) ||
-                CONTROL_CHARACTER_PATTERN.test(value) ||
-                value.length === 0
-            ) {
+            if (value.length === 0 || isDeletedCookie(parts.slice(1))) {
+                this.clearSession();
+                return;
+            }
+            if (!COOKIE_VALUE_PATTERN.test(value) || CONTROL_CHARACTER_PATTERN.test(value)) {
                 continue;
             }
 
             if (name === "JSESSIONID") {
                 this.currentSession.jsessionId = value;
-            } else if (name === FTAA_COOKIE) {
+            } else {
                 this.currentSession.ftaa = value;
             }
         }
@@ -540,33 +547,38 @@ export class CodeforcesClient {
         this.currentSession = normalizeCodeforcesSession(session);
         this.usernameValue = undefined;
 
-        const response = await this.send(LOGIN_CHECK_URL, {
-            headers: this.createHeaders(),
-            redirect: "manual",
-        });
-        if (isRedirect(response)) {
-            this.clearSession();
-            return false;
-        }
+        try {
+            const response = await this.send(LOGIN_CHECK_URL, {
+                headers: this.createHeaders(),
+                redirect: "manual",
+            });
+            if (isRedirect(response)) {
+                this.clearSession();
+                return false;
+            }
 
-        const html = await response.text();
-        if (isCodeforcesBlockedPage(html)) {
-            this.clearSession();
-            throw new CodeforcesBlockedError(LOGIN_CHECK_URL);
-        }
-        if (!response.ok) {
-            this.clearSession();
-            return false;
-        }
+            const html = await response.text();
+            if (isCodeforcesBlockedPage(html)) {
+                this.clearSession();
+                throw new CodeforcesBlockedError(LOGIN_CHECK_URL);
+            }
+            if (!response.ok) {
+                this.clearSession();
+                return false;
+            }
 
-        const account = parseCodeforcesAccount(html);
-        if (!account.signedIn) {
-            this.clearSession();
-            return false;
-        }
+            const account = parseCodeforcesAccount(html);
+            if (!account.signedIn) {
+                this.clearSession();
+                return false;
+            }
 
-        this.usernameValue = account.username;
-        return true;
+            this.usernameValue = account.username;
+            return true;
+        } catch (error) {
+            this.clearSession();
+            throw error;
+        }
     }
 
     /** Fetch a regular contest's problem table. */
@@ -607,8 +619,8 @@ export class CodeforcesClient {
     async getProblem(url: string): Promise<CodeforcesProblem> {
         const problemUrl = parseCodeforcesProblemUrl(url);
 
-        const response = await request(problemUrl, {
-            headers: { "User-Agent": USER_AGENT },
+        const response = await this.send(problemUrl, {
+            headers: this.createHeaders(),
             redirect: "manual",
         });
         if (response.status >= 300 && response.status < 400) {
@@ -668,6 +680,31 @@ export class CodeforcesClient {
 
 function isRedirect(response: Response): boolean {
     return response.status >= 300 && response.status < 400;
+}
+
+function isDeletedCookie(attributes: readonly string[]): boolean {
+    for (const rawAttribute of attributes) {
+        const attribute = rawAttribute.trim();
+        const separator = attribute.indexOf("=");
+        if (separator <= 0) {
+            continue;
+        }
+        const name = attribute.slice(0, separator).trim().toLowerCase();
+        const value = attribute.slice(separator + 1).trim();
+        if (name === "max-age") {
+            const seconds = Number(value);
+            if (Number.isFinite(seconds) && seconds <= 0) {
+                return true;
+            }
+        } else if (name === "expires") {
+            const timestamp = Date.parse(value);
+            if (Number.isFinite(timestamp) && timestamp <= Date.now()) {
+                return true;
+            }
+        }
+    }
+
+    return false;
 }
 
 function getSetCookieValues(headers: Headers): string[] {

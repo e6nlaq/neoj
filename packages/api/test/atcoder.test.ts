@@ -635,6 +635,40 @@ describe("AtCoderClient latest submission", () => {
 
         await expect(new AtCoderClient().getLatestSubmission(problemUrl)).resolves.toBeUndefined();
     });
+
+    it("distinguishes an empty history from a page that cannot be read", async () => {
+        setFetch(
+            async () =>
+                new Response(
+                    '<script>var userScreenName = "tester";</script><table></table><a href="/contests/abc001/submissions/me">My submissions</a>',
+                    { status: 200 },
+                ),
+        );
+        await expect(
+            new AtCoderClient().getLatestSubmissionStrict(problemUrl),
+        ).resolves.toBeUndefined();
+
+        for (const createResponse of [
+            () => new Response(null, { status: 302, headers: { Location: "/login" } }),
+            () => new Response(null, { status: 403 }),
+            () => new Response("<html>error</html>", { status: 200 }),
+            () =>
+                new Response(
+                    '<script>var userScreenName = "";</script><table></table><a href="/contests/abc001/submissions/me">My submissions</a>',
+                    { status: 200 },
+                ),
+            () =>
+                new Response(
+                    '<script>var userScreenName = "tester";</script><a href="/contests/abc001/submissions/me">My submissions</a>',
+                    { status: 200 },
+                ),
+        ]) {
+            setFetch(async () => createResponse());
+            await expect(
+                new AtCoderClient().getLatestSubmissionStrict(problemUrl),
+            ).rejects.toThrow();
+        }
+    });
 });
 
 describe("AtCoderClient contest languages", () => {

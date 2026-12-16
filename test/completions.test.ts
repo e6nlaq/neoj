@@ -87,12 +87,9 @@ describe("buildCompletionModel", () => {
         const method = yukicoder?.command.options.find((option) =>
             option.flags.includes("--method"),
         );
-        // The --method hint is shared by every platform, so it lists all
-        // platforms' methods.
         expect(method?.valueCandidates.map((candidate) => candidate.value)).toEqual([
             "token",
             "api-key",
-            "password",
         ]);
 
         const shareOj = entries.find((entry) => commandPathKey(entry.path) === "login shareoj");
@@ -100,8 +97,6 @@ describe("buildCompletionModel", () => {
             option.flags.includes("--method"),
         );
         expect(shareOjMethod?.valueCandidates.map((candidate) => candidate.value)).toEqual([
-            "token",
-            "api-key",
             "password",
         ]);
     });
@@ -190,6 +185,7 @@ describe("renderCompletion", () => {
         expect(script).toContain('"login atcoder"');
         expect(script).toContain('"login yukicoder"');
         expect(script).toContain("token api-key");
+        expect(script).toContain("password");
         expect(script).toContain("atcoder codeforces shareoj yukicoder");
         expect(script).not.toContain("\u001b");
     });
@@ -200,8 +196,10 @@ describe("renderCompletion", () => {
         expect(script.startsWith("#compdef neoj\n")).toBe(true);
         expect(script).toContain("_describe -t commands");
         expect(script).toContain("'atcoder:Log in to AtCoder'");
-        expect(script).toContain("_neoj_values_method");
+        expect(script).toContain("_neoj_values_login_yukicoder_method");
+        expect(script).toContain("_neoj_values_login_shareoj_method");
         expect(script).toContain("'token:");
+        expect(script).toContain("'password:");
         expect(script).toContain('if [ "${funcstack[1]}" = "_neoj" ]; then');
         expect(script).toContain("compdef _neoj neoj");
     });
@@ -214,6 +212,7 @@ describe("renderCompletion", () => {
         expect(script).toContain("-a 'atcoder'");
         expect(script).toContain("-l method");
         expect(script).toContain("-a 'token'");
+        expect(script).toContain("-a 'password'");
         expect(script).toContain("__neoj_last_option_is --service");
     });
 
@@ -223,6 +222,7 @@ describe("renderCompletion", () => {
         expect(script).toContain("Register-ArgumentCompleter -Native -CommandName neoj");
         expect(script).toContain("CompletionResult]::new('atcoder'");
         expect(script).toContain("CompletionResult]::new('api-key'");
+        expect(script).toContain("CompletionResult]::new('password'");
         expect(script).toContain("$tokens[-1] -eq $word");
         expect(script).toContain("$path -in @('login yukicoder')");
     });

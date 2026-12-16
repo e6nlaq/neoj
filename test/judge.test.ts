@@ -113,7 +113,8 @@ describe("compareOutput with an error tolerance", () => {
 
     it("reports the line of a missing or extra token", () => {
         expect(compareOutput("1\n2\n", "1\n", tolerant).firstMismatchLine).toBe(2);
-        expect(compareOutput("1\n", "1 2\n", tolerant).firstMismatchLine).toBe(2);
+        expect(compareOutput("1\n", "1 2\n", tolerant).firstMismatchLine).toBe(1);
+        expect(compareOutput("1\n", "1\n2\n", tolerant).firstMismatchLine).toBe(2);
     });
 
     it("honours the requested exponent", () => {

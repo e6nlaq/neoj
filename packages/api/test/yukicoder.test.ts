@@ -5,6 +5,8 @@ import { USER_AGENT } from "@neoj/api";
 import {
     fetchYukicoderContestUrl,
     normalizeYukicoderCredential,
+    parseYukicoderContestPage,
+    parseYukicoderProblemRoute,
     parseYukicoderProblemUrl,
     YukicoderClient,
     YukicoderProblemRequestError,
@@ -92,11 +94,46 @@ describe("parseYukicoderProblemUrl", () => {
             "https://yukicoder.me/problems",
             "https://yukicoder.me/contests/157",
             "https://user:pass@yukicoder.me/problems/no/480",
+            "not a url",
         ]) {
             expect(() => parseYukicoderProblemUrl(url)).toThrow(
                 "Expected a yukicoder problem URL.",
             );
         }
+    });
+
+    it("rejects a route without a safe positive problem number", () => {
+        expect(parseYukicoderProblemRoute("https://yukicoder.me/problems/no/480")).toEqual({
+            kind: "no",
+            number: 480,
+        });
+        expect(() => parseYukicoderProblemRoute("https://yukicoder.me/problems/no/0")).toThrow(
+            "valid problem number",
+        );
+        expect(() =>
+            parseYukicoderProblemRoute("https://yukicoder.me/problems/no/99999999999999999999"),
+        ).toThrow("valid problem number");
+    });
+});
+
+describe("parseYukicoderContestPage", () => {
+    it("ignores links that are not yukicoder problem URLs", () => {
+        const html = `
+            <table class="contest-problems-table"><tbody>
+                <tr><td class="col-index">A</td><td class="col-no">1</td><td class="col-title"><a href="https://example.com/problems/no/1"><span class="problem-title">External</span></a></td></tr>
+                <tr><td class="col-index">B</td><td class="col-no">2</td><td class="col-title"><a href="/users/someone"><span class="problem-title">User</span></a></td></tr>
+                <tr><td class="col-index">C</td><td class="col-no">3</td><td class="col-title"><a href="https://yukicoder.me/problems/no/3"><span class="problem-title">Good</span></a></td></tr>
+                <tr><td class="col-index">D</td><td class="col-no">No.99999999999999999999</td><td class="col-title"><span class="problem-title">Huge</span></td></tr>
+            </tbody></table>
+        `;
+
+        expect(parseYukicoderContestPage(html, "364").problems).toEqual([
+            {
+                label: "C",
+                title: "Good",
+                url: "https://yukicoder.me/problems/no/3",
+            },
+        ]);
     });
 });
 
@@ -503,6 +540,28 @@ describe("fetchYukicoderContestUrl", () => {
             "https://yukicoder.me/api/v1/problems/no/12",
             "https://yukicoder.me/api/v1/problems/12",
         ]);
+    });
+
+    it("reports problem API failures with the status-carrying error", async () => {
+        setFetch(async () => new Response("error", { status: 503 }));
+
+        const error = await fetchYukicoderContestUrl("https://yukicoder.me/problems/12").catch(
+            (cause) => cause,
+        );
+
+        expect(error).toBeInstanceOf(YukicoderProblemRequestError);
+        expect(error).toMatchObject({
+            status: 503,
+            message: "yukicoder problem request failed (503).",
+        });
+    });
+
+    it("rejects a problem summary without a valid number", async () => {
+        setFetch(async () => jsonResponse({ No: 0, ContestId: 12 }));
+
+        await expect(fetchYukicoderContestUrl("https://yukicoder.me/problems/12")).rejects.toThrow(
+            "yukicoder problem response was invalid.",
+        );
     });
 });
 

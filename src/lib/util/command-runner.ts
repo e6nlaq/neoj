@@ -279,11 +279,19 @@ export async function runInteractiveCommand(
     let solutionClosed = false;
     let interactorClosed = false;
     let solutionDurationMs = 0;
+    let solutionTimer: ReturnType<typeof setTimeout> | undefined;
     // The pumps close the other stdin at EOF, after the last buffered bytes.
     // These promises only mark a dead destination so a write cannot hang.
     const solutionExit = solution.exited.then((code) => {
         solutionClosed = true;
         solutionDurationMs = performance.now() - startedAt;
+        // The solution's own limit only covers the solution, so stop it as soon
+        // as the process is gone; the interactor may legitimately run longer
+        // while it drains the last output.
+        if (solutionTimer !== undefined) {
+            clearTimeout(solutionTimer);
+            solutionTimer = undefined;
+        }
         return code;
     });
     const interactorExit = interactor.exited.then((code) => {
@@ -296,13 +304,21 @@ export async function runInteractiveCommand(
         killQuietly(interactor);
     };
 
-    const solutionTimer =
+    const solutionTimerValue =
         options.solutionTimeoutMs !== undefined && options.solutionTimeoutMs > 0
             ? setTimeout(() => {
                   solutionTimedOut = true;
-                  killQuietly(solution);
+                  // Stop the interactor too: it would otherwise wait for input
+                  // that can no longer arrive until the session limit expires.
+                  killBoth();
               }, options.solutionTimeoutMs)
             : undefined;
+    solutionTimer = solutionTimerValue;
+    // The solution may already be gone by the time the timer was created.
+    if (solutionClosed && solutionTimerValue !== undefined) {
+        clearTimeout(solutionTimerValue);
+        solutionTimer = undefined;
+    }
     const sessionTimer =
         options.sessionTimeoutMs > 0
             ? setTimeout(() => {

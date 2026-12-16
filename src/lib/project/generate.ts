@@ -1,4 +1,5 @@
-import { mkdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { link, mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { compareOutput, type ComparisonOptions } from "@/lib/judge/judge";
@@ -19,6 +20,7 @@ import type { Config } from "@/lib/project/config";
 import { collectExistingCaseNames } from "@/lib/project/handmade";
 import { resolveTestcaseDirectory } from "@/lib/project/testcase";
 import { runCommand, type CommandResult } from "@/lib/util/command-runner";
+import { hasErrorCode } from "@/lib/util/errors";
 import { createProgressBar } from "@/lib/util/progress";
 import { createSpinnerSequence } from "@/lib/util/spinner";
 
@@ -193,10 +195,11 @@ export async function findFreeCaseSpecs(
     }
 
     const existing = await collectExistingCaseNames(directory);
+    const taken = new Set([...existing].map((name) => name.toLowerCase()));
     const specs: GenerateCaseSpec[] = [];
     for (let number = 1; specs.length < count; number += 1) {
         const baseName = filenamePattern.replace("{}", String(number));
-        if (!existing.has(baseName)) {
+        if (!existing.has(baseName) && !taken.has(baseName.toLowerCase())) {
             specs.push({ number, baseName });
         }
     }
@@ -260,11 +263,22 @@ async function writeAtomically(
     path: string,
     contents: string,
 ): Promise<void> {
-    const temporaryPath = `${path}.${process.pid}.tmp`;
+    const temporaryPath = `${path}.${process.pid}.${randomUUID()}.tmp`;
     context.pendingFiles.add(temporaryPath);
     await writeFile(temporaryPath, contents, { encoding: "utf8", flag: "wx" });
-    await rename(temporaryPath, path);
-    context.pendingFiles.delete(temporaryPath);
+    try {
+        // A hard link publishes the complete file atomically and fails with
+        // EEXIST instead of replacing a case written by someone else.
+        await link(temporaryPath, path);
+    } catch (error) {
+        if (hasErrorCode(error, "EEXIST")) {
+            throw new Error(`Cannot write "${path}": the file already exists.`);
+        }
+        throw error;
+    } finally {
+        await rm(temporaryPath, { force: true });
+        context.pendingFiles.delete(temporaryPath);
+    }
     context.pendingFiles.add(path);
 }
 
@@ -361,19 +375,27 @@ async function buildTool(
 ): Promise<BuiltInteractor> {
     const stderr = options.stderr ?? process.stderr;
     const compileSpinner = createSpinnerSequence(stderr, options.progress ?? true);
-    return buildAuxiliaryTool({
-        projectRoot: options.projectRoot,
-        config: options.config,
-        cache: options.cache,
-        settings,
-        label,
-        noun,
-        testDirectory,
-        onCompilerOutput: (chunk) => stderr.write(`${chunk}\n`),
-        onCompiled: (line) => stderr.write(`${line}\n`),
-        onCompileStart: (line) => compileSpinner.start(line),
-        onCompileEnd: () => compileSpinner.end(),
-    });
+    try {
+        return await buildAuxiliaryTool({
+            projectRoot: options.projectRoot,
+            config: options.config,
+            cache: options.cache,
+            settings,
+            label,
+            noun,
+            testDirectory,
+            signal: options.signal,
+            onCompilerOutput: (chunk) => stderr.write(`${chunk}\n`),
+            onCompiled: (line) => stderr.write(`${line}\n`),
+            onCompileStart: (line) => compileSpinner.start(line),
+            onCompileEnd: () => compileSpinner.end(),
+        });
+    } catch (error) {
+        if (isAborted(options.signal)) {
+            throw new GenerateInterruptedError();
+        }
+        throw error;
+    }
 }
 
 /**
@@ -420,7 +442,11 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
     const specs = stress
         ? [await findFreeCaseSpec(directory, filenamePattern)]
         : await findFreeCaseSpecs(directory, filenamePattern, count);
-    const existingNames = stress ? await collectExistingCaseNames(directory) : undefined;
+    const existingNames = stress
+        ? new Set(
+              [...(await collectExistingCaseNames(directory))].map((name) => name.toLowerCase()),
+          )
+        : undefined;
     await mkdir(directory, { recursive: true });
 
     const stderr = options.stderr ?? process.stderr;
@@ -543,7 +569,7 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
                 const number = state.nextNumber;
                 state.nextNumber += 1;
                 const baseName = filenamePattern.replace("{}", String(number));
-                if (existingNames?.has(baseName) !== true) {
+                if (existingNames?.has(baseName.toLowerCase()) !== true) {
                     return { number, baseName };
                 }
             }
