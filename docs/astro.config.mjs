@@ -70,6 +70,7 @@ export default defineConfig({
                 },
             },
             components: {
+                Head: "./src/components/Head.astro",
                 Hero: "./src/components/Hero.astro",
                 ThemeSelect: "./src/components/ThemeSelect.astro",
             },

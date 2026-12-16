@@ -1,8 +1,10 @@
 ---
 import { Image } from "astro:assets";
 
-const { data } = Astro.locals.starlightRoute.entry;
-const isJa = Astro.locals.starlightRoute.locale === "ja";
+const route = Astro.locals.starlightRoute;
+const { data } = route.entry;
+const isJa = route.locale === "ja";
+const isNotFound = route.entry.id === "404" || route.entry.id.endsWith("/404");
 const { title = data.title, tagline, image, actions = [] } = data.hero || {};
 
 const report = [
@@ -65,7 +67,7 @@ if (image) {
 
     <h1 id="_top" data-page-title set:html={title} />
 
-    <div class="hero-body">
+    <div class:list={["hero-body", { "hero-body-single": isNotFound }]}>
         <div class="lede">
             {tagline && <div class="tagline" set:html={tagline} />}
             {actions.length > 0 && (
@@ -85,17 +87,27 @@ if (image) {
             )}
         </div>
 
-        <figure
-            class="report"
-            aria-label={isJa ? "2 つのサンプルを実行したテストレポートの例" : "A test report from a project with two samples"}
-        >
-            <figcaption class="report-command">
-                <span class="prompt" aria-hidden="true">$</span>
-                neoj test
-            </figcaption>
-            <pre class="report-output">{report}</pre>
-            <p class="report-summary">{summary}</p>
-        </figure>
+        {
+            !isNotFound && (
+                <figure
+                    class="report"
+                    aria-label={
+                        isJa
+                            ? "2 つのサンプルを実行したテストレポートの例"
+                            : "A test report from a project with two samples"
+                    }
+                >
+                    <figcaption class="report-command">
+                        <span class="prompt" aria-hidden="true">
+                            $
+                        </span>
+                        neoj test
+                    </figcaption>
+                    <pre class="report-output">{report}</pre>
+                    <p class="report-summary">{summary}</p>
+                </figure>
+            )
+        }
     </div>
 </div>
 
@@ -175,6 +187,14 @@ if (image) {
 
     .action-secondary:hover {
         text-decoration-color: var(--ink);
+    }
+
+    .hero-body-single {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .hero-body-single .lede {
+        max-width: 42rem;
     }
 
     .report {
