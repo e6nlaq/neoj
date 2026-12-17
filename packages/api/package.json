@@ -1,6 +1,6 @@
 {
     "name": "@neoj/api",
-    "version": "0.6.1",
+    "version": "0.6.2",
     "description": "API clients for the competitive programming platforms supported by neoj",
     "license": "MIT",
     "author": {

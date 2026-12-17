@@ -9,7 +9,7 @@
         "@commitlint/cli": "^21.3.0",
         "@commitlint/config-conventional": "^21.3.0",
         "@inquirer/prompts": "^9.0.0",
-        "@neoj/api": "0.6.1",
+        "@neoj/api": "0.6.2",
         "@types/bun": "^1.4.5",
         "@types/semver": "^7.8.0",
         "@valibot/to-json-schema": "^1.8.1",
@@ -26,11 +26,11 @@
         "valibot": "^1.6.0",
       },
       "optionalDependencies": {
-        "@neoj/cli-darwin-arm64": "0.6.1",
-        "@neoj/cli-darwin-x64": "0.6.1",
-        "@neoj/cli-linux-arm64": "0.6.1",
-        "@neoj/cli-linux-x64": "0.6.1",
-        "@neoj/cli-win32-x64": "0.6.1",
+        "@neoj/cli-darwin-arm64": "0.6.2",
+        "@neoj/cli-darwin-x64": "0.6.2",
+        "@neoj/cli-linux-arm64": "0.6.2",
+        "@neoj/cli-linux-x64": "0.6.2",
+        "@neoj/cli-win32-x64": "0.6.2",
       },
     },
     "docs": {
@@ -51,7 +51,7 @@
     },
     "packages/api": {
       "name": "@neoj/api",
-      "version": "0.6.1",
+      "version": "0.6.2",
       "dependencies": {
         "node-html-parser": "^9.0.17",
         "valibot": "^1.6.0",
@@ -62,23 +62,23 @@
     },
     "packages/cli-darwin-arm64": {
       "name": "@neoj/cli-darwin-arm64",
-      "version": "0.6.1",
+      "version": "0.6.2",
     },
     "packages/cli-darwin-x64": {
       "name": "@neoj/cli-darwin-x64",
-      "version": "0.6.1",
+      "version": "0.6.2",
     },
     "packages/cli-linux-arm64": {
       "name": "@neoj/cli-linux-arm64",
-      "version": "0.6.1",
+      "version": "0.6.2",
     },
     "packages/cli-linux-x64": {
       "name": "@neoj/cli-linux-x64",
-      "version": "0.6.1",
+      "version": "0.6.2",
     },
     "packages/cli-win32-x64": {
       "name": "@neoj/cli-win32-x64",
-      "version": "0.6.1",
+      "version": "0.6.2",
     },
   },
   "packages": {
