@@ -45,7 +45,7 @@ neoj d blank/other
 neoj d blank/scratch            # stash.auto_apply = true ならスタッシュを復元
 ```
 
-<Aside type="caution" title="単なる blank ワークスペースはスタッシュできません">
+<Aside type="caution">
 
 単なる `neoj d blank` は固有の問題 ID を持たない `blank/default` として記録されるため、スタッシュできません。`save`、`apply`、`pop`、`drop` は失敗し、`stash.auto_stash` や `stash.auto_apply` もスキップされます。スタッシュを持たせたい場合は `blank/<id>` を使ってください。`<id>` には英数字、`.`、`_`、`-` のみが使え、先頭は英数字である必要があります。
 

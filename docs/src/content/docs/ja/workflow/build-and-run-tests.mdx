@@ -178,7 +178,7 @@ run = ["{outfile}", "{infile}"]
 - `.out` ファイルは無視されます。ディレクトリ内に `*.in` ファイルが 1 つもない場合は、入力を自前で生成するインタラクタ向けに `{infile}` なしで 1 セッションだけ実行されます。
 - `test.interactor.timeout`（デフォルト 15 秒）はセッション全体の上限です。解答自体の制限時間は引き続き `test.timeout` / `-t` が使われます。
 
-<Aside type="caution" title="毎回フラッシュする">
+<Aside type="caution">
 
 双方のプログラムは出力するたびにフラッシュする必要があります。そうしないと相手側が永遠に待ち続けます。C++ なら `std::endl` や `std::cout.flush()`、Python なら `flush=True` や `sys.stdout.flush()` を使ってください。
 

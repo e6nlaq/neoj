@@ -5,7 +5,7 @@ description: "Issue での報告方法と、コードのビルド・チェック
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-<Aside type="caution" title="Issue のみ受け付け、プルリクエストは不可">
+<Aside type="caution">
 
 貢献は **GitHub Issue のみ** 受け付けています。プルリクエストは受け付けていないため、作成しないでください。作成されたプルリクエストはレビューせずにクローズします。
 
@@ -60,7 +60,7 @@ pre-commit フックはフォーマット・lint・型チェックを実行し�
 
 公開対象のすべてのパッケージ（`@neoj/cli`、`@neoj/api`、5 つの `@neoj/cli-<platform>`）について、npmjs.com で npm の trusted publishing を設定する必要があります。設定値は、リポジトリをこのリポジトリ、ワークフローファイルを `release.yml`、environment は指定しないとします。ワークフローは `npm publish --ignore-scripts --provenance` で公開し、`--fetch-timeout=120000` で透明性ログのリトライ問題を回避します。
 
-<Aside type="note" title="初回公開は手動">
+<Aside type="note">
 
 trusted publishing はパッケージが存在しないと設定できないため、`@neoj/api` とプラットフォームパッケージの初回公開はメンテナが行います。先にコンパイル済みバイナリを `packages/cli-<platform>/` へコピーし、ラッパー以外のすべてを公開してください。
 

@@ -29,7 +29,7 @@ import { Aside } from "@astrojs/starlight/components";
 
 いずれの認証情報も、`neoj` が保存する前に有効性を検証します。
 
-<Aside type="note" title="AOJ はダウンロード専用">
+<Aside type="note">
 
 Aizu Online Judge (AOJ) はダウンロード専用の問題ソースです。`neoj download` は AOJ の URL
 を受け付けますが、コンテスト一覧の取得には対応しておらず、上記のログインレジストリにも含まれません。そのため確認するセッションはなく、提出もまだ自動化されていません。
@@ -40,7 +40,7 @@ AtCoder Problems はバーチャルコンテスト専用のコンテストソー
 
 ShareOJ はログインレジストリに含まれています。`neoj login shareoj` は ShareOJ 公式 CLI と同様にヘッドレスでのメールアドレス＋パスワードログイン（MFA および新しいパスワード設定チャレンジを含む）を実行し、発行されたアクセストークンとリフレッシュトークンを保存します。提出は公式 API 経由で行われるため、セッション Cookie は不要です。Google アカウントで作成したアカウントで CLI からログインするには、事前に Web サイト側でパスワードを設定しておく必要があります。
 
-<Aside type="caution" title="Codeforces の提出はブラウザで行う">
+<Aside type="caution">
 
 Codeforces にはログイン API がないため、`neoj login codeforces` はサインイン後に Web
 サイトが設定する 2 つの Cookie の入力を求めます。ダウンロード、サンプル取得、`status`、`languages` ではこれらの Cookie が再利用されます。Codeforces は一部の自動リクエストに対して Cloudflare や RCPC のブラウザチェックを返すことがあります。`neoj` はその応答を検出するとリトライせず対処手順を表示して停止し、ヘッドレスブラウザを起動することはありません。また、Cloudflare は自動化された POST リクエストをすべて `/` にリダイレクトするため、提出はブラウザで行います（`neoj submit` は POST する代わりに提出ページの URL を表示します）。

@@ -35,7 +35,7 @@ neoj login codeforces
 
 </Steps>
 
-<Aside type="note" title="パスワードではなくブラウザ Cookie を使う">
+<Aside type="note">
 
 Codeforces にはログイン API がないため、`neoj` はこれらのブラウザ Cookie
 を再利用します。パスワードを尋ねたり保存したりすることはありません。Codeforces が Cloudflare
@@ -109,7 +109,7 @@ yukicoder のプロフィールページから API キーをコピーして貼�
 
 すでにそのプラットフォームにログインしている場合、`neoj` は保存済み認証情報を上書きする前に確認を求めます。期限切れになった yukicoder トークンは確認なしで置き換えられます。
 
-<Aside type="danger" title="認証情報はパスワードと同様に扱う">
+<Aside type="danger">
 
 すべての認証情報はパスワードと同様に扱ってください。そのプラットフォームのアカウントへのアクセス権限を持ちます。決して他人に共有したり、リポジトリへコミットしたりしないでください。
 

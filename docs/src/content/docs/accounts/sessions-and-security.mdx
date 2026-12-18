@@ -38,7 +38,7 @@ AES-256-GCM encrypted file in the per-user data directory:
 - Logging out of the last platform deletes the stored credentials instead of
   leaving an empty record behind.
 
-<Aside type="caution" title="Fallback encryption is not isolation">
+<Aside type="caution">
 
 The fallback encryption protects the saved sessions from being read by backups, file scanners,
 and other processes that copy files, but the encryption key sits in the same data directory, so
@@ -52,7 +52,7 @@ locations and the backend override.
 
 ## What this does not protect against
 
-<Aside type="danger" title="Treat every credential like a password">
+<Aside type="danger">
 
 - An AtCoder session cookie grants full access to the account until it expires;
   there is no per-command scope. A yukicoder API key has broad access as well.

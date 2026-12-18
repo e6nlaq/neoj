@@ -89,7 +89,7 @@ neoj d blank/scratch
 
 `neoj d blank` は問題取得とスタッシュ復元をスキップし、テンプレート適用後に `.neoj/problem.json` を更新（`blank/default` として記録）します。`neoj d blank/<id>` は指定された ID の blank キーを保持するため、ワークスペース固有のスタッシュを持てます。
 
-<Aside type="caution" title="同じ問題を再ダウンロードする場合">
+<Aside type="caution">
 
 同じ問題を再ダウンロードした場合もテストケースフォルダは更新され、テンプレートも再適用されます。そのため、`template.folder` と `source.folder` の両方にあるファイルは上書きされ、`template.mode = "replace"` の場合は `source.folder` 内のその他のファイルも削除されます。問題が変わっていない状態でテンプレートを再適用する際は警告が表示されます。スタッシュの再適用は行われません。
 

@@ -146,7 +146,7 @@ Copying src/main.cpp (languages.cpp, blank workspace)
 Copied the source to the clipboard for manual submission.
 ```
 
-<Aside type="note" title="クリップボード動作に固定される">
+<Aside type="note">
 
 ここでは `submit.fallback` の設定は適用されず、常にコピーが行われます。クリップボードが利用できない場合は終了コード `1` で停止します。確認プロンプト、待機時間、ログイン、言語 ID の照合、プラットフォームのサイズチェックは行われません。`--wait`、`--no-wait`、`--open`、`--no-open`、`--yes` は無視され、`--platform-language` はプラットフォームが存在しないため拒否されます。`--language` と `--no-presubmit` は引き続き使用できます。`presubmit` の環境変数には `NEOJ_PLATFORM=blank` と空の `NEOJ_PROBLEM_URL` が渡されます。
 
@@ -204,7 +204,7 @@ Codeforces は自動化された POST をすべて拒否するため、`neoj sub
 
 yukicoder は Web フォームと同じ API で提出を受け付けるため、コンテスト期間の記録や制限はありません。
 
-<Aside type="note" title="ShareOJ での提出条件">
+<Aside type="note">
 
 ShareOJ の提出には `neoj login shareoj` のログイン情報を用いた公式 API を使用します。コンテスト URL からダウンロードした問題はそのコンテストへ提出されます。事前に Web サイト上でコンテストへ参加登録しておいてください（未参加の場合はその旨のメッセージを出して停止します）。また ShareOJ ではプロフィールの作成が必須です（未作成の場合は [https://www.share-oj.net/my/settings](https://www.share-oj.net/my/settings) で作成してください）。提出は 1 分間に 2 回までのレート制限があり、制限に達した場合は待機すべき時間を表示します。問題のテストケース準備中、ジャッジメンテナンス中、または一時的にジャッジできない状態では時間をおいて再試行するよう案内します。ShareOJ が提出を受理すると即座に返り、提出ページの URL を表示します（コンテスト提出の場合はコンテスト固有の URL になります）。
 

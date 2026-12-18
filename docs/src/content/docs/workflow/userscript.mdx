@@ -40,7 +40,7 @@ fallback = "userscript-clip"
 Pass `--no-open` to print the URL instead of opening a browser. If the download
 is not seen within 60 seconds, the command warns and exits with `1`.
 
-<Aside type="note" title="Keep the script in step with the CLI">
+<Aside type="note">
 
 The CLI and the script are released together and carry the same version. After upgrading neoj,
 run `neoj userscript install` again. If you forget, the older script is rejected when the next
@@ -84,7 +84,7 @@ always uses the fallback, because the CLI never posts to it.
 
 </Steps>
 
-<Aside type="caution" title="Sign in to the browser separately">
+<Aside type="caution">
 
 The browser must be logged in to the target platform. This browser login is a separate session from the login saved by `neoj login`. Even if the CLI is logged in, the browser must also have an active login session to submit.
 

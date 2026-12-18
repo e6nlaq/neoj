@@ -39,7 +39,7 @@ authenticate differently:
 
 Every credential is verified before `neoj` saves it.
 
-<Aside type="note" title="AOJ is download-only">
+<Aside type="note">
 
 Aizu Online Judge (AOJ) is a download-only problem source. `neoj download` accepts its URLs, but
 it has no contest source and is not part of the login registry above: there is no session to
@@ -58,7 +58,7 @@ issues. Submissions go through the official API, so no session cookies are
 involved. Accounts that were created through Google must set a password on the
 website before the CLI can log in.
 
-<Aside type="caution" title="Codeforces submissions stay in the browser">
+<Aside type="caution">
 
 Codeforces does not have a login API, so `neoj login codeforces` asks for the two cookies the
 website sets after you sign in. Downloads, samples, `status`, and `languages` reuse them. The

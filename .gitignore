@@ -52,3 +52,6 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 # AI
 .scratch
+
+# Python
+__pycache__/

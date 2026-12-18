@@ -231,7 +231,7 @@ run = ["{outfile}", "{infile}"]
 - `test.interactor.timeout` (default 15 seconds) caps the whole session; the
   solution's own limit is still `test.timeout` / `-t`.
 
-<Aside type="caution" title="Flush every line">
+<Aside type="caution">
 
 Both programs must flush every line they write, or the other side waits forever. In C++ use
 `std::endl` or `std::cout.flush()`; in Python use `flush=True` or `sys.stdout.flush()`.
