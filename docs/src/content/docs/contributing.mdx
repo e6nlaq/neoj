@@ -3,9 +3,14 @@ title: "Contributing"
 description: "How to report issues and how to build, check, and release the project."
 ---
 
-Contributions are accepted as **GitHub Issues only**. Pull requests are not
-accepted — please do not open one. Any pull request that is opened will be
-closed without review.
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+<Aside type="caution" title="Issues only, no pull requests">
+
+Contributions are accepted as **GitHub Issues only**. Pull requests are not accepted — please do
+not open one. Any pull request that is opened will be closed without review.
+
+</Aside>
 
 - Report a bug with the **Bug report** issue template.
 - Suggest a feature with the **Feature request** issue template.
@@ -56,6 +61,8 @@ for example `docs: restructure the guides` or `feat: add problem metadata`.
 Releases are created manually with the `Release` GitHub Actions workflow
 (`.github/workflows/release.yml`):
 
+<Steps>
+
 1. Set the version everywhere: `bun run set-version 0.1.0` rewrites the root
    `package.json`, every `packages/*/package.json`, the exact `@neoj/*` pins, and
    `bun.lock`. Run `bun install`, commit, and merge to `main`.
@@ -70,6 +77,8 @@ Releases are created manually with the `Release` GitHub Actions workflow
    the platform packages, `@neoj/api`, then `@neoj/cli`. Finally it creates a
    GitHub Release tagged `v<version>` with the zip archives and their checksums
    attached.
+
+</Steps>
 
 Publishing runs through `bun run publish-packages <directory>...`
 (`scripts/publish.ts`). It retries the transparency log conflict that npm
@@ -89,6 +98,8 @@ with this repository, the `release.yml` workflow file, and no environment. The
 workflow publishes with `npm publish --ignore-scripts --provenance`, and raises
 the fetch timeout so a slow transparency log does not trigger the retry above.
 
+<Aside type="note" title="First publish is manual">
+
 Trusted publishing cannot be configured until a package exists, so the first
 publish of `@neoj/api` and the platform packages is done by a maintainer. Copy
 the compiled binaries into `packages/cli-<platform>/` first, then publish
@@ -101,6 +112,8 @@ done
 ```
 
 The wrapper goes last: `npm publish --access public` in the repository root.
+
+</Aside>
 
 Binaries are produced with `bun build --compile` and embed the project
 templates, so `neoj init` works from a standalone executable. The compiled

@@ -3,6 +3,8 @@ title: "プログラムを実行する"
 description: "プロジェクトのビルド設定を使って、自分で入力を与えながら解答プログラムを実行します。"
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
 ```bash
 neoj run
 neoj run src/main.cpp
@@ -55,12 +57,16 @@ neoj run src/main.cpp 5 7
 neoj run src/main.cpp --fast -x 1
 ```
 
+<Aside type="caution" title="オプションの位置">
+
 そのため、`neoj` 自身のオプションはソースファイル名より前に記述する必要があります。
 
 ```bash
 neoj run --cache src/main.cpp 5 7
 neoj run --silent src/main.cpp
 ```
+
+</Aside>
 
 `source.default` を使いつつ引数を渡したい場合は、引数の前に `--` を置きます。
 

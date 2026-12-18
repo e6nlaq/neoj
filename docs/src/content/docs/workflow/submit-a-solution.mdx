@@ -3,6 +3,8 @@ title: "Submit a solution"
 description: "Preview the source, confirm the destination, and submit with a saved platform session."
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
 ```bash
 neoj submit
 neoj submit src/main.cpp
@@ -109,10 +111,14 @@ many bytes are over the limit:
 The source is 140.0 KiB (143,360 bytes), over the yukicoder limit of 128 KiB (131,072 bytes). Shorten it by at least 12.0 KiB, or pass --ignore-limit to submit anyway.
 ```
 
+<Aside type="note">
+
 Limits belong to the platforms and can change. When one does before this table
 is updated, pass `--ignore-limit` for one run, or set `check_limit = false` in
 the `[submit]` table to stop checking. Each run that skips the check says so.
 `neoj languages <platform>` prints the limit it uses in its header.
+
+</Aside>
 
 The confirmation prompt, the wait, and the browser behavior come from the
 `[submit]` table:
@@ -187,13 +193,16 @@ Copying src/main.cpp (languages.cpp, blank workspace)
 Copied the source to the clipboard for manual submission.
 ```
 
-The fallback setting does not apply here: the copy always happens, and a
-clipboard that is unavailable stops the command with exit status `1`. There is no
-confirmation prompt, wait, login, language-ID lookup, or platform size check.
-`--wait`, `--no-wait`, `--open`, `--no-open`, and `--yes` are ignored, and
-`--platform-language` is rejected because a blank workspace has no platform.
-`--language` and `--no-presubmit` still work. The presubmit environment receives
+<Aside type="note" title="Fixed clipboard behavior">
+
+The fallback setting does not apply here: the copy always happens, and a clipboard that is
+unavailable stops the command with exit status `1`. There is no confirmation prompt, wait,
+login, language-ID lookup, or platform size check. `--wait`, `--no-wait`, `--open`, `--no-open`,
+and `--yes` are ignored, and `--platform-language` is rejected because a blank workspace has no
+platform. `--language` and `--no-presubmit` still work. The presubmit environment receives
 `NEOJ_PLATFORM=blank` and an empty `NEOJ_PROBLEM_URL`.
+
+</Aside>
 
 ## Check without submitting
 
@@ -278,17 +287,20 @@ login session. neoj never solves or bypasses Turnstile. See
 yukicoder accepts submissions through the same API as its web form, so no contest
 window is recorded or required.
 
-ShareOJ submissions use the official API with the login from
-`neoj login shareoj`. A problem downloaded from a contest URL is submitted
-into that contest. Join the contest on the website first; `neoj` stops with a
-message when ShareOJ reports that participation is required. ShareOJ also
-requires a profile: create one at <https://www.share-oj.net/my/settings> if the
-command says it is missing. Submissions are limited to two per minute, so the
-command reports how long to wait when ShareOJ rate-limits one. If ShareOJ is
-still preparing the problem's tests, is in judge maintenance, or cannot judge
-right now, the command asks you to try again later. The command returns as soon
-as ShareOJ accepts the submission and prints the submission page URL; the URL
-of a contest submission is contest-specific.
+<Aside type="note" title="ShareOJ requirements">
+
+ShareOJ submissions use the official API with the login from `neoj login shareoj`. A problem
+downloaded from a contest URL is submitted into that contest. Join the contest on the website
+first; `neoj` stops with a message when ShareOJ reports that participation is required. ShareOJ
+also requires a profile: create one at
+[https://www.share-oj.net/my/settings](https://www.share-oj.net/my/settings) if the command says
+it is missing. Submissions are limited to two per minute, so the command reports how long to
+wait when ShareOJ rate-limits one. If ShareOJ is still preparing the problem's tests, is in
+judge maintenance, or cannot judge right now, the command asks you to try again later. The
+command returns as soon as ShareOJ accepts the submission and prints the submission page URL;
+the URL of a contest submission is contest-specific.
+
+</Aside>
 
 ## Related
 

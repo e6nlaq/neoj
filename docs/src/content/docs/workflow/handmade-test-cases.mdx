@@ -3,6 +3,8 @@ title: "Create a test case by hand"
 description: "Add a test case with only an input file, or with an expected output as well."
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
 ```bash
 neoj handmade
 neoj h          # alias
@@ -85,9 +87,13 @@ number.
 
 ## Keep in mind
 
-`neoj download` replaces the whole test-case directory. Downloading another
-problem removes handmade cases along with the old samples, so copy a case
-somewhere else first if you want to keep it.
+<Aside type="caution">
+
+`neoj download` replaces the whole test-case directory. Downloading another problem removes
+handmade cases along with the old samples, so copy a case somewhere else first if you want to
+keep it.
+
+</Aside>
 
 ## Related
 

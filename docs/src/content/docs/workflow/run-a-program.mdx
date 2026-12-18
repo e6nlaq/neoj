@@ -3,6 +3,8 @@ title: "Run a program"
 description: "Run a solution against input you supply, with the project's build settings and limits."
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
 ```bash
 neoj run
 neoj run src/main.cpp
@@ -62,12 +64,16 @@ neoj run src/main.cpp 5 7
 neoj run src/main.cpp --fast -x 1
 ```
 
+<Aside type="caution" title="Option order">
+
 neoj options must therefore come before the source file:
 
 ```bash
 neoj run --cache src/main.cpp 5 7
 neoj run --silent src/main.cpp
 ```
+
+</Aside>
 
 To use `source.default` and still pass arguments, put `--` before them:
 

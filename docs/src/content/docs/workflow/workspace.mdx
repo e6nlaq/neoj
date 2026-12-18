@@ -3,37 +3,43 @@ title: "Workspaces"
 description: "Understand neoj project roots, workspace files, configuration, and blank workspaces."
 ---
 
+import { Aside, FileTree } from "@astrojs/starlight/components";
+
 In this documentation, a **project** is the directory that contains `neoj.toml` and holds the files neoj works with. The word **workspace** refers to that project directory.
 
 ## A project starts with `neoj.toml`
 
 Run `neoj init` in a directory to copy the starter files there. The bundled project includes configuration, a source file, a solution template, and example judge tools:
 
-```text
-my-problem/
-├── neoj.toml
-├── .gitignore
-├── src/
-│   └── main.cpp
-├── template/
-│   └── main.cpp
-└── judge/
-    ├── checker.cpp
-    ├── gen.py
-    ├── interactor.cpp
-    └── naive.cpp
-```
+<FileTree>
+
+- my-problem/
+    - neoj.toml
+    - .gitignore
+    - src/
+        - main.cpp
+    - template/
+        - main.cpp
+    - judge/
+        - checker.cpp
+        - gen.py
+        - interactor.cpp
+        - naive.cpp
+
+</FileTree>
 
 `neoj init` does not create `test/` or `.neoj/`. Downloading a problem creates test files and records problem metadata:
 
-```text
-my-problem/
-├── test/
-│   ├── sample-1.in
-│   └── sample-1.out
-└── .neoj/
-    └── problem.json
-```
+<FileTree>
+
+- my-problem/
+    - test/
+        - sample-1.in
+        - sample-1.out
+    - .neoj/
+        - problem.json
+
+</FileTree>
 
 The bundled configuration enables build caching, so `neoj test` can also create `.neoj/build/`. Stashes, when used, live under `.neoj/stash/`.
 
@@ -41,7 +47,13 @@ The bundled configuration enables build caching, so `neoj test` can also create 
 
 neoj starts in the current directory and searches upward for the nearest `neoj.toml`. It checks the repository root itself, then stops there; it does not inherit a project configuration from a directory outside that Git repository. This lets you run neoj from a subdirectory while keeping paths rooted at the project directory.
 
-A global configuration file at `~/.neoj.toml` can provide shared settings, but it does not replace the project file required by project commands. See [Configure a project](./configure-a-project/) for how the two configuration files combine.
+<Aside type="note">
+
+A global configuration file at `~/.neoj.toml` can provide shared settings, but it does not
+replace the project file required by project commands. See [Configure a
+project](./configure-a-project/) for how the two configuration files combine.
+
+</Aside>
 
 ## Files and directories in a project
 

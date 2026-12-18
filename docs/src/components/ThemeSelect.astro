@@ -1,91 +1,132 @@
 ---
 const isJa = Astro.locals.starlightRoute.locale === "ja";
+const labels = {
+    light: isJa ? "ライト" : "Light",
+    dark: isJa ? "ダーク" : "Dark",
+    system: isJa ? "システム" : "System",
+};
+const groupLabel = isJa ? "テーマの選択" : "Select theme";
 ---
 
-<button
-    class="theme-toggle"
-    type="button"
-    data-theme-toggle
-    aria-label={isJa ? "カラーテーマを切り替え" : "Switch color theme"}
->
-    <svg
-        class="icon-moon"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="square"
-        aria-hidden="true"
-        focusable="false"
+<div class="theme-toggle" role="group" aria-label={groupLabel}>
+    <button
+        class="theme-option"
+        type="button"
+        data-theme-option="light"
+        aria-pressed="false"
+        aria-label={labels.light}
+        title={labels.light}
     >
-        <path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7Z"></path>
-    </svg>
-    <svg
-        class="icon-sun"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.5"
-        stroke-linecap="square"
-        aria-hidden="true"
-        focusable="false"
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="square"
+            aria-hidden="true"
+            focusable="false"
+        >
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"></path>
+        </svg>
+    </button>
+    <button
+        class="theme-option"
+        type="button"
+        data-theme-option="dark"
+        aria-pressed="false"
+        aria-label={labels.dark}
+        title={labels.dark}
     >
-        <circle cx="12" cy="12" r="4"></circle>
-        <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"></path>
-    </svg>
-</button>
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="square"
+            aria-hidden="true"
+            focusable="false"
+        >
+            <path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5a8.6 8.6 0 1 0 10.7 10.7Z"></path>
+        </svg>
+    </button>
+    <button
+        class="theme-option"
+        type="button"
+        data-theme-option="system"
+        aria-pressed="false"
+        aria-label={labels.system}
+        title={labels.system}
+    >
+        <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            stroke-linecap="square"
+            stroke-linejoin="miter"
+            aria-hidden="true"
+            focusable="false"
+        >
+            <rect x="4" y="5" width="16" height="10"></rect>
+            <path d="M2 19h20"></path>
+        </svg>
+    </button>
+</div>
 
 <script>
+    type ThemeMode = "light" | "dark" | "system";
+
     const storageKey = "starlight-theme";
     const media = window.matchMedia("(prefers-color-scheme: light)");
 
-    const storedTheme = () => {
+    const readMode = (): ThemeMode => {
         try {
-            return localStorage.getItem(storageKey);
+            const value = localStorage.getItem(storageKey);
+            return value === "light" || value === "dark" ? value : "system";
         } catch {
-            return null;
+            return "system";
         }
     };
 
-    const currentTheme = () =>
-        document.documentElement.dataset.theme === "light" ? "light" : "dark";
+    const resolveTheme = (mode: ThemeMode): "light" | "dark" =>
+        mode === "system" ? (media.matches ? "light" : "dark") : mode;
 
-    const isJa = document.documentElement.lang === "ja";
-    const labelFor = (theme) =>
-        isJa
-            ? theme === "dark"
-                ? "ライトテーマに切り替え"
-                : "ダークテーマに切り替え"
-            : theme === "dark"
-              ? "Switch to light theme"
-              : "Switch to dark theme";
-
-    const sync = () => {
-        const label = labelFor(currentTheme());
-        document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
-            button.setAttribute("aria-label", label);
-            button.setAttribute("title", label);
+    const sync = (mode: ThemeMode) => {
+        document.querySelectorAll<HTMLButtonElement>("[data-theme-option]").forEach((button) => {
+            const active = button.dataset.themeOption === mode;
+            button.setAttribute("aria-pressed", String(active));
         });
     };
 
-    document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
-        button.addEventListener("click", () => {
-            const next = currentTheme() === "dark" ? "light" : "dark";
-            document.documentElement.dataset.theme = next;
+    const apply = (mode: ThemeMode, persist: boolean) => {
+        document.documentElement.dataset.theme = resolveTheme(mode);
+        if (persist) {
             try {
-                localStorage.setItem(storageKey, next);
+                if (mode === "system") {
+                    localStorage.removeItem(storageKey);
+                } else {
+                    localStorage.setItem(storageKey, mode);
+                }
             } catch {
-                // Storage can be unavailable; the toggle still works for this page.
+                // Storage can be unavailable; the choice still works for this page.
             }
-            sync();
+        }
+        sync(mode);
+    };
+
+    document.querySelectorAll<HTMLButtonElement>("[data-theme-option]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const mode = button.dataset.themeOption;
+            if (mode === "light" || mode === "dark" || mode === "system") {
+                apply(mode, true);
+            }
         });
     });
 
     media.addEventListener("change", () => {
-        if (storedTheme()) return;
-        document.documentElement.dataset.theme = media.matches ? "light" : "dark";
-        sync();
+        if (readMode() === "system") apply("system", false);
     });
 
-    sync();
+    apply(readMode(), false);
 </script>

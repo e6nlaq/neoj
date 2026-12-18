@@ -3,7 +3,13 @@ title: "neoj への貢献"
 description: "Issue での報告方法と、コードのビルド・チェック・リリースの手順。"
 ---
 
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+<Aside type="caution" title="Issue のみ受け付け、プルリクエストは不可">
+
 貢献は **GitHub Issue のみ** 受け付けています。プルリクエストは受け付けていないため、作成しないでください。作成されたプルリクエストはレビューせずにクローズします。
+
+</Aside>
 
 - 不具合は **Bug report** の Issue テンプレートで報告してください。
 - 機能の提案は **Feature request** の Issue テンプレートを使ってください。
@@ -44,11 +50,17 @@ pre-commit フックはフォーマット・lint・型チェックを実行し�
 
 リリースは `Release` GitHub Actions ワークフロー（`.github/workflows/release.yml`）から手動で行います。
 
+<Steps>
+
 1. バージョンを全箇所で更新します。`bun run set-version 0.1.0` がルートの `package.json`、各 `packages/*/package.json`、`@neoj/*` の完全一致のバージョン指定、`bun.lock` を書き換えます。そのあと `bun install` を実行してコミットし、`main` にマージしてください。バージョンが食い違うと `test/package-versions.test.ts` が失敗します。
 2. Actions タブで **Release** ワークフローを開いて実行します（ドライランとして実行することもできます）。バージョンはルートの `package.json` から読み取られます。
 3. ワークフローはバージョンと、すべてのパッケージが未公開であることを確認します。そのうえで、Linux・macOS・Windows 向けのスタンドアロンバイナリをコンパイルします。続いて `THIRD_PARTY_NOTICES.txt` を生成し（`bun run notices <output>`、このファイルはコミットしません）、バイナリ・このファイル・`LICENSE` を GitHub Release 用の zip アーカイブにまとめます。さらに各バイナリを `@neoj/cli-<platform>` パッケージに配置し、プラットフォームパッケージ、`@neoj/api`、`@neoj/cli` の順に依存関係どおりに公開します。最後に zip アーカイブとチェックサムを添付した GitHub Release に `v<version>` のタグを付けます。
 
+</Steps>
+
 公開対象のすべてのパッケージ（`@neoj/cli`、`@neoj/api`、5 つの `@neoj/cli-<platform>`）について、npmjs.com で npm の trusted publishing を設定する必要があります。設定値は、リポジトリをこのリポジトリ、ワークフローファイルを `release.yml`、environment は指定しないとします。ワークフローは `npm publish --ignore-scripts --provenance` で公開し、`--fetch-timeout=120000` で透明性ログのリトライ問題を回避します。
+
+<Aside type="note" title="初回公開は手動">
 
 trusted publishing はパッケージが存在しないと設定できないため、`@neoj/api` とプラットフォームパッケージの初回公開はメンテナが行います。先にコンパイル済みバイナリを `packages/cli-<platform>/` へコピーし、ラッパー以外のすべてを公開してください。
 
@@ -59,6 +71,8 @@ done
 ```
 
 ラッパーは最後に公開します。リポジトリのルートで `npm publish --access public` を実行してください。
+
+</Aside>
 
 バイナリは `bun build --compile` で作成し、プロジェクトのテンプレートを埋め込んでいるため、スタンドアロンの実行ファイルからも `neoj init` が動作します。コンパイル済みのバイナリはコミットしません。`@neoj/cli` の tarball には `bin/neoj.js` の Node.js ランチャーだけが含まれ、これが `@neoj/cli-<platform>` のバイナリを起動します。このパッケージにはインストールスクリプトがないため、インストールスクリプトをブロックする npm 12 のデフォルト設定でも動作します。
 

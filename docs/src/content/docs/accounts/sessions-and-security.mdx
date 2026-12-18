@@ -3,6 +3,8 @@ title: "Sessions and credential security"
 description: "How sessions work per platform, what is stored, and what logging out removes."
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
 `neoj` stores credentials per platform. AtCoder uses a browser session cookie;
 Codeforces uses two browser cookies (`JSESSIONID` and `70a7c28f3de`);
 yukicoder uses a submit-only CLI token from the browser device flow or an account
@@ -36,15 +38,21 @@ AES-256-GCM encrypted file in the per-user data directory:
 - Logging out of the last platform deletes the stored credentials instead of
   leaving an empty record behind.
 
-The fallback encryption protects the saved sessions from being read by backups,
-file scanners, and other processes that copy files, but the encryption key sits
-in the same data directory, so malware running as your user can still read the
-credentials. `neoj` never prints a credential in logs or error messages.
+<Aside type="caution" title="Fallback encryption is not isolation">
+
+The fallback encryption protects the saved sessions from being read by backups, file scanners,
+and other processes that copy files, but the encryption key sits in the same data directory, so
+malware running as your user can still read the credentials. `neoj` never prints a credential in
+logs or error messages.
+
+</Aside>
 
 See [where credentials are stored](../credential-storage/) for the exact
 locations and the backend override.
 
 ## What this does not protect against
+
+<Aside type="danger" title="Treat every credential like a password">
 
 - An AtCoder session cookie grants full access to the account until it expires;
   there is no per-command scope. A yukicoder API key has broad access as well.
@@ -58,7 +66,9 @@ locations and the backend override.
 - A credential copied into a repository, issue, or chat is compromised even after
   you log out elsewhere.
 
-Treat every credential like a password and log out when you no longer need it.
+Log out when you no longer need the saved session.
+
+</Aside>
 
 ## Related
 

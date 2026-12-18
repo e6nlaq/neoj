@@ -3,6 +3,8 @@ title: "Build and run the sample tests"
 description: "Compile a solution once and compare its output with every sample test case."
 ---
 
+import { Aside, Steps } from "@astrojs/starlight/components";
+
 ```bash
 neoj test
 neoj test src/main.cpp
@@ -99,10 +101,14 @@ you have defined.
 
 ## What a run does
 
+<Steps>
+
 1. Resolves the source file and its language.
 2. Compiles once, unless a cached build is still valid.
 3. Runs every test case, in parallel by default.
 4. Prints a report in name order, regardless of completion order.
+
+</Steps>
 
 While the compiler runs, a spinner on standard error names the file and language
 being built. It disappears when the build finishes, so the `Compiled ...` line
@@ -222,11 +228,15 @@ run = ["{outfile}", "{infile}"]
   exceeds `test.output_limit` is reported as `IE`.
 - `.out` files are ignored. When the directory has no `*.in` file, one session
   runs without `{infile}`, for interactors that generate their own input.
-- Both programs must flush every line they write, or the other side waits
-  forever. In C++ use `std::endl` or `std::cout.flush()`; in Python use
-  `flush=True` or `sys.stdout.flush()`.
 - `test.interactor.timeout` (default 15 seconds) caps the whole session; the
   solution's own limit is still `test.timeout` / `-t`.
+
+<Aside type="caution" title="Flush every line">
+
+Both programs must flush every line they write, or the other side waits forever. In C++ use
+`std::endl` or `std::cout.flush()`; in Python use `flush=True` or `sys.stdout.flush()`.
+
+</Aside>
 
 The report replaces the input and output tables with the conversation:
 
@@ -395,9 +405,12 @@ A numeric difference outside the tolerance is reported with both values:
 ✗ sample-1     45 ms    28 MiB  WA (line 1: 0 vs 0.000002)
 ```
 
-The option is ignored with `--interactive` and `--judge`, because the interactor
-or checker decides the verdict; `neoj` prints a warning when either mode is
-combined with it.
+<Aside type="note">
+
+The option is ignored with `--interactive` and `--judge`, because the interactor or checker
+decides the verdict; `neoj` prints a warning when either mode is combined with it.
+
+</Aside>
 
 ## Run selected cases
 

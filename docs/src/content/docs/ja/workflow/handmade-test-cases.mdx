@@ -3,6 +3,8 @@ title: "手動でテストケースを作成する"
 description: "入力ファイルのみ、または期待出力も含めたテストケースを手動で追加します。"
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
 ```bash
 neoj handmade
 neoj h                  # エイリアス
@@ -68,7 +70,11 @@ filename = "handmade-{}"
 
 ## 注意点
 
+<Aside type="caution">
+
 `neoj download` はテストケースディレクトリ全体を置き換えます。別の問題をダウンロードすると古いサンプルと一緒に手動テストケースも削除されるため、残しておきたい場合はあらかじめ別の場所へコピーするか、スタッシュ機能を利用してください。
+
+</Aside>
 
 ## 関連ドキュメント
 

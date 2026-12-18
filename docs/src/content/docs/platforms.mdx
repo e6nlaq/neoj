@@ -3,6 +3,8 @@ title: "Platforms and integrations"
 description: "The platform model behind neoj, what each integration supports, and how commands stay uniform."
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
 `neoj` treats every contest site as a **platform**: a named integration that knows
 how to log in, check a session, and read a problem. Commands are written once and
 work the same way for every platform.
@@ -37,10 +39,13 @@ authenticate differently:
 
 Every credential is verified before `neoj` saves it.
 
-Aizu Online Judge (AOJ) is a download-only problem source. `neoj download`
-accepts its URLs, but it has no contest source and is not part of the login
-registry above: there is no session to check, and submissions are not automated
-yet.
+<Aside type="note" title="AOJ is download-only">
+
+Aizu Online Judge (AOJ) is a download-only problem source. `neoj download` accepts its URLs, but
+it has no contest source and is not part of the login registry above: there is no session to
+check, and submissions are not automated yet.
+
+</Aside>
 
 AtCoder Problems is a contest-only source for its virtual contests. It has no
 login or submission integration. The problems it lists are ordinary AtCoder
@@ -53,13 +58,16 @@ issues. Submissions go through the official API, so no session cookies are
 involved. Accounts that were created through Google must set a password on the
 website before the CLI can log in.
 
-Codeforces does not have a login API, so `neoj login codeforces` asks for the two
-cookies the website sets after you sign in. Downloads, samples, `status`, and
-`languages` reuse them. The site answers some automated requests with a
-Cloudflare or RCPC browser check; `neoj` detects that response and stops with
-instructions instead of retrying, and it never runs a headless browser.
-Cloudflare also redirects every automated POST to `/`, so submissions stay in
-the browser: `neoj submit` prints the submission page instead of posting.
+<Aside type="caution" title="Codeforces submissions stay in the browser">
+
+Codeforces does not have a login API, so `neoj login codeforces` asks for the two cookies the
+website sets after you sign in. Downloads, samples, `status`, and `languages` reuse them. The
+site answers some automated requests with a Cloudflare or RCPC browser check; `neoj` detects
+that response and stops with instructions instead of retrying, and it never runs a headless
+browser. Cloudflare also redirects every automated POST to `/`, so submissions stay in the
+browser: `neoj submit` prints the submission page instead of posting.
+
+</Aside>
 
 ## Listing contest problems
 

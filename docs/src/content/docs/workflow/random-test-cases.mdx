@@ -3,6 +3,8 @@ title: "Generate random test cases"
 description: "Generate test cases by pairing a generator with a naive solution, then reuse them."
 ---
 
+import { Aside } from "@astrojs/starlight/components";
+
 `neoj generate` creates random test cases by pairing two programs:
 
 - the **generator** (`generate.gen`) prints a test case's input, and
@@ -107,12 +109,12 @@ The generator's standard output is piped straight into the naive solution, and
 both parts of a case are kept in memory until both are complete, then written
 atomically. This means:
 
-- Ctrl-C kills the running programs and removes the cases that were still being
-  written; cases already finished stay on disk.
-- A tool that exits with a non-zero status, times out after `generate.timeout`
-  seconds, or writes more than `generate.output_limit` stops the whole run with
-  an error that names the case and shows the tool's stderr. Completed cases stay
-  on disk. This also applies to the stress solution in a `--stress` run.
+<Aside type="caution">
+
+- Ctrl-C kills the running programs and removes the cases that were still being written; cases already finished stay on disk.
+- A tool that exits with a non-zero status, times out after `generate.timeout` seconds, or writes more than `generate.output_limit` stops the whole run with an error that names the case and shows the tool's stderr. Completed cases stay on disk. This also applies to the stress solution in a `--stress` run.
+
+</Aside>
 
 A timeout usually means the naive solution is too slow for the inputs the
 generator produces — either tune the generator's constraints or raise

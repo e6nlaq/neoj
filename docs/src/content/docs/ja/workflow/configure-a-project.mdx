@@ -3,6 +3,8 @@ title: "プロジェクトを設定する"
 description: "neoj が設定ファイルを読み込む場所、グローバル設定とプロジェクト設定のマージ方法、利用可能なキーを説明します。"
 ---
 
+import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
+
 `neoj` はグローバル設定ファイルとプロジェクト設定ファイルから TOML を読み込み、それらをマージして使用します。
 
 | スコープ     | パス                                                                                   |
@@ -87,10 +89,26 @@ mode = "overlay"
 `enable = true` の場合、`source.folder` と `template.folder` の両方が必須です。同じ問題の再ダウンロードを含め、ダウンロードが成功するたびに `neoj` はテンプレートを `source.folder` へコピーします。
 
 - `template.exclude` にはコピー対象から除外する glob パターンを指定します。パターンは `template.folder` からの相対パスとエントリ名の両方にマッチするため、`*.md` はサブディレクトリ内の Markdown ファイルも除外します。ディレクトリが一致した場合は、その中身ごとスキップされます。
-- `mode = "overlay"`（デフォルト）は、両方にあるファイルを上書きし、それ以外のファイルは残します。
-- `mode = "replace"` は、先に `source.folder` の中身を削除してからコピーします。
+
+<Tabs>
+
+<TabItem label="overlay（デフォルト）">
+
+`mode = "overlay"` は、両方にあるファイルを上書きし、それ以外のファイルは残します。
+
+</TabItem>
+<TabItem label="replace">
+
+`mode = "replace"` は、先に `source.folder` の中身を削除してからコピーします。
+
+</TabItem>
+</Tabs>
+
+<Aside type="caution">
 
 隠しファイルもコピー対象に含まれます。テンプレート内のシンボリックリンクは拒否され、2 つのディレクトリが重複することも禁止されています。テンプレートディレクトリが存在しない場合はエラーになりますが、空ディレクトリは許可されます。同じ問題を再ダウンロードするとテンプレートが再適用され、`source.folder` 内の編集内容が上書きされます（その際は警告が表示されます）。
+
+</Aside>
 
 ## 関連ドキュメント
 

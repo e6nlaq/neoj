@@ -3,6 +3,8 @@ title: "Shell completions"
 description: "Generate a completion script for bash, zsh, fish, or PowerShell."
 ---
 
+import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
+
 `neoj` prints a static completion script for bash, zsh, fish, or PowerShell.
 The script is written to standard output, so you install it wherever your shell
 reads its configuration.
@@ -15,7 +17,9 @@ neoj completion <shell>   # alias
 Replace `<shell>` with `bash`, `zsh`, `fish`, or `powershell`. Regenerate the
 script after upgrading `neoj` so that new commands and options appear.
 
-## Bash
+<Tabs syncKey="shell">
+
+<TabItem label="Bash">
 
 Add this line to `~/.bashrc`:
 
@@ -26,7 +30,8 @@ eval "$(neoj completions bash)"
 Bash cannot show descriptions next to candidates, so only the command, option,
 and value names appear.
 
-## Zsh
+</TabItem>
+<TabItem label="Zsh">
 
 Load `compinit` first, then add this line to `~/.zshrc`:
 
@@ -43,7 +48,8 @@ neoj completions zsh > "${fpath[1]}/_neoj"
 The generated script starts with `#compdef neoj` and supports both loading
 methods. Run `compinit` again after writing the file.
 
-## Fish
+</TabItem>
+<TabItem label="Fish">
 
 Write the script to Fish's completions directory:
 
@@ -54,17 +60,25 @@ neoj completions fish > ~/.config/fish/completions/neoj.fish
 Fish loads files from that directory automatically, so no further configuration
 is needed.
 
-## PowerShell
+</TabItem>
+<TabItem label="PowerShell">
 
-PowerShell completion requires PowerShell 7.2 or later, which supports native
-command argument completers. Add this line to your `$PROFILE`:
+Add this line to your `$PROFILE`:
 
 ```powershell
 neoj completions powershell | Out-String | Invoke-Expression
 ```
 
-Windows PowerShell 5.1 does not support native argument completers, so `neoj`
-completion is not available there.
+<Aside type="note" title="PowerShell version">
+
+PowerShell completion requires PowerShell 7.2 or later, which supports native
+command argument completers. Windows PowerShell 5.1 does not support native
+argument completers, so `neoj` completion is not available there.
+
+</Aside>
+
+</TabItem>
+</Tabs>
 
 ## What is completed
 

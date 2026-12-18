@@ -1,6 +1,11 @@
 {
     "$schema": "./node_modules/oxfmt/configuration_schema.json",
-    "ignorePatterns": ["aoj.htm", "test/fixtures/", "packages/api/test/fixtures/"],
+    "ignorePatterns": [
+        "aoj.htm",
+        "test/fixtures/",
+        "packages/api/test/fixtures/",
+        "docs/src/content/docs/**/*.mdx"
+    ],
     "useTabs": false,
     "tabWidth": 4,
     "endOfLine": "lf",

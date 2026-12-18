@@ -3,6 +3,8 @@ title: "Editor completions"
 description: "Attach the published JSON Schema to neoj.toml for completion and hover documentation."
 ---
 
+import { Aside, Steps } from "@astrojs/starlight/components";
+
 `neoj` publishes a JSON Schema for its TOML configuration. Editors that attach a
 JSON Schema to a TOML document complete the configuration keys and show their
 descriptions on hover. The schema is generated from the same definition `neoj`
@@ -15,16 +17,19 @@ https://raw.githubusercontent.com/e6nlaq/neoj/main/schema/neoj.schema.json
 
 ## VS Code
 
-Install [Even Better TOML](https://marketplace.visualstudio.com/items?itemName=tamasfe.even-better-toml).
-It adds TOML support backed by Taplo, including the `#:schema` directive.
+<Steps>
 
-`neoj init` writes the directive as the first line of the project `neoj.toml`.
-For a project created earlier, add the line yourself at the very top of the
-file:
+1. Install [Even Better TOML](https://marketplace.visualstudio.com/items?itemName=tamasfe.even-better-toml).
+   It adds TOML support backed by Taplo, including the `#:schema` directive.
+2. `neoj init` writes the directive as the first line of the project
+   `neoj.toml`. For a project created earlier, add the line yourself at the
+   very top of the file:
 
-```toml
-#:schema https://raw.githubusercontent.com/e6nlaq/neoj/main/schema/neoj.schema.json
-```
+    ```toml
+    #:schema https://raw.githubusercontent.com/e6nlaq/neoj/main/schema/neoj.schema.json
+    ```
+
+</Steps>
 
 The directive must come before any key or table, and a document may contain only
 one. No extension setting is needed.
@@ -48,6 +53,8 @@ server reads it, including Zed, Helix, and Neovim with a Taplo language server.
 
 ## Offline use
 
+<Aside type="tip">
+
 Keep a copy of the schema and point the directive at it. Relative paths are
 resolved from the TOML file:
 
@@ -55,7 +62,11 @@ resolved from the TOML file:
 #:schema ./path/to/neoj.schema.json
 ```
 
+</Aside>
+
 ## Limits
+
+<Aside type="caution" title="The schema is only an editor aid">
 
 - The schema is an editor aid. `neoj` still validates the merged configuration
   and rejects unknown keys at runtime.
@@ -67,6 +78,8 @@ resolved from the TOML file:
   when they are set there.
 - The schema is not registered in the JSON Schema Store yet, so a file picks it
   up only through the `#:schema` line.
+
+</Aside>
 
 ## Next steps
 

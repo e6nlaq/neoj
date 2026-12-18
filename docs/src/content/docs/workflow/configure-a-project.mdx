@@ -3,6 +3,8 @@ title: "Configure a project"
 description: "Where neoj reads configuration, how the global and project files merge, and the keys available."
 ---
 
+import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
+
 `neoj` reads TOML from a global file and a project file, then merges them.
 
 | Scope   | Path                                                                                    |
@@ -112,15 +114,28 @@ After every successful download, including a re-download of the same problem,
   also excludes Markdown files inside subdirectories. A matching directory is
   skipped with its contents.
 
-- `mode = "overlay"` (default) replaces files that exist in both places and keeps
-  the rest.
-- `mode = "replace"` removes the contents of `source.folder` first.
+<Tabs>
 
-Hidden files are included, symbolic links inside the template are rejected, and
-the two directories must not overlap. A missing template directory is an error;
-an empty one is allowed. Downloading the same problem again reapplies the
-template, so it overwrites edits in `source.folder`; the command warns when this
-happens.
+<TabItem label="overlay (default)">
+
+`mode = "overlay"` replaces files that exist in both places and keeps the rest.
+
+</TabItem>
+<TabItem label="replace">
+
+`mode = "replace"` removes the contents of `source.folder` first.
+
+</TabItem>
+</Tabs>
+
+<Aside type="caution">
+
+Hidden files are included, symbolic links inside the template are rejected, and the two
+directories must not overlap. A missing template directory is an error; an empty one is allowed.
+Downloading the same problem again reapplies the template, so it overwrites edits in
+`source.folder`; the command warns when this happens.
+
+</Aside>
 
 ## Related
 

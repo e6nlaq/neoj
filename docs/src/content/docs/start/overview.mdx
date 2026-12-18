@@ -3,17 +3,35 @@ title: "What is neoj?"
 description: "An overview of neoj's competitive-programming workflow and features."
 ---
 
+import { Steps } from "@astrojs/starlight/components";
+
 `neoj` is a command-line tool for managing the work around competitive-programming problems in a project directory: getting a problem's samples, testing a solution, and submitting it when the platform supports automated submission.
 
 ## The core workflow
 
 Start with an empty directory and initialize a project. Download a problem's samples, edit the source file, then run the tests:
 
-```bash
-neoj init
-neoj download https://atcoder.jp/contests/abc300/tasks/abc300_a
-neoj test
-```
+<Steps>
+
+1. Initialize a project.
+
+    ```bash
+    neoj init
+    ```
+
+2. Download a problem's samples.
+
+    ```bash
+    neoj download https://atcoder.jp/contests/abc300/tasks/abc300_a
+    ```
+
+3. Run the tests.
+
+    ```bash
+    neoj test
+    ```
+
+</Steps>
 
 `neoj` records the current problem in `.neoj/problem.json`. When you switch problems, you can optionally stash and restore files such as your source and handmade tests. See [Your first problem](./first-problem/) for a walkthrough and [Workspaces](../workflow/workspace/) for the project layout.
 

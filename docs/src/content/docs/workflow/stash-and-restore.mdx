@@ -3,6 +3,8 @@ title: "Stash and restore work"
 description: "Keep a per-problem snapshot of your working files and restore it when you return."
 ---
 
+import { Aside, FileTree, Steps } from "@astrojs/starlight/components";
+
 `neoj download` replaces the test-case directory and applies the template, so
 hand-edited tests and code are lost when you move to another problem. `neoj
 stash` keeps a snapshot of the working files for each problem, so you can switch
@@ -52,11 +54,15 @@ neoj d blank/other
 neoj d blank/scratch            # restores the stash when stash.auto_apply = true
 ```
 
+<Aside type="caution" title="Plain blank workspaces cannot be stashed">
+
 Plain `neoj d blank` records `blank/default`, which has no problem identity, so
 it cannot be stashed: `save`, `apply`, `pop`, and `drop` fail there, and
 `stash.auto_stash` / `stash.auto_apply` skip it. Use `blank/<id>` when you want
 the workspace to own a stash. The id must contain only letters, digits, `.`,
 `_`, or `-`, and must start with a letter or digit.
+
+</Aside>
 
 `save` replaces an existing stash of the same problem. That is allowed by default
 and can be disabled with `stash.force = false`, which makes `save` fail until you
@@ -75,11 +81,16 @@ A stash saved more than 14 days ago is then expired. Expired stashes are deleted
 whenever they are found: `stash list` removes them all and reports the count,
 `stash apply` and `stash pop` remove the current problem's one and report an
 error instead of restoring, and `neoj download` with `stash.auto_apply` removes
-it and skips the restore. This keeps `auto_apply` from restoring work you no
-longer want when you re-solve an old problem. Saving over an expired stash never
-requires `--force`, because the stash no longer counts as existing. Expiration
-uses the current setting and each stash's save time, so lowering
+it and skips the restore.
+
+<Aside type="note">
+
+This keeps `auto_apply` from restoring work you no longer want when you re-solve an old problem.
+Saving over an expired stash never requires `--force`, because the stash no longer counts as
+existing. Expiration uses the current setting and each stash's save time, so lowering
 `stash.expire_days` immediately expires older stashes.
+
+</Aside>
 
 ## What is saved
 
@@ -101,16 +112,18 @@ of writing an empty snapshot.
 
 The files keep their project-relative paths inside the stash:
 
-```
-.neoj/stash/atcoder/abc300_a/
-├── meta.json
-└── files/
-    ├── src/
-    │   └── main.cpp
-    └── test/
-        ├── sample-1.in
-        └── sample-1.out
-```
+<FileTree>
+
+- .neoj/stash/atcoder/abc300_a/
+    - meta.json
+    - files/
+        - src/
+            - main.cpp
+        - test/
+            - sample-1.in
+            - sample-1.out
+
+</FileTree>
 
 `meta.json` records the problem URL (omitted for blank workspaces), the platform
 and slug, the save time, the `stash.include` patterns, and the file count. The
@@ -149,13 +162,14 @@ include = ["src/**/*", "judge/**/*", "test/**/*"]
 
 With both options enabled, `neoj download` behaves like this:
 
+<Steps>
+
 1. Fetch the problem.
-2. When the problem differs from the one in `.neoj/problem.json`, save that
-   previous problem's working files.
-3. Replace the test-case directory and, when the problem changed, apply the
-   template.
-4. Restore the new problem's stash if it has one; with `stash.expire_days`, an
-   expired stash is removed instead and the restore is skipped.
+2. When the problem differs from the one in `.neoj/problem.json`, save that previous problem's working files.
+3. Replace the test-case directory and, when the problem changed, apply the template.
+4. Restore the new problem's stash if it has one; with `stash.expire_days`, an expired stash is removed instead and the restore is skipped.
+
+</Steps>
 
 Both options only run when the problem changes, so re-downloading the same
 problem never replaces fresh samples with an old snapshot. A failed fetch leaves
