@@ -11,7 +11,7 @@ import { Aside, FileTree, Steps } from "@astrojs/starlight/components";
 
 ## コマンド一覧
 
-```bash
+```console
 neoj stash            # neoj stash save と同じ
 neoj stash save
 neoj stash list
@@ -37,7 +37,7 @@ neoj stash clear --force
 
 `neoj d blank/<id>` は `blank/<id>` というスタッシュ ID を持つ空のワークスペースを作成します。ダウンロードした問題に属さない一時的な作業内容を保存しておくことができます。
 
-```bash
+```console
 neoj d blank/scratch
 # source.folder を編集したり手動テストを追加したりする
 neoj stash save                 # "blank/scratch" として保存
@@ -57,7 +57,7 @@ neoj d blank/scratch            # stash.auto_apply = true ならスタッシュ�
 
 `stash.expire_days` を設定すると、古いスタッシュを自動的に削除できます。
 
-```toml
+```toml title="neoj.toml"
 [stash]
 expire_days = 14
 ```
@@ -74,7 +74,7 @@ expire_days = 14
 
 スタッシュには `stash.include` に一致するファイルだけが保存されます。デフォルトは次の通りです。
 
-```toml
+```toml title="neoj.toml"
 [stash]
 include = ["src/**/*", "judge/**/*", "test/**/*"]
 ```
@@ -110,7 +110,7 @@ include = ["src/**/*", "judge/**/*", "test/**/*"]
 
 ## 自動化する
 
-```toml
+```toml title="neoj.toml"
 [stash]
 auto_stash = true
 auto_apply = true

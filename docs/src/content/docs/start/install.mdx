@@ -1,6 +1,6 @@
 ---
 title: "Install neoj"
-description: "Install the CLI from npm or Bun, or download a standalone binary for your platform."
+description: "Install the CLI from npm, yarn, pnpm, or Bun, or download a standalone binary for your platform."
 ---
 
 import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
@@ -15,14 +15,28 @@ Bun and you do not need to allow install scripts.
 
 <TabItem label="npm">
 
-```bash
+```console
 npm install -g @neoj/cli
+```
+
+</TabItem>
+<TabItem label="yarn">
+
+```console
+yarn global add @neoj/cli
+```
+
+</TabItem>
+<TabItem label="pnpm">
+
+```console
+pnpm add -g @neoj/cli
 ```
 
 </TabItem>
 <TabItem label="Bun">
 
-```bash
+```console
 bun add -g @neoj/cli
 ```
 
@@ -31,10 +45,10 @@ bun add -g @neoj/cli
 
 <Aside type="note">
 
-Neither npm nor Bun runs package install scripts for `@neoj/cli`: the package
-has none. The launcher finds `@neoj/cli-<platform>` in the installed tree and
-runs its binary, so `neoj` works with the defaults of npm 12 and newer and with
-Bun's blocked-script default.
+None of npm, yarn, pnpm, or Bun runs package install scripts for `@neoj/cli`:
+the package has none. The launcher finds `@neoj/cli-<platform>` in the
+installed tree and runs its binary, so `neoj` works with the default settings
+of npm 12 and newer, yarn, pnpm, and Bun.
 
 </Aside>
 
@@ -56,7 +70,7 @@ runtime and of the bundled npm dependencies):
 Download the matching archive, extract it, make the binary executable, and
 place it on your `PATH`:
 
-```bash
+```console
 unzip neoj-<version>-linux-x64.zip
 chmod +x neoj-<version>-linux-x64/neoj
 mv neoj-<version>-linux-x64/neoj ~/bin/neoj
@@ -67,7 +81,7 @@ mv neoj-<version>-linux-x64/neoj ~/bin/neoj
 The first run may be blocked by Gatekeeper because the binaries are unsigned.
 Remove the quarantine attribute if needed:
 
-```bash
+```console
 xattr -d com.apple.quarantine ~/bin/neoj
 ```
 
@@ -98,7 +112,7 @@ no runtime dependency.
 
 ## Verify the installation
 
-```bash
+```console
 neoj --help
 ```
 

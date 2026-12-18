@@ -5,7 +5,7 @@ description: "Compile a solution once and compare its output with every sample t
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-```bash
+```console
 neoj test
 neoj test src/main.cpp
 neoj t                       # alias
@@ -20,7 +20,7 @@ The command needs a project with a `neoj.toml`, a `[languages.<key>]` section,
 and at least one `*.in` file in the test-case directory. Download the samples
 first (interactive mode can run a single session without any `*.in` file):
 
-```bash
+```console
 neoj init
 neoj d https://atcoder.jp/contests/abc300/tasks/abc300_a
 ```
@@ -30,7 +30,7 @@ neoj d https://atcoder.jp/contests/abc300/tasks/abc300_a
 Each `[languages.<key>]` section describes one language. The key is any name you
 like; `neoj` uses it in messages and for cache entries.
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"
@@ -74,7 +74,7 @@ globs are not accepted here. The file is then matched against the `source` globs
 of every language, and exactly one language must match. When several match, pass
 `--language`:
 
-```bash
+```console
 neoj test --language cpp
 ```
 
@@ -82,13 +82,13 @@ neoj test --language cpp
 
 Register a short name in `[alias]` and pass it instead of the path:
 
-```toml
+```toml title="neoj.toml"
 [alias]
 main = "src/main.cpp"
 old = "archive/2019/a.cpp"
 ```
 
-```bash
+```console
 neoj test main     # builds src/main.cpp
 neoj t old         # builds archive/2019/a.cpp
 ```
@@ -180,7 +180,7 @@ stay in the normal text color so they remain easy to read.
 Set `test.diff_background` to match your terminal so a differing row also gets
 a readable tint over its whole width:
 
-```toml
+```toml title="neoj.toml"
 [test]
 diff_background = "dark"   # "dark", "light", or "none" (default)
 ```
@@ -209,7 +209,7 @@ solution stdout   ──▶ interactor stdin
 
 Describe the interactor in `neoj.toml`:
 
-```toml
+```toml title="neoj.toml"
 [test.interactor]
 source = "src/interactor.cpp"
 run = ["{outfile}", "{infile}"]
@@ -268,7 +268,7 @@ solution stdout   ──▶ checker stdin
 
 Describe the checker in `neoj.toml`:
 
-```toml
+```toml title="neoj.toml"
 [test.judge]
 source = "src/checker.cpp"
 run = ["{outfile}", "{infile}"]
@@ -316,7 +316,7 @@ Blocks longer than `test.display_lines` (default `30`) are cut off with
 the exception: it always lists every line. The limit covers the input, the
 program's output, and the verbose tables for passing cases.
 
-```toml
+```toml title="neoj.toml"
 [test]
 show_line_numbers = true
 display_lines = 30
@@ -337,7 +337,7 @@ Lines are reproduced as written: no color, no truncation, and only if the
 program wrote at least one byte. Choose how much is printed with
 `test.show_stderr`:
 
-```toml
+```toml title="neoj.toml"
 [test]
 show_stderr = "failure"   # "always" (default), "failure", or "never"
 ```
@@ -352,7 +352,7 @@ show_stderr = "failure"   # "always" (default), "failure", or "never"
 
 Two options loosen the comparison for one run:
 
-```bash
+```console
 neoj test -S    # ignore whitespace at the end of each line
 neoj test -N    # ignore newlines at the end of the output
 ```
@@ -367,7 +367,7 @@ When a problem accepts answers with a small numeric error, pass `-e`. It turns
 the tolerance on, and its argument selects the size. Write the argument as an
 exponent or as the tolerance itself; both spellings below mean the same thing:
 
-```bash
+```console
 neoj test -e           # 10^-6 (the default)
 neoj test -e 9         # 10^-9
 neoj test -e 1e-9      # 10^-9, written as the tolerance
@@ -394,7 +394,7 @@ have no additional effect.
 Set `test.error` to change the default used when `-e` has no argument. It
 accepts both forms as well:
 
-```toml
+```toml title="neoj.toml"
 [test]
 error = 9    # 10^-9, or 1e-9 for the same tolerance as a number
 ```
@@ -414,7 +414,7 @@ decides the verdict; `neoj` prints a warning when either mode is combined with i
 
 ## Run selected cases
 
-```bash
+```console
 neoj test -F sample-1 sample-3
 ```
 
@@ -426,7 +426,7 @@ match nothing are reported with the available cases.
 
 ## Show only the failing cases
 
-```bash
+```console
 neoj test -f
 ```
 
@@ -440,7 +440,7 @@ no visible effect on passing cases.
 When the samples do not cover a case you want to check, create one from the
 terminal:
 
-```bash
+```console
 neoj handmade
 ```
 
@@ -473,7 +473,7 @@ both blocks are complete. `neoj handmade --input` writes only the `.in` file. Se
 
 Set `test.cache = true` to reuse a build:
 
-```toml
+```toml title="neoj.toml"
 [test]
 cache = true
 

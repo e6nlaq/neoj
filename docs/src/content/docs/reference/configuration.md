@@ -49,7 +49,7 @@ on the command line to override it for one run. The file is not derived from
 
 An extra name that `neoj test` accepts instead of a source path:
 
-```toml
+```toml title="neoj.toml"
 [alias]
 main = "src/main.cpp"
 old = "archive/2019/a.cpp"
@@ -234,7 +234,7 @@ Interactor file used by `neoj test --interactive`. It is resolved from the
 project root and must be a plain path that exists. The section is only read when
 `--interactive` is passed, so a project without an interactor keeps working.
 
-```toml
+```toml title="neoj.toml"
 [test.interactor]
 source = "src/interactor.cpp"
 run = ["{outfile}", "{infile}"]
@@ -283,7 +283,7 @@ Checker file used by `neoj test --judge`. It is resolved from the project root
 and must be a plain path that exists. The section is only read when `--judge` is
 passed, so a project without a checker keeps working.
 
-```toml
+```toml title="neoj.toml"
 [test.judge]
 source = "src/checker.cpp"
 run = ["{outfile}", "{infile}"]
@@ -669,7 +669,7 @@ Write the submission text to `{outfile}`. When the command does not reference
 `{outfile}`, its standard output is submitted instead; either way, an empty
 result is an error. `--no-presubmit` skips the command for one run.
 
-```toml
+```toml title="neoj.toml"
 [languages.cpp]
 source = "src/**/*.cpp"
 compile = ["g++", "-std=c++23", "-O2", "-o", "{outfile}", "{source}"]
@@ -850,7 +850,7 @@ command.
 
 ## Example
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"

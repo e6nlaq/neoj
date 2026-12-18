@@ -21,7 +21,7 @@ form fields from the page's host.
 
 ## Install the userscript
 
-```sh
+```console
 neoj userscript install
 ```
 
@@ -31,7 +31,7 @@ manager can finish reading it. Approve the install in Tampermonkey or another
 userscript manager. When the download is seen, the command prints the settings
 to enable the bridge:
 
-```toml
+```toml title="neoj.toml"
 [submit]
 fallback = "userscript-clip"
 ```
@@ -52,7 +52,7 @@ submission starts: it opens the same install page in the browser, and the comman
 
 Set the fallback in the global or project `neoj.toml`:
 
-```toml
+```toml title="neoj.toml"
 [submit]
 fallback = "userscript-clip"
 browser_timeout = 120
@@ -121,7 +121,7 @@ The browser must be logged in to the target platform. This browser login is a se
 
 `neoj userscript print` writes the script to standard output:
 
-```sh
+```console
 neoj userscript print > neoj.user.js
 ```
 

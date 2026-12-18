@@ -5,7 +5,7 @@ description: "ソースコードをプレビューして提出先を確認し、
 
 import { Aside } from "@astrojs/starlight/components";
 
-```bash
+```console
 neoj submit
 neoj submit src/main.cpp
 neoj s                        # エイリアス
@@ -20,7 +20,7 @@ neoj submits                  # エイリアス
 
 `neoj.toml` を持つ初期化済みプロジェクト、ダウンロード済みの問題、および `neoj test` と同じ `[languages.<key>]` セクションが必要です。
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"
@@ -34,7 +34,7 @@ submit = { atcoder = "<id>" }
 
 `submit` は各プラットフォームと、その提出フォームで使われる言語 ID を対応付けます。キーが設定されていない場合、コマンドは利用可能な ID 一覧を表示して終了コード `1` で終了します。`neoj languages <platform>` を実行すればいつでも同じ一覧を確認でき、設定済みの ID には `*` が付き、`--filter` で絞り込むこともできます（プラットフォームを省略すると現在の問題が使われます）。適切な ID を `neoj.toml` に書くか、1 回の実行だけオプションで指定してください。
 
-```bash
+```console
 neoj languages atcoder --filter python
 neoj submit --platform-language <id>
 ```
@@ -43,7 +43,7 @@ Codeforces ではブラウザの提出フォームで使われている ID を�
 
 `neoj submit` はソースファイルをコンパイルしません。サンプルを確認してから提出したい場合は先に `neoj test` を実行するか、`neoj test --submit` で 2 つの手順をまとめて実行してください。
 
-```bash
+```console
 neoj test --submit
 neoj test -s
 ```
@@ -94,7 +94,7 @@ The source is 140.0 KiB (143,360 bytes), over the yukicoder limit of 128 KiB (13
 
 確認プロンプト、待機時間、ブラウザ起動の挙動は `[submit]` テーブルで設定できます。
 
-```toml
+```toml title="neoj.toml"
 [submit]
 confirm = true
 wait = 3
@@ -116,7 +116,7 @@ check_limit = true
 
 マクロ展開やコメント削除などの変換ステップが必要な言語では、言語設定に `presubmit` を記述できます。
 
-```toml
+```toml title="neoj.toml"
 [languages.cpp]
 source = "src/**/*.cpp"
 run = ["{outfile}"]
@@ -129,7 +129,7 @@ presubmit = ["python", "tools/expand.py", "{source}", "{outfile}"]
 
 ## blank ワークスペース
 
-```bash
+```console
 neoj d blank
 neoj d blank/scratch
 neoj submit
@@ -154,7 +154,7 @@ Copied the source to the clipboard for manual submission.
 
 ## 提出せずに確認する（ドライラン）
 
-```bash
+```console
 neoj submit --dry-run
 ```
 
@@ -166,7 +166,7 @@ AtCoder はコンテスト開催期間外の提出に Cloudflare/Turnstile を�
 
 こうしたプラットフォームでどう動くかは `submit.fallback` が決めます。yukicoder と ShareOJ は API で提出を受け付けるため、フォールバックは使われません。
 
-```toml
+```toml title="neoj.toml"
 [submit]
 fallback = "clip"  # デフォルト: 手動提出用にソースをコピー
 # fallback = "userscript"       # ユーザースクリプト経由で提出

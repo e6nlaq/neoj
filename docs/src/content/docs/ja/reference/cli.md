@@ -109,7 +109,7 @@ blank ワークスペースでは `Workspace: blank/<id>` と `Problem: (none)` 
 
 ターミナルからテストケースを 1 件読み込み、テストケースディレクトリに書き出します。
 
-```text
+```console
 $ neoj handmade
 Input (handmade-1.in)
   1 │ 1 2
@@ -134,7 +134,7 @@ Output (handmade-1.out)
 
 `generate.gen`（ジェネレータ）と `generate.naive`（愚直解）の 2 つのプログラムを組み合わせてランダムテストケースを生成します。どちらも `[languages.<key>]` から言語を判定してビルドされます。
 
-```text
+```console
 $ neoj generate
 ✔ Compiled judge/gen.ts (generate.gen) in 0.12 s.
 ✔ Compiled judge/naive.ts (generate.naive) in 0.10 s.
@@ -271,7 +271,7 @@ blank ワークスペース（`neoj download blank` または `neoj download bla
 
 ソースファイルの後ろに書かれたものはすべてプログラムへ渡されるため、`neoj` のオプションは前に書く必要があります。`--` を置くと `source.default` を使いつつ後続の引数をすべて転送できます。
 
-```bash
+```console
 neoj run src/main.cpp -x 1       # -x 1 はプログラムへ渡される
 neoj run -l cpp -- -x 1          # source.default + -x 1
 neoj run --silent src/main.cpp   # --silent は neoj が解釈

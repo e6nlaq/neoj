@@ -5,7 +5,7 @@ description: "プロジェクトのビルド設定を使って、自分で入力
 
 import { Aside } from "@astrojs/starlight/components";
 
-```bash
+```console
 neoj run
 neoj run src/main.cpp
 neoj r                        # エイリアス
@@ -17,7 +17,7 @@ neoj r                        # エイリアス
 
 `neoj test` と同じく、`neoj.toml` と `[languages.<key>]` セクションが必要です。
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"
@@ -34,7 +34,7 @@ run = ["{outfile}"]
 
 プログラムの標準入力・標準出力・標準エラー出力はターミナルに直接接続されます。`neoj` によるキャプチャ、装飾、省略は一切行われません。
 
-```bash
+```console
 neoj run
 1 2
 3
@@ -52,7 +52,7 @@ Compiled src/main.cpp (languages.cpp) in 412 ms.
 
 ソースファイル名の後ろに書いた引数はそのままプログラムへ転送されます。
 
-```bash
+```console
 neoj run src/main.cpp 5 7
 neoj run src/main.cpp --fast -x 1
 ```
@@ -61,7 +61,7 @@ neoj run src/main.cpp --fast -x 1
 
 そのため、`neoj` 自身のオプションはソースファイル名より前に記述する必要があります。
 
-```bash
+```console
 neoj run --cache src/main.cpp 5 7
 neoj run --silent src/main.cpp
 ```
@@ -70,7 +70,7 @@ neoj run --silent src/main.cpp
 
 `source.default` を使いつつ引数を渡したい場合は、引数の前に `--` を置きます。
 
-```bash
+```console
 neoj run -- 5 7
 neoj run -l cpp -- -x 1
 ```
@@ -81,12 +81,12 @@ neoj run -l cpp -- -x 1
 
 ソースの解決ルールは `neoj test` と完全に同じです。`[source]` 引数、`[alias]` 名、または `source.default` を使い、各言語の `source` glob と照合します。複数の言語に一致する場合は `-l` / `--language <key>` で指定してください。
 
-```toml
+```toml title="neoj.toml"
 [alias]
 main = "src/main.cpp"
 ```
 
-```bash
+```console
 neoj r main
 ```
 
@@ -96,13 +96,13 @@ neoj r main
 
 `--silent` を指定すると、コンパイル結果やキャッシュ再利用などの情報ログを隠せます。
 
-```bash
+```console
 neoj run --silent src/main.cpp
 ```
 
 設定ファイルで常時有効にすることもできます。
 
-```toml
+```toml title="neoj.toml"
 [run]
 silent = true
 ```
@@ -111,7 +111,7 @@ silent = true
 
 また、標準エラー出力がターミナルでない場合は自動的にログが非表示になります。リダイレクトやパイプで実行するときは追加オプションなしで静かに動作します。
 
-```bash
+```console
 neoj run > out.txt 2>&1
 ```
 

@@ -1,6 +1,6 @@
 ---
 title: "neoj のインストール"
-description: "npm または Bun から CLI をインストールするか、お使いのプラットフォーム向けのスタンドアロンバイナリをダウンロードします。"
+description: "npm、yarn、pnpm、または Bun から CLI をインストールするか、お使いのプラットフォーム向けのスタンドアロンバイナリをダウンロードします。"
 ---
 
 import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
@@ -13,14 +13,28 @@ import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
 
 <TabItem label="npm">
 
-```bash
+```console
 npm install -g @neoj/cli
+```
+
+</TabItem>
+<TabItem label="yarn">
+
+```console
+yarn global add @neoj/cli
+```
+
+</TabItem>
+<TabItem label="pnpm">
+
+```console
+pnpm add -g @neoj/cli
 ```
 
 </TabItem>
 <TabItem label="Bun">
 
-```bash
+```console
 bun add -g @neoj/cli
 ```
 
@@ -29,7 +43,7 @@ bun add -g @neoj/cli
 
 <Aside type="note">
 
-npm も Bun も `@neoj/cli` のインストールスクリプトは実行しません（そもそもパッケージにインストールスクリプトが含まれていません）。ランチャーがインストール先のツリーから `@neoj/cli-<platform>` を探してバイナリを実行するため、npm 12 以降のデフォルト設定や、スクリプトをブロックする Bun のデフォルト設定のまま動作します。
+npm、yarn、pnpm、Bun のいずれも `@neoj/cli` のインストールスクリプトは実行しません（そもそもパッケージにインストールスクリプトが含まれていません）。ランチャーがインストール先のツリーから `@neoj/cli-<platform>` を探してバイナリを実行するため、npm 12 以降、yarn、pnpm、Bun のいずれもデフォルト設定のまま動作します。
 
 </Aside>
 
@@ -45,7 +59,7 @@ Node.js の起動コストを省きたい場合は、各 [GitHub Release](https:
 
 お使いの環境に合ったアーカイブをダウンロードして展開し、実行権限を付与して `PATH` の通った場所に配置してください。
 
-```bash
+```console
 unzip neoj-<version>-linux-x64.zip
 chmod +x neoj-<version>-linux-x64/neoj
 mv neoj-<version>-linux-x64/neoj ~/bin/neoj
@@ -55,7 +69,7 @@ mv neoj-<version>-linux-x64/neoj ~/bin/neoj
 
 バイナリが未署名のため、初回実行時に Gatekeeper によってブロックされる場合があります。必要に応じて隔離属性（quarantine）を削除してください。
 
-```bash
+```console
 xattr -d com.apple.quarantine ~/bin/neoj
 ```
 
@@ -83,7 +97,7 @@ Linux バイナリは glibc にリンクされています。Alpine Linux やそ
 
 ## インストールの確認
 
-```bash
+```console
 neoj --help
 ```
 

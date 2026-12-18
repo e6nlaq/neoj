@@ -26,8 +26,14 @@ consistent interface across contest platforms.
 
 ## Install
 
-```bash
+```console
 npm install -g @neoj/cli
+# or
+yarn global add @neoj/cli
+# or
+pnpm add -g @neoj/cli
+# or
+bun add -g @neoj/cli
 ```
 
 See [Install neoj](https://e6nlaq.github.io/neoj/start/install/) for

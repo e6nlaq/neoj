@@ -23,7 +23,7 @@ import { Aside, Steps } from "@astrojs/starlight/components";
 
 ### リポジトリのセットアップ
 
-```bash
+```console
 bun install
 bun run hooks
 ```
@@ -32,7 +32,7 @@ bun run hooks
 
 ### チェックの実行
 
-```bash
+```console
 bun test           # ユニットテスト
 bun run format     # コードのフォーマット
 bun run lint       # Oxlint による lint
@@ -64,7 +64,7 @@ pre-commit フックはフォーマット・lint・型チェックを実行し�
 
 trusted publishing はパッケージが存在しないと設定できないため、`@neoj/api` とプラットフォームパッケージの初回公開はメンテナが行います。先にコンパイル済みバイナリを `packages/cli-<platform>/` へコピーし、ラッパー以外のすべてを公開してください。
 
-```bash
+```console
 for package in cli-linux-x64 cli-linux-arm64 cli-darwin-x64 cli-darwin-arm64 cli-win32-x64 api; do
     (cd "packages/$package" && npm publish --access public)
 done

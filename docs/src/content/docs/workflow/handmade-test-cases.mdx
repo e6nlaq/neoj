@@ -5,7 +5,7 @@ description: "Add a test case with only an input file, or with an expected outpu
 
 import { Aside } from "@astrojs/starlight/components";
 
-```bash
+```console
 neoj handmade
 neoj h          # alias
 neoj handmade --input   # only the .in file
@@ -17,7 +17,7 @@ not cover a case you want to check.
 
 ## Enter the case
 
-```text
+```console
 $ neoj handmade
 Input (handmade-1.in)
   1 │ 1 2
@@ -48,7 +48,7 @@ The command needs an interactive terminal; piping input into it is rejected.
 `-i`/`--input` reads the input block and writes only the `.in` file, without
 asking for the expected output:
 
-```text
+```console
 $ neoj handmade --input
 Input (handmade-1.in)
   1 │ 1 2
@@ -65,7 +65,7 @@ case without an `.out` file as unjudged until the output is added.
 The files live in the same directory as the samples, so the next run picks them
 up:
 
-```bash
+```console
 neoj test
 neoj test -F handmade-1     # only the handmade case
 ```
@@ -75,7 +75,7 @@ neoj test -F handmade-1     # only the handmade case
 `handmade.filename` sets the base name. It must contain exactly one `{}`, which
 is replaced by the case number:
 
-```toml
+```toml title="neoj.toml"
 [handmade]
 filename = "handmade-{}"
 ```

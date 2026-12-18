@@ -18,7 +18,7 @@ https://raw.githubusercontent.com/e6nlaq/neoj/main/schema/neoj.schema.json
 1. [Even Better TOML](https://marketplace.visualstudio.com/items?itemName=tamasfe.even-better-toml) をインストールしてください。Taplo による TOML サポートが追加され、`#:schema` ディレクティブが使えるようになります。
 2. `neoj init` はプロジェクトの `neoj.toml` の 1 行目にこのディレクティブを自動で書き込みます。以前に作成したプロジェクトの場合は、ファイルの先頭に手動で追加してください。
 
-    ```toml
+    ```toml title="neoj.toml"
     #:schema https://raw.githubusercontent.com/e6nlaq/neoj/main/schema/neoj.schema.json
     ```
 
@@ -30,7 +30,7 @@ https://raw.githubusercontent.com/e6nlaq/neoj/main/schema/neoj.schema.json
 
 `neoj` は `~/.neoj.toml` を自動生成しません。ファイルを作成するときに同じ 1 行目を追加してください。
 
-```toml
+```toml title="~/.neoj.toml"
 #:schema https://raw.githubusercontent.com/e6nlaq/neoj/main/schema/neoj.schema.json
 
 [login]
@@ -47,7 +47,7 @@ open_browser = false
 
 スキーマのコピーをローカルに保存し、ディレクティブでそのパスを指定できます。相対パスは TOML ファイルからの相対位置として解決されます。
 
-```toml
+```toml title="neoj.toml"
 #:schema ./path/to/neoj.schema.json
 ```
 

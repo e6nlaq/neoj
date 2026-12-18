@@ -25,7 +25,7 @@ https://raw.githubusercontent.com/e6nlaq/neoj/main/schema/neoj.schema.json
    `neoj.toml`. For a project created earlier, add the line yourself at the
    very top of the file:
 
-    ```toml
+    ```toml title="neoj.toml"
     #:schema https://raw.githubusercontent.com/e6nlaq/neoj/main/schema/neoj.schema.json
     ```
 
@@ -39,7 +39,7 @@ one. No extension setting is needed.
 `neoj` does not create `~/.neoj.toml`. Add the same first line when you create
 the file:
 
-```toml
+```toml title="~/.neoj.toml"
 #:schema https://raw.githubusercontent.com/e6nlaq/neoj/main/schema/neoj.schema.json
 
 [login]
@@ -58,7 +58,7 @@ server reads it, including Zed, Helix, and Neovim with a Taplo language server.
 Keep a copy of the schema and point the directive at it. Relative paths are
 resolved from the TOML file:
 
-```toml
+```toml title="neoj.toml"
 #:schema ./path/to/neoj.schema.json
 ```
 

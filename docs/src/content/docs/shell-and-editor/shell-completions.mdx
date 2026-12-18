@@ -9,7 +9,7 @@ import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
 The script is written to standard output, so you install it wherever your shell
 reads its configuration.
 
-```bash
+```console
 neoj completions <shell>
 neoj completion <shell>   # alias
 ```
@@ -23,7 +23,7 @@ script after upgrading `neoj` so that new commands and options appear.
 
 Add this line to `~/.bashrc`:
 
-```bash
+```console
 eval "$(neoj completions bash)"
 ```
 
@@ -35,13 +35,13 @@ and value names appear.
 
 Load `compinit` first, then add this line to `~/.zshrc`:
 
-```zsh
+```console
 eval "$(neoj completions zsh)"
 ```
 
 You can also install the script into a directory on `fpath`:
 
-```zsh
+```console
 neoj completions zsh > "${fpath[1]}/_neoj"
 ```
 
@@ -53,7 +53,7 @@ methods. Run `compinit` again after writing the file.
 
 Write the script to Fish's completions directory:
 
-```fish
+```console
 neoj completions fish > ~/.config/fish/completions/neoj.fish
 ```
 
@@ -65,7 +65,7 @@ is needed.
 
 Add this line to your `$PROFILE`:
 
-```powershell
+```console
 neoj completions powershell | Out-String | Invoke-Expression
 ```
 

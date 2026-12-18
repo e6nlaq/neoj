@@ -5,7 +5,7 @@ description: "Preview the source, confirm the destination, and submit with a sav
 
 import { Aside } from "@astrojs/starlight/components";
 
-```bash
+```console
 neoj submit
 neoj submit src/main.cpp
 neoj s                        # alias
@@ -26,7 +26,7 @@ submission instead. See [Blank workspaces](#blank-workspaces).
 You need an initialized project with `neoj.toml`, a downloaded problem, and the
 same `[languages.<key>]` section that `neoj test` uses:
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"
@@ -45,7 +45,7 @@ already configured with `*`, and accepts `--filter` to narrow the table; omit
 the platform to use the current problem. Copy the right ID into `neoj.toml`, or
 pass it for one run:
 
-```bash
+```console
 neoj languages atcoder --filter python
 neoj submit --platform-language <id>
 ```
@@ -56,7 +56,7 @@ page shows.
 `neoj submit` does not compile the file. Run `neoj test` first when you want to
 check the samples, or combine both steps with `neoj test --submit`:
 
-```bash
+```console
 neoj test --submit
 neoj test -s
 ```
@@ -123,7 +123,7 @@ the `[submit]` table to stop checking. Each run that skips the check says so.
 The confirmation prompt, the wait, and the browser behavior come from the
 `[submit]` table:
 
-```toml
+```toml title="neoj.toml"
 [submit]
 confirm = true
 wait = 3
@@ -151,7 +151,7 @@ See [Log in, check status, and log out](../../accounts/log-in-and-out/).
 Some languages need a conversion step, such as expanding macros or stripping
 comments. Configure `presubmit` on the language:
 
-```toml
+```toml title="neoj.toml"
 [languages.cpp]
 source = "src/**/*.cpp"
 run = ["{outfile}"]
@@ -173,7 +173,7 @@ by default) stops the submission with its standard error. Use
 
 ## Blank workspaces
 
-```bash
+```console
 neoj d blank
 neoj d blank/scratch
 neoj submit
@@ -206,7 +206,7 @@ platform. `--language` and `--no-presubmit` still work. The presubmit environmen
 
 ## Check without submitting
 
-```bash
+```console
 neoj submit --dry-run
 ```
 
@@ -225,7 +225,7 @@ with a redirect to `/`, so `neoj submit` never posts to it directly.
 `submit.fallback` decides what happens on those platforms. yukicoder and ShareOJ
 accept submissions through their APIs, so the fallback never applies to them.
 
-```toml
+```toml title="neoj.toml"
 [submit]
 fallback = "clip"  # default: copy the source for a manual browser submission
 # fallback = "userscript"       # submit through the neoj userscript

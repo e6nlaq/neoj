@@ -20,7 +20,7 @@ TypeScript sources directly; Node.js consumers load the compiled ESM build.
 
 ## Install and entry points
 
-```bash
+```console
 npm install @neoj/api
 ```
 

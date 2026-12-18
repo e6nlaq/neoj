@@ -5,7 +5,7 @@ description: "解答を一度コンパイルし、すべてのサンプルテス
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-```bash
+```console
 neoj test
 neoj test src/main.cpp
 neoj t                       # エイリアス
@@ -17,7 +17,7 @@ neoj t                       # エイリアス
 
 このコマンドには `neoj.toml`、`[languages.<key>]` セクション、およびテストケースディレクトリ内に 1 つ以上の `*.in` ファイルが必要です（インタラクティブモードでは `*.in` ファイルがなくても 1 セッション実行できます）。まずサンプルをダウンロードしてください。
 
-```bash
+```console
 neoj init
 neoj d https://atcoder.jp/contests/abc300/tasks/abc300_a
 ```
@@ -26,7 +26,7 @@ neoj d https://atcoder.jp/contests/abc300/tasks/abc300_a
 
 各 `[languages.<key>]` セクションで 1 つの言語を定義します。`<key>` には任意の名前を付けられ、`neoj` はメッセージ表示やキャッシュエントリの識別にその名前を使用します。
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"
@@ -59,7 +59,7 @@ run = ["{outfile}"]
 
 `neoj test` は `[source]` 引数が渡されていればそれを、省略されていれば `source.default` を使用します。指定パスはプロジェクト内に存在するファイルである必要があり、ここで glob は使えません。その後、すべての言語の `source` glob と照合され、ちょうど 1 つの言語に一致する必要があります。複数の言語に一致する場合は `--language` を指定してください。
 
-```bash
+```console
 neoj test --language cpp
 ```
 
@@ -67,13 +67,13 @@ neoj test --language cpp
 
 `[alias]` に短い名前を登録しておくと、パスの代わりにその名前を渡せます。
 
-```toml
+```toml title="neoj.toml"
 [alias]
 main = "src/main.cpp"
 old = "archive/2019/a.cpp"
 ```
 
-```bash
+```console
 neoj test main     # src/main.cpp をビルド
 neoj t old         # archive/2019/a.cpp をビルド
 ```
@@ -141,7 +141,7 @@ neoj t old         # archive/2019/a.cpp をビルド
 
 お使いのターミナルに合わせて `test.diff_background` を設定すると、差分のある行全体にも見やすい背景色が付きます。
 
-```toml
+```toml title="neoj.toml"
 [test]
 diff_background = "dark"   # "dark"、"light"、または "none"（デフォルト）
 ```
@@ -164,7 +164,7 @@ solution stdout   ──▶ interactor stdin
 
 `neoj.toml` にインタラクタを設定します。
 
-```toml
+```toml title="neoj.toml"
 [test.interactor]
 source = "src/interactor.cpp"
 run = ["{outfile}", "{infile}"]
@@ -210,7 +210,7 @@ solution stdout   ──▶ checker stdin
 
 `neoj.toml` にチェッカーを設定します。
 
-```toml
+```toml title="neoj.toml"
 [test.judge]
 source = "src/checker.cpp"
 run = ["{outfile}", "{infile}"]
@@ -244,7 +244,7 @@ run = ["{outfile}", "{infile}"]
 
 `test.display_lines`（デフォルト `30`）を超えるブロックは `… N more line(s)` で省略されるため、1 つの大きなケースでレポートが埋め尽くされるのを防げます。例外として、差分比較テーブルは常に全行を表示します。この制限は入力、プログラム出力、および通過ケースの `-v` テーブルに適用されます。
 
-```toml
+```toml title="neoj.toml"
 [test]
 show_line_numbers = true
 display_lines = 30
@@ -262,7 +262,7 @@ display_lines = 30
 
 色付けや省略を行わずそのまま出力され、1 バイト以上出力があった場合にのみ表示されます。表示条件は `test.show_stderr` で変更できます。
 
-```toml
+```toml title="neoj.toml"
 [test]
 show_stderr = "failure"   # "always"（デフォルト）、"failure"、または "never"
 ```
@@ -277,7 +277,7 @@ show_stderr = "failure"   # "always"（デフォルト）、"failure"、また�
 
 次の 2 つのオプションで、その実行だけ比較ルールを緩められます。
 
-```bash
+```console
 neoj test -S    # 各行末の空白を無視する
 neoj test -N    # 出力末尾の改行を無視する
 ```
@@ -288,7 +288,7 @@ neoj test -N    # 出力末尾の改行を無視する
 
 わずかな数値誤差が許容される問題では `-e` を指定します。誤差許容判定が有効になり、引数で許容幅を指定できます。引数は指数または許容誤差そのもののどちらでも書け、以下の 2 つは同じ意味になります。
 
-```bash
+```console
 neoj test -e           # 10^-6（デフォルト）
 neoj test -e 9         # 10^-9
 neoj test -e 1e-9      # 10^-9（許容誤差そのものを指定）
@@ -308,7 +308,7 @@ neoj test -e 1e-9      # 10^-9（許容誤差そのものを指定）
 
 `-e` に引数を渡さなかったときのデフォルト値を変えるには `test.error` を設定します。こちらも両方の書式が使えます。
 
-```toml
+```toml title="neoj.toml"
 [test]
 error = 9    # 10^-9（数値として 1e-9 と書いても同じ）
 ```
@@ -327,7 +327,7 @@ error = 9    # 10^-9（数値として 1e-9 と書いても同じ）
 
 ## 指定したケースだけ実行する
 
-```bash
+```console
 neoj test -F sample-1 sample-3
 ```
 
@@ -335,7 +335,7 @@ neoj test -F sample-1 sample-3
 
 ## 失敗したケースだけ表示する
 
-```bash
+```console
 neoj test -f
 ```
 
@@ -345,7 +345,7 @@ neoj test -f
 
 サンプルだけでは確認しきれないケースを試したいときは、ターミナルから直接作成できます。
 
-```bash
+```console
 neoj handmade
 ```
 
@@ -362,7 +362,7 @@ neoj handmade
 
 `test.cache = true` を設定すると、ビルド結果を再利用できます。
 
-```toml
+```toml title="neoj.toml"
 [test]
 cache = true
 

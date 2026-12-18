@@ -7,7 +7,7 @@ import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
 
 `neoj` は bash、zsh、fish、PowerShell 向けの静的補完スクリプトを出力します。スクリプトは標準出力に書き出されるため、お使いのシェルの設定場所に合わせて読み込んでください。
 
-```bash
+```console
 neoj completions <shell>
 neoj completion <shell>   # エイリアス
 ```
@@ -20,7 +20,7 @@ neoj completion <shell>   # エイリアス
 
 `~/.bashrc` に次の行を追加します。
 
-```bash
+```console
 eval "$(neoj completions bash)"
 ```
 
@@ -31,13 +31,13 @@ Bash は補完候補の横に説明を表示できないため、コマンド名
 
 先に `compinit` を読み込んだうえで、`~/.zshrc` に次の行を追加します。
 
-```zsh
+```console
 eval "$(neoj completions zsh)"
 ```
 
 `fpath` 上のディレクトリにスクリプトを配置することもできます。
 
-```zsh
+```console
 neoj completions zsh > "${fpath[1]}/_neoj"
 ```
 
@@ -48,7 +48,7 @@ neoj completions zsh > "${fpath[1]}/_neoj"
 
 Fish の補完ディレクトリにスクリプトを書き出します。
 
-```fish
+```console
 neoj completions fish > ~/.config/fish/completions/neoj.fish
 ```
 
@@ -59,7 +59,7 @@ Fish はこのディレクトリ内のファイルを自動的に読み込むた
 
 `$PROFILE` に次の行を追加してください。
 
-```powershell
+```console
 neoj completions powershell | Out-String | Invoke-Expression
 ```
 

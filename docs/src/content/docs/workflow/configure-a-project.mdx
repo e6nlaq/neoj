@@ -17,7 +17,7 @@ project-only; setting either in the global file is an error.
 
 ## Control the browser during login
 
-```toml
+```toml title="neoj.toml"
 [login]
 open_browser = true
 ```
@@ -28,7 +28,7 @@ are printed either way, so set it to `false` on headless or SSH sessions.
 
 ## Change the test folder or file names
 
-```toml
+```toml title="neoj.toml"
 [testcase]
 folder = "test"
 filename = "sample-{}"
@@ -52,7 +52,7 @@ Relative folders are resolved from the directory containing the nearest project
 
 ## Print samples after downloading
 
-```toml
+```toml title="neoj.toml"
 [download]
 show_sample = true
 ```
@@ -62,7 +62,7 @@ successfully.
 
 ## Stash work when switching problems
 
-```toml
+```toml title="neoj.toml"
 [stash]
 auto_stash = true
 auto_apply = true
@@ -80,7 +80,7 @@ stash. See [Stash and restore work per problem](../stash-and-restore/).
 
 ## Set the default source file
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"
@@ -93,7 +93,7 @@ keys are project-only, and no default file is derived when `default` is unset.
 
 ## Apply a template
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"

@@ -9,7 +9,7 @@ import { Aside, Steps, Tabs, TabItem } from "@astrojs/starlight/components";
 
 ## AtCoder にログインする
 
-```bash
+```console
 neoj login atcoder
 ```
 
@@ -23,7 +23,7 @@ neoj login atcoder
 
 ## Codeforces にログインする
 
-```bash
+```console
 neoj login codeforces
 ```
 
@@ -47,7 +47,7 @@ Codeforces にはログイン API がないため、`neoj` はこれらのブラ
 
 ## ShareOJ にログインする
 
-```bash
+```console
 neoj login shareoj
 neoj login shareoj --method password
 ```
@@ -79,7 +79,7 @@ Google アカウントで作成したアカウントは、先に ShareOJ の Web
 
 デフォルトの方式では、提出と現在のユーザー確認のみに権限が限定された CLI トークンを使用します。有効期限は 24 時間です。
 
-```bash
+```console
 neoj login yukicoder
 ```
 
@@ -96,7 +96,7 @@ SSH 接続中などでブラウザを開けない場合は、表示された URL
 </TabItem>
 <TabItem label="API キー">
 
-```bash
+```console
 neoj login yukicoder --method api-key
 ```
 
@@ -117,7 +117,7 @@ yukicoder のプロフィールページから API キーをコピーして貼�
 
 ## ログイン状態を確認する
 
-```bash
+```console
 neoj status
 ```
 
@@ -125,7 +125,7 @@ neoj status
 
 ネットワーク通信を行わずに確認したい場合は `--offline` を付けます。
 
-```bash
+```console
 neoj status --offline
 ```
 
@@ -140,13 +140,13 @@ neoj status --offline
 
 特定のプラットフォームからログアウトする：
 
-```bash
+```console
 neoj logout --service atcoder
 ```
 
 認証情報を保存しているすべてのプラットフォームからログアウトする：
 
-```bash
+```console
 neoj logout
 ```
 

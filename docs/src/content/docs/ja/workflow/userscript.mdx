@@ -20,7 +20,7 @@ neoj は Turnstile を解読・再利用・回避しません。
 
 ## ユーザースクリプトを導入する
 
-```sh
+```console
 neoj userscript install
 ```
 
@@ -28,7 +28,7 @@ neoj userscript install
 ダウンロードを検知したあとも、ユーザースクリプトマネージャーが読み終えるためにしばらくサーバーを維持します。
 Tampermonkey などのユーザースクリプトマネージャーで導入を承認すると、コマンドがブラウザ連携を有効にする設定を表示します。
 
-```toml
+```toml title="neoj.toml"
 [submit]
 fallback = "userscript-clip"
 ```
@@ -48,7 +48,7 @@ CLI とユーザースクリプトは同時にリリースされ、同じバー�
 
 グローバルまたはプロジェクトの `neoj.toml` に、ブラウザ連携のフォールバックを設定します。
 
-```toml
+```toml title="neoj.toml"
 [submit]
 fallback = "userscript-clip"
 browser_timeout = 120
@@ -98,7 +98,7 @@ Codeforces は CLI が POST しないため、常にフォールバックが動�
 
 `neoj userscript print` はスクリプトを標準出力へ書き出します。
 
-```sh
+```console
 neoj userscript print > neoj.user.js
 ```
 

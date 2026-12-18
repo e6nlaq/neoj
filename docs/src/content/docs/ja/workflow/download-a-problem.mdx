@@ -5,14 +5,14 @@ description: "問題 URL からサンプルと問題文を取得する、また�
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-```bash
+```console
 neoj download <url>
 neoj d <url>          # エイリアス
 ```
 
 Aizu Online Judge、AtCoder、Codeforces、ShareOJ、または yukicoder の問題 URL を受け取り、設定されたテストケースディレクトリをその問題のサンプルで置き換えます。また、`blank` および `blank/<id>` を指定すると、プラットフォームに接続せず空のワークスペースを開始できます。
 
-```bash
+```console
 neoj d https://atcoder.jp/contests/abc300/tasks/abc300_a
 neoj d https://yukicoder.me/problems/no/480
 neoj d https://onlinejudge.u-aizu.ac.jp/courses/lesson/1/ALDS1/1/ALDS1_1_A
@@ -33,7 +33,7 @@ ShareOJ では、アドレスバーに表示される 22 文字の ID を使っ�
 
 ## コンテストから問題を選ぶ
 
-```bash
+```console
 neoj contest https://atcoder.jp/contests/abc300
 neoj c https://codeforces.com/contest/1900
 neoj c https://yukicoder.me/contests/500
@@ -55,7 +55,7 @@ AtCoder Problems のバーチャルコンテストは、アドレスバーに表
 
 ## 問題なしで開始する
 
-```bash
+```console
 neoj d blank
 neoj d blank/scratch
 ```

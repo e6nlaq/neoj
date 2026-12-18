@@ -16,7 +16,7 @@ import { Aside } from "@astrojs/starlight/components";
 
 2 つのソースファイルを `neoj.toml` に登録します。
 
-```toml
+```toml title="neoj.toml"
 [generate]
 gen = "judge/gen.cpp"
 naive = "judge/naive.cpp"
@@ -24,7 +24,7 @@ naive = "judge/naive.cpp"
 
 ジェネレータには**第 1 引数としてケース番号**が渡されるため、問題のあるケースをいつでも再現できます。たとえば `random-7` で不具合が見つかったら `judge/gen.cpp 7` で同じ入力を再生成できます。一般的なジェネレータはシードを読み取り、乱数生成器を初期化して 1 つの入力を出力します。
 
-```cpp
+```cpp title="judge/gen.cpp"
 // judge/gen.cpp
 #include <iostream>
 #include <random>
@@ -39,7 +39,7 @@ int main(int argc, char* argv[]) {
 
 ## ケースを生成する
 
-```text
+```console
 $ neoj generate
 ✔ Created 2 test case(s): random-1, random-2.
 ```
@@ -56,7 +56,7 @@ $ neoj generate
 
 `--stress` を指定すると 3 つ目のプログラム（**ストレステスト対象の解答**）を追加でき、生成されたすべての入力がその解答にも渡されます。出力を愚直解の出力と比較し、**結果が食い違ったケースだけを保存**します。
 
-```text
+```console
 $ neoj generate --stress judge/stress.cpp
 ✔ Created 2 test case(s): random-2, random-4. Tried 4 candidate(s).
 ```

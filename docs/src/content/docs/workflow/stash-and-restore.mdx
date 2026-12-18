@@ -17,7 +17,7 @@ not committed by default.
 
 ## Commands
 
-```bash
+```console
 neoj stash            # same as: neoj stash save
 neoj stash save
 neoj stash list
@@ -46,7 +46,7 @@ an error when no problem is recorded or when the current problem has no stash.
 `neoj d blank/<id>` creates an empty workspace with the stash id `blank/<id>`, so
 you can keep scratch work that does not belong to a downloaded problem:
 
-```bash
+```console
 neoj d blank/scratch
 # edit source.folder and add handmade tests
 neoj stash save                 # saved as "blank/scratch"
@@ -72,7 +72,7 @@ pass `--force`.
 
 Set `stash.expire_days` to remove old stashes automatically:
 
-```toml
+```toml title="neoj.toml"
 [stash]
 expire_days = 14
 ```
@@ -96,7 +96,7 @@ existing. Expiration uses the current setting and each stash's save time, so low
 
 A stash saves exactly the files that `stash.include` matches. The default is:
 
-```toml
+```toml title="neoj.toml"
 [stash]
 include = ["src/**/*", "judge/**/*", "test/**/*"]
 ```
@@ -151,7 +151,7 @@ is kept until you run `pop`, `drop`, or `clear`.
 
 ## Automate it
 
-```toml
+```toml title="neoj.toml"
 [stash]
 auto_stash = true
 auto_apply = true

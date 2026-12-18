@@ -30,7 +30,7 @@ problem.
 
 ### Set up the repository
 
-```bash
+```console
 bun install
 bun run hooks
 ```
@@ -41,7 +41,7 @@ install scripts, so npm and Bun do not run anything when someone installs
 
 ### Run the checks
 
-```bash
+```console
 bun test           # unit tests
 bun run format     # format the code
 bun run lint       # lint with Oxlint
@@ -105,7 +105,7 @@ publish of `@neoj/api` and the platform packages is done by a maintainer. Copy
 the compiled binaries into `packages/cli-<platform>/` first, then publish
 everything except the wrapper:
 
-```bash
+```console
 for package in cli-linux-x64 cli-linux-arm64 cli-darwin-x64 cli-darwin-arm64 cli-win32-x64 api; do
     (cd "packages/$package" && npm publish --access public)
 done

@@ -5,7 +5,7 @@ description: "Download the samples and statement for a problem URL, or start an 
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-```bash
+```console
 neoj download <url>
 neoj d <url>          # alias
 ```
@@ -15,7 +15,7 @@ yukicoder problem URL and replaces the configured test-case directory with the
 problem's samples. It also accepts `blank` and `blank/<id>`, which start an
 empty workspace without contacting a platform.
 
-```bash
+```console
 neoj d https://atcoder.jp/contests/abc300/tasks/abc300_a
 neoj d https://yukicoder.me/problems/no/480
 neoj d https://onlinejudge.u-aizu.ac.jp/courses/lesson/1/ALDS1/1/ALDS1_1_A
@@ -65,7 +65,7 @@ hides its ID from anonymous viewers.
 
 ## Choose a problem from a contest
 
-```bash
+```console
 neoj contest https://atcoder.jp/contests/abc300
 neoj c https://codeforces.com/contest/1900
 neoj c https://yukicoder.me/contests/500
@@ -112,7 +112,7 @@ directly with `neoj download <url>`.
 
 ## Start without a problem
 
-```bash
+```console
 neoj d blank
 neoj d blank/scratch
 ```

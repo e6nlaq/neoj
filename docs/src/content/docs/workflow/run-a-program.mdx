@@ -5,7 +5,7 @@ description: "Run a solution against input you supply, with the project's build 
 
 import { Aside } from "@astrojs/starlight/components";
 
-```bash
+```console
 neoj run
 neoj run src/main.cpp
 neoj r                        # alias
@@ -20,7 +20,7 @@ the quick way to try a program by hand or to pass your own arguments.
 You need a project with a `neoj.toml` and a `[languages.<key>]` section; the
 same one `neoj test` uses:
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"
@@ -39,7 +39,7 @@ exist, and it never opens an `.in` or `.out` file.
 The program's standard input, output, and error are connected directly to your
 terminal. neoj does not capture, decorate, or truncate them:
 
-```bash
+```console
 neoj run
 1 2
 3
@@ -59,7 +59,7 @@ Compiled src/main.cpp (languages.cpp) in 412 ms.
 
 Everything after the source file is forwarded verbatim:
 
-```bash
+```console
 neoj run src/main.cpp 5 7
 neoj run src/main.cpp --fast -x 1
 ```
@@ -68,7 +68,7 @@ neoj run src/main.cpp --fast -x 1
 
 neoj options must therefore come before the source file:
 
-```bash
+```console
 neoj run --cache src/main.cpp 5 7
 neoj run --silent src/main.cpp
 ```
@@ -77,7 +77,7 @@ neoj run --silent src/main.cpp
 
 To use `source.default` and still pass arguments, put `--` before them:
 
-```bash
+```console
 neoj run -- 5 7
 neoj run -l cpp -- -x 1
 ```
@@ -91,12 +91,12 @@ The source is resolved exactly like `neoj test`: the `[source]` argument, an
 `[alias]` name, or `source.default`, matched against the language `source` globs.
 `-l`, `--language <key>` selects the language when several match.
 
-```toml
+```toml title="neoj.toml"
 [alias]
 main = "src/main.cpp"
 ```
 
-```bash
+```console
 neoj r main
 ```
 
@@ -108,13 +108,13 @@ resolution rules.
 `--silent` hides informational logs such as the compile result and the cache
 reuse line:
 
-```bash
+```console
 neoj run --silent src/main.cpp
 ```
 
 Set it permanently in the configuration:
 
-```toml
+```toml title="neoj.toml"
 [run]
 silent = true
 ```
@@ -125,7 +125,7 @@ missing source file are always printed.
 The logs are also hidden automatically when standard error is not a terminal. A
 redirected or piped run stays quiet without any extra flag:
 
-```bash
+```console
 neoj run > out.txt 2>&1
 ```
 

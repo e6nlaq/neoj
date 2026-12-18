@@ -11,7 +11,7 @@ description: "CLI をインストールせずに @neoj/api から同じプラッ
 
 ## インストールとエントリーポイント
 
-```bash
+```console
 npm install @neoj/api
 ```
 

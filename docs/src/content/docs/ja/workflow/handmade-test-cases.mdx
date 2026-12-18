@@ -5,7 +5,7 @@ description: "入力ファイルのみ、または期待出力も含めたテス
 
 import { Aside } from "@astrojs/starlight/components";
 
-```bash
+```console
 neoj handmade
 neoj h                  # エイリアス
 neoj handmade --input   # .in ファイルのみ作成
@@ -15,7 +15,7 @@ neoj handmade --input   # .in ファイルのみ作成
 
 ## テストケースを入力する
 
-```text
+```console
 $ neoj handmade
 Input (handmade-1.in)
   1 │ 1 2
@@ -38,7 +38,7 @@ Output (handmade-1.out)
 
 `-i` / `--input` を指定すると入力ブロックのみを読み取り、期待出力を聞かずに `.in` ファイルだけを作成します。
 
-```text
+```console
 $ neoj handmade --input
 Input (handmade-1.in)
   1 │ 1 2
@@ -52,7 +52,7 @@ Input (handmade-1.in)
 
 ファイルはサンプルと同じディレクトリに保存されるため、次回のテスト実行で自動的に対象に含まれます。
 
-```bash
+```console
 neoj test
 neoj test -F handmade-1     # 手動テストケースだけ実行
 ```
@@ -61,7 +61,7 @@ neoj test -F handmade-1     # 手動テストケースだけ実行
 
 ベース名は `handmade.filename` で設定します。`{}` をちょうど 1 つ含める必要があり、そこがケース番号に置換されます。
 
-```toml
+```toml title="neoj.toml"
 [handmade]
 filename = "handmade-{}"
 ```

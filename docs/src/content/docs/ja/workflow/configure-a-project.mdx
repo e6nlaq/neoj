@@ -16,7 +16,7 @@ import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
 
 ## ログイン時のブラウザ起動を制御する
 
-```toml
+```toml title="neoj.toml"
 [login]
 open_browser = true
 ```
@@ -25,7 +25,7 @@ yukicoder の CLI トークンデバイスフローの挙動を制御します�
 
 ## テストフォルダやファイル名を変更する
 
-```toml
+```toml title="neoj.toml"
 [testcase]
 folder = "test"
 filename = "sample-{}"
@@ -43,7 +43,7 @@ filename = "handmade-{}"
 
 ## ダウンロード後にサンプルを表示する
 
-```toml
+```toml title="neoj.toml"
 [download]
 show_sample = true
 ```
@@ -52,7 +52,7 @@ show_sample = true
 
 ## 問題切り替え時に作業内容をスタッシュする
 
-```toml
+```toml title="neoj.toml"
 [stash]
 auto_stash = true
 auto_apply = true
@@ -64,7 +64,7 @@ include = ["src/**/*", "judge/**/*", "test/**/*"]
 
 ## デフォルトのソースファイルを設定する
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"
@@ -74,7 +74,7 @@ default = "src/main.cpp"
 
 ## テンプレートを適用する
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"

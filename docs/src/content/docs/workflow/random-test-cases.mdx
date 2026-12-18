@@ -19,7 +19,7 @@ combined freely.
 
 Add the two sources to `neoj.toml`:
 
-```toml
+```toml title="neoj.toml"
 [generate]
 gen = "judge/gen.cpp"
 naive = "judge/naive.cpp"
@@ -30,7 +30,7 @@ bad case reproducible: if `random-7` is broken, `judge/gen.cpp 7` produces it
 again. A typical generator reads the seed, seeds its random engine, and prints
 one input:
 
-```cpp
+```cpp title="judge/gen.cpp"
 // judge/gen.cpp
 #include <iostream>
 #include <random>
@@ -46,7 +46,7 @@ output. It can be intentionally slow or simple; correctness matters, not speed.
 
 ## Create cases
 
-```text
+```console
 $ neoj generate
 ✔ Created 2 test case(s): random-1, random-2.
 ```
@@ -74,7 +74,7 @@ solution on the new cases.
 generated input. Its output is compared with the naive solution's output, and
 only the cases whose outputs differ are written:
 
-```text
+```console
 $ neoj generate --stress judge/stress.cpp
 ✔ Created 2 test case(s): random-2, random-4. Tried 4 candidate(s).
 ```
