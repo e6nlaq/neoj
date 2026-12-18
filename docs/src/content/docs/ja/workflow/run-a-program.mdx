@@ -40,7 +40,7 @@ neoj run
 3
 ```
 
-対話的なプログラム、カラー出力、Ctrl-C の挙動も、自分で直接プログラムを起動した場合と同じです。時間制限・メモリ制限・出力サイズ上限はありません（コンパイラの診断出力のみ 32 MiB の上限があります）。
+対話的なプログラム、カラー出力、Ctrl-C の挙動も、自分で直接プログラムを起動した場合と同じです。時間制限・メモリ制限・出力サイズ上限はありません。[^compiler-diagnostics]
 
 `neoj` 自身のログは標準エラー出力に出されるため、標準出力はクリーンなまま保たれます。
 
@@ -102,9 +102,9 @@ neoj run --silent src/main.cpp
 
 設定ファイルで常時有効にすることもできます。
 
-```toml title="neoj.toml"
-[run]
-silent = true
+```diff lang="toml" title="neoj.toml"
+ [run]
++silent = true
 ```
 
 エラーは非表示になりません。コンパイラの診断出力、コンパイル失敗、ソースファイルが見つからないエラーなどは常に表示されます。
@@ -129,3 +129,5 @@ neoj run > out.txt 2>&1
 - [プロジェクトを設定する](../configure-a-project/)
 - [設定リファレンス](../../reference/configuration/)
 - [CLI リファレンス](../../reference/cli/)
+
+[^compiler-diagnostics]: コンパイラの診断出力のみ 32 MiB の上限があります。

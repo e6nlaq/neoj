@@ -26,7 +26,7 @@ submission instead. See [Blank workspaces](#blank-workspaces).
 You need an initialized project with `neoj.toml`, a downloaded problem, and the
 same `[languages.<key>]` section that `neoj test` uses:
 
-```toml title="neoj.toml"
+```toml title="neoj.toml" mark={9}
 [source]
 folder = "src"
 default = "src/main.cpp"
@@ -151,7 +151,7 @@ See [Log in, check status, and log out](../../accounts/log-in-and-out/).
 Some languages need a conversion step, such as expanding macros or stripping
 comments. Configure `presubmit` on the language:
 
-```toml title="neoj.toml"
+```toml title="neoj.toml" ins={4}
 [languages.cpp]
 source = "src/**/*.cpp"
 run = ["{outfile}"]

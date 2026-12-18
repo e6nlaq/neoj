@@ -23,7 +23,7 @@ neoj d https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN/A
 
 yukicoder では、`/problems/no/<number>` と `/problems/<problem-id>` の両方の URL を受け付けます。これらは異なる識別子であり、同じ数値でも形式によって別の問題を指すことがあります。ダウンロードできるのは公開されている問題のみです。yukicoder の CLI トークンや API キーでは HTML 問題ページの認証ができないため、非公開問題にはまだ対応していません。
 
-AOJ では、v1 URL（`https://judge.u-aizu.ac.jp/onlinejudge/description.jsp?id=<id>`）、v2 の `/problems/<id>` URL、v2 のコース URL（`https://onlinejudge.u-aizu.ac.jp/courses/lesson/<...>/<id>`）の 3 形式を受け付けます。いずれも問題 ID で識別されるため、別の形式の URL で再ダウンロードしてもスタッシュや作業ファイルは維持されます。v2 ページはクライアント側で問題文を描画するため、サンプルは常に v1 ページから読み取ります。v1 URL に `lang=ja` パラメータが付いている場合はそれが尊重され、記録されるタイトルの言語が日本語になります（それ以外は英語ページが使われます）。
+AOJ では、v1 URL（`https://judge.u-aizu.ac.jp/onlinejudge/description.jsp?id=<id>`）、v2 の `/problems/<id>` URL、v2 のコース URL（`https://onlinejudge.u-aizu.ac.jp/courses/lesson/<...>/<id>`）の 3 形式を受け付けます。いずれも問題 ID で識別されるため、別の形式の URL で再ダウンロードしてもスタッシュや作業ファイルは維持されます。v2 ページはクライアント側で問題文を描画するため、サンプルは常に v1 ページから読み取ります。[^aoj-language]
 
 Codeforces では、`/contest/<contest-id>/problem/<index>` と `/problemset/problem/<contest-id>/<index>` の URL を受け付けます。どちらも同じ問題として識別され、同じスタッシュキーを共有します。問題文は公開されているためダウンロードにセッションは不要です。`neoj` は通常のコンテストのみを対象とするため、Gym、グループ、acmsguru の URL は拒否されます。
 
@@ -123,3 +123,5 @@ Sample 1  test/sample-1.in
 - [解答テンプレートを適用する](../configure-a-project/#テンプレートを適用する)
 - [問題ごとに作業内容をスタッシュ・復元する](../stash-and-restore/)
 - [CLI リファレンス](../../reference/cli/)
+
+[^aoj-language]: v1 URL に `lang=ja` パラメータを付けると、記録されるタイトルの言語が日本語になります。それ以外の場合は英語ページが使われます。

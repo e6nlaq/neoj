@@ -131,7 +131,7 @@ neoj t old         # archive/2019/a.cpp をビルド
 | `RE`       | プログラムが 0 以外の終了コードで終了したか、シグナルで強制終了されました。         |
 | `UNJUDGED` | `.out` ファイルが存在しません。プログラム自体は実行され、その出力が表示されます。   |
 
-各ケース行では、ケース名の後ろに実行時間とピークメモリ使用量が表示されます。メモリは直接の子プロセスに対して計測され、プラットフォームが報告しない場合は `? MiB` と表示されます。最終行には全体の経過時間、最も遅かったケースの時間、最大ピークメモリが表示されます。
+各ケース行では、ケース名の後ろに実行時間とピークメモリ使用量が表示されます。[^memory] 最終行には全体の経過時間、最も遅かったケースの時間、最大ピークメモリが表示されます。
 
 メモリ列に計測値がすでに表示されているため、`MLE` ケースでは超過した上限のみが表示されます（例：`MLE (> 1024 MiB)`）。`OLE` も同様に出力上限を示し（`OLE (> 64 MiB)`）、`IE` では停止したプログラム名と上限が付記されます（例：`IE (interactor output limit exceeded, > 64 MiB)`）。
 
@@ -262,9 +262,10 @@ display_lines = 30
 
 色付けや省略を行わずそのまま出力され、1 バイト以上出力があった場合にのみ表示されます。表示条件は `test.show_stderr` で変更できます。
 
-```toml title="neoj.toml"
-[test]
-show_stderr = "failure"   # "always"（デフォルト）、"failure"、または "never"
+```diff lang="toml" title="neoj.toml"
+ [test]
+-show_stderr = "always"
++show_stderr = "failure"
 ```
 
 - `"always"` はすべてのケースで標準エラー出力を表示します。
@@ -362,7 +363,7 @@ neoj handmade
 
 `test.cache = true` を設定すると、ビルド結果を再利用できます。
 
-```toml title="neoj.toml"
+```toml title="neoj.toml" mark={2,5}
 [test]
 cache = true
 
@@ -386,3 +387,5 @@ cache_files = ["src/**/*.hpp"]
 - [手動テストケースを作成する](../handmade-test-cases/)
 - [設定リファレンス](../../reference/configuration/)
 - [CLI リファレンス](../../reference/cli/)
+
+[^memory]: メモリは直接の子プロセスに対して計測され、プラットフォームが報告しない場合は `? MiB` と表示されます。

@@ -25,7 +25,6 @@ naive = "judge/naive.cpp"
 ジェネレータには**第 1 引数としてケース番号**が渡されるため、問題のあるケースをいつでも再現できます。たとえば `random-7` で不具合が見つかったら `judge/gen.cpp 7` で同じ入力を再生成できます。一般的なジェネレータはシードを読み取り、乱数生成器を初期化して 1 つの入力を出力します。
 
 ```cpp title="judge/gen.cpp"
-// judge/gen.cpp
 #include <iostream>
 #include <random>
 

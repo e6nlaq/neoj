@@ -20,7 +20,7 @@ neoj submits                  # エイリアス
 
 `neoj.toml` を持つ初期化済みプロジェクト、ダウンロード済みの問題、および `neoj test` と同じ `[languages.<key>]` セクションが必要です。
 
-```toml title="neoj.toml"
+```toml title="neoj.toml" mark={9}
 [source]
 folder = "src"
 default = "src/main.cpp"
@@ -116,7 +116,7 @@ check_limit = true
 
 マクロ展開やコメント削除などの変換ステップが必要な言語では、言語設定に `presubmit` を記述できます。
 
-```toml title="neoj.toml"
+```toml title="neoj.toml" ins={4}
 [languages.cpp]
 source = "src/**/*.cpp"
 run = ["{outfile}"]

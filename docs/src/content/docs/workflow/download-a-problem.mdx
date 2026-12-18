@@ -36,9 +36,7 @@ For AOJ, `neoj` accepts the v1 URL
 (`https://onlinejudge.u-aizu.ac.jp/courses/lesson/<...>/<id>`). All three forms
 identify the problem by its ID, so re-downloading through another form keeps
 your stash and working files. Samples are always read from the v1 page, because
-v2 pages render the statement client-side. A `lang=ja` parameter on the v1 URL
-is honored and changes the recorded title's language; otherwise the English
-page is used.
+v2 pages render the statement client-side.[^aoj-language]
 
 For Codeforces, `neoj` accepts `/contest/<contest-id>/problem/<index>` and
 `/problemset/problem/<contest-id>/<index>` URLs; both identify the same problem
@@ -225,3 +223,5 @@ Long samples are printed in full rather than truncated.
 - [Apply a solution template](../configure-a-project/#apply-a-template)
 - [Stash and restore work per problem](../stash-and-restore/)
 - [CLI reference](../../reference/cli/)
+
+[^aoj-language]: A `lang=ja` parameter on the v1 URL is honored and changes the recorded title's language; otherwise the English page is used.

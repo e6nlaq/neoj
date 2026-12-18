@@ -156,9 +156,8 @@ and the bar are skipped and only the final report is written.
 | `UNJUDGED` | There is no `.out` file; the program still ran and its output is shown.      |
 
 Each case line shows how long it ran and the peak memory it used, after the
-name. Memory is measured for the direct child process and shown as `? MiB` when
-the platform does not report it. The final line repeats the whole run's elapsed
-time, the slowest case, and the highest peak memory.
+name.[^memory] The final line repeats the whole run's elapsed time, the slowest
+case, and the highest peak memory.
 
 A `MLE` case reports only the limit it crossed, such as `MLE (> 1024 MiB)`,
 because the memory column already holds the measured value. An `OLE` case names
@@ -334,12 +333,12 @@ regardless of the verdict:
 ```
 
 Lines are reproduced as written: no color, no truncation, and only if the
-program wrote at least one byte. Choose how much is printed with
-`test.show_stderr`:
+program wrote at least one byte. Choose how much is printed with `test.show_stderr`:
 
-```toml title="neoj.toml"
-[test]
-show_stderr = "failure"   # "always" (default), "failure", or "never"
+```diff lang="toml" title="neoj.toml"
+ [test]
+-show_stderr = "always"
++show_stderr = "failure"
 ```
 
 - `"always"` prints standard error for every case.
@@ -473,7 +472,7 @@ both blocks are complete. `neoj handmade --input` writes only the `.in` file. Se
 
 Set `test.cache = true` to reuse a build:
 
-```toml title="neoj.toml"
+```toml title="neoj.toml" mark={2,5}
 [test]
 cache = true
 
@@ -505,3 +504,5 @@ run also submits the solution (`neoj submit` applies; see
 - [Create a test case by hand](../handmade-test-cases/)
 - [Configuration reference](../../reference/configuration/)
 - [CLI reference](../../reference/cli/)
+
+[^memory]: Memory is measured for the direct child process and shown as `? MiB` when the platform does not report it.

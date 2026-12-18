@@ -46,8 +46,7 @@ neoj run
 ```
 
 Interactive programs, colors, and Ctrl-C behave as if you started the program
-yourself. There is no time limit, no memory limit, and no output cap (the
-compiler's own diagnostics are still capped at 32 MiB).
+yourself. There is no time limit, no memory limit, and no output cap.[^compiler-diagnostics]
 
 neoj's own logs go to standard error, so standard output stays clean:
 
@@ -114,9 +113,9 @@ neoj run --silent src/main.cpp
 
 Set it permanently in the configuration:
 
-```toml title="neoj.toml"
-[run]
-silent = true
+```diff lang="toml" title="neoj.toml"
+ [run]
++silent = true
 ```
 
 Errors are never hidden: the compiler's diagnostics, a compile failure, and a
@@ -149,3 +148,5 @@ a signal also sets `1`, with a one-line notice unless `--silent` is set.
 - [Configure a project](../configure-a-project/)
 - [Configuration reference](../../reference/configuration/)
 - [CLI reference](../../reference/cli/)
+
+[^compiler-diagnostics]: The compiler's own diagnostics are still capped at 32 MiB.
