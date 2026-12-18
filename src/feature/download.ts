@@ -20,10 +20,8 @@ import { resolveProjectDirectories } from "@/lib/project/project-path";
 import {
     applyStash,
     EmptyStashError,
-    formatLegacyStashMessage,
     formatStashExpiredMessage,
     getStashSnapshotRoots,
-    isLegacyStashMeta,
     lookupStash,
     saveStash,
 } from "@/lib/project/stash";
@@ -241,19 +239,15 @@ export async function downloadProblem(
                 consola.warn(formatStashExpiredMessage(currentKey, lookup.expired));
             }
             if (lookup.entry !== undefined) {
-                if (isLegacyStashMeta(lookup.entry.meta)) {
-                    consola.warn(formatLegacyStashMessage(currentKey));
-                } else {
-                    const applied = await applyStash(projectRoot, config, currentKey, {
-                        expireDays: config.stash.expire_days,
-                    });
-                    for (const warning of applied.warnings) {
-                        consola.warn(warning);
-                    }
-                    consola.info(
-                        `Applied the stash for "${formatKey(currentKey)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
-                    );
+                const applied = await applyStash(projectRoot, config, currentKey, {
+                    expireDays: config.stash.expire_days,
+                });
+                for (const warning of applied.warnings) {
+                    consola.warn(warning);
                 }
+                consola.info(
+                    `Applied the stash for "${formatKey(currentKey)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
+                );
             }
         }
 
@@ -370,19 +364,15 @@ export async function createBlankWorkspace(key: ProblemKey): Promise<void> {
                 consola.warn(formatStashExpiredMessage(key, lookup.expired));
             }
             if (lookup.entry !== undefined) {
-                if (isLegacyStashMeta(lookup.entry.meta)) {
-                    consola.warn(formatLegacyStashMessage(key));
-                } else {
-                    const applied = await applyStash(projectRoot, config, key, {
-                        expireDays: config.stash.expire_days,
-                    });
-                    for (const warning of applied.warnings) {
-                        consola.warn(warning);
-                    }
-                    consola.info(
-                        `Applied the stash for "${formatKey(key)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
-                    );
+                const applied = await applyStash(projectRoot, config, key, {
+                    expireDays: config.stash.expire_days,
+                });
+                for (const warning of applied.warnings) {
+                    consola.warn(warning);
                 }
+                consola.info(
+                    `Applied the stash for "${formatKey(key)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
+                );
             }
         }
 

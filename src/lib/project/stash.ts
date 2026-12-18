@@ -33,20 +33,10 @@ export interface StashMeta {
     file_count: number;
 }
 
-/** Metadata written before `stash.include` replaced the directory slots. */
-export interface LegacyStashMeta {
-    url?: string;
-    platform: string;
-    slug: string;
-    saved_at: string;
-    slots: { source?: string; testcase?: string };
-    file_count: number;
-}
-
 export interface StashEntry {
     key: ProblemKey;
     directory: string;
-    meta: StashMeta | LegacyStashMeta;
+    meta: StashMeta;
 }
 
 export interface StashTarget {
@@ -90,13 +80,6 @@ export class ExpiredStashError extends Error {
     }
 }
 
-export class LegacyStashError extends Error {
-    constructor(key: ProblemKey) {
-        super(formatLegacyStashMessage(key));
-        this.name = "LegacyStashError";
-    }
-}
-
 const stashMetaSchema = v.strictObject({
     url: v.optional(v.pipe(v.string(), v.minLength(1))),
     platform: v.pipe(v.string(), v.minLength(1)),
@@ -105,25 +88,6 @@ const stashMetaSchema = v.strictObject({
     include: v.pipe(v.array(v.pipe(v.string(), v.minLength(1))), v.minLength(1)),
     file_count: v.pipe(v.number(), v.integer(), v.minValue(0)),
 });
-
-const legacyStashMetaSchema = v.strictObject({
-    url: v.optional(v.pipe(v.string(), v.minLength(1))),
-    platform: v.pipe(v.string(), v.minLength(1)),
-    slug: v.pipe(v.string(), v.minLength(1)),
-    saved_at: v.pipe(v.string(), v.minLength(1)),
-    slots: v.strictObject({
-        source: v.optional(v.pipe(v.string(), v.minLength(1))),
-        testcase: v.optional(v.pipe(v.string(), v.minLength(1))),
-    }),
-    file_count: v.pipe(v.number(), v.integer(), v.minValue(0)),
-});
-
-const stashMetaUnionSchema = v.union([stashMetaSchema, legacyStashMetaSchema]);
-
-/** Whether a stash entry predates `stash.include` and cannot be restored. */
-export function isLegacyStashMeta(meta: StashMeta | LegacyStashMeta): meta is LegacyStashMeta {
-    return !("include" in meta);
-}
 
 const SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/u;
 const STAGING_PREFIX = ".";
@@ -154,10 +118,6 @@ export function formatStashExpiredMessage(
     meta: Pick<StashMeta, "saved_at">,
 ): string {
     return `The stash for "${formatKey(key)}" expired (saved ${formatStashTimestamp(meta.saved_at)}) and was removed.`;
-}
-
-export function formatLegacyStashMessage(key: ProblemKey): string {
-    return `The stash for "${formatKey(key)}" was saved by an older version of neoj and cannot be restored. Run "neoj stash drop" and save it again.`;
 }
 
 /** How many days a stash may stay before it is treated as expired. 0 disables expiration. */
@@ -427,7 +387,7 @@ async function pruneEmptyDirectories(
     }
 }
 
-async function readStashMeta(directory: string): Promise<StashMeta | LegacyStashMeta | undefined> {
+async function readStashMeta(directory: string): Promise<StashMeta | undefined> {
     const metaPath = join(directory, "meta.json");
     const stats = await lstatOptional(metaPath);
     if (stats === undefined) {
@@ -444,16 +404,9 @@ async function readStashMeta(directory: string): Promise<StashMeta | LegacyStash
         throw new Error(`Stash metadata "${metaPath}" is not valid JSON.`, { cause: error });
     }
 
-    const result = v.safeParse(stashMetaUnionSchema, parsed);
+    const result = v.safeParse(stashMetaSchema, parsed);
     if (!result.success) {
         throw new Error(`Stash metadata "${metaPath}" is invalid.`, { cause: result.issues });
-    }
-    if (
-        !("include" in result.output) &&
-        result.output.slots.source === undefined &&
-        result.output.slots.testcase === undefined
-    ) {
-        throw new Error(`Stash metadata "${metaPath}" does not record any saved directory.`);
     }
 
     return result.output;
@@ -516,7 +469,7 @@ export async function findStash(
 export interface StashLookupResult {
     entry?: StashEntry;
     /** Present when an expired stash was found and removed instead of returned. */
-    expired?: StashMeta | LegacyStashMeta;
+    expired?: StashMeta;
 }
 
 /** Look up a stash, reporting whether an expired stash was found and removed instead. */
@@ -573,7 +526,7 @@ export async function listStashes(projectRoot: string): Promise<StashEntry[]> {
             }
 
             const meta = await readStashMeta(directory);
-            if (meta === undefined || isLegacyStashMeta(meta)) {
+            if (meta === undefined) {
                 continue;
             }
             if (!isStashableProblemKey({ platform: platformEntry.name, slug: slugEntry.name })) {
@@ -632,7 +585,7 @@ export async function saveStash(
             throw new Error(`Stash "${directory}" is not a directory.`);
         }
 
-        let previousMeta: StashMeta | LegacyStashMeta | undefined;
+        let previousMeta: StashMeta | undefined;
         try {
             previousMeta = await readStashMeta(directory);
         } catch {
@@ -705,9 +658,6 @@ export async function applyStash(
     const entry = lookup.entry;
     if (entry === undefined) {
         throw new Error(`No stash found for "${formatKey(key)}".`);
-    }
-    if (isLegacyStashMeta(entry.meta)) {
-        throw new LegacyStashError(key);
     }
 
     const include = validateStashInclude(config.stash.include);
