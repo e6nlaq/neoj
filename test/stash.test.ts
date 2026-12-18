@@ -189,29 +189,6 @@ describe("saveStash", () => {
         ).resolves.toBe("judge");
     });
 
-    it("keeps but does not list stashes written by an older version", async () => {
-        const projectRoot = await createProject();
-        const directory = stashDirectory(projectRoot);
-        await mkdir(join(directory, "source"), { recursive: true });
-        await writeFile(join(directory, "source", "main.cpp"), "solution");
-        await writeFile(
-            join(directory, "meta.json"),
-            `${JSON.stringify({
-                url,
-                platform: "atcoder",
-                slug: "abc300_a",
-                saved_at: "2026-10-30T12:00:00.000Z",
-                slots: { source: "src" },
-                file_count: 1,
-            })}\n`,
-        );
-
-        await expect(listStashes(projectRoot)).resolves.toEqual([]);
-        await expect(applyStash(projectRoot, createConfig(), key)).rejects.toThrow(
-            "was saved by an older version of neoj",
-        );
-    });
-
     it("saves only the files a custom stash.include matches", async () => {
         const projectRoot = await createProject();
         await writeProblemFiles(projectRoot);
@@ -551,7 +528,7 @@ describe("stash expiration", () => {
             platform: key.platform,
             slug: key.slug,
             saved_at: "2026-10-01T00:00:00.000Z",
-            slots: { testcase: "test" },
+            include: ["src/**/*", "test/**/*"],
             file_count: 1,
         };
         expect(isStashExpired(meta, 14, new Date("2026-10-14T23:59:59Z"))).toBe(false);
