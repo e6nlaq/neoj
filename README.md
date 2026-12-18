@@ -1,18 +1,19 @@
 <div align="center">
 
 <p align="center">
-    <img src="https://raw.githubusercontent.com/e6nlaq/neoj/main/docs/assets/banner.png" alt="neoj" width="1080">
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/e6nlaq/neoj/main/docs/assets/banner-dark.png">
+        <img src="https://raw.githubusercontent.com/e6nlaq/neoj/main/docs/assets/banner.png" alt="neoj" width="1080">
+    </picture>
 </p>
 
 <p align="center"><sub>Built with Bun and TypeScript · Open Source</sub></p>
 
 <p align="center">
-  <a href="https://npmx.dev/package/@neoj/cli"><img src="https://img.shields.io/npm/v/@neoj/cli?style=flat-square&amp;label=npm&amp;labelColor=24292f&amp;color=24292f" alt="npm version"></a>
-  <a href="https://e6nlaq.github.io/neoj/start/install/"><img src="https://img.shields.io/badge/platforms-linux%20%7C%20macOS%20%7C%20Windows-24292f?style=flat-square" alt="Supported platforms"></a>
-  <a href="https://github.com/e6nlaq/neoj/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-24292f?style=flat-square&amp;labelColor=24292f" alt="MIT license"></a>
+  <a href="https://npmx.dev/package/@neoj/cli"><img src="https://img.shields.io/npm/v/@neoj/cli?style=flat-square&amp;labelColor=000000&amp;color=ffffff" alt="npm version"></a>
+  <a href="https://e6nlaq.github.io/neoj/start/install/"><img src="https://img.shields.io/badge/platforms-linux%20%7C%20macOS%20%7C%20Windows-ffffff?style=flat-square&amp;labelColor=000000" alt="Supported platforms"></a>
+  <a href="https://github.com/e6nlaq/neoj/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-ffffff?style=flat-square&amp;labelColor=000000" alt="MIT license"></a>
 </p>
-
-<p align="center"><sub><strong>Beta release</strong> — commands, configuration, and output formats may change between releases.</sub></p>
 
 </div>
 
@@ -26,8 +27,14 @@ consistent interface across contest platforms.
 
 ## Install
 
-```bash
+```console
 npm install -g @neoj/cli
+# or
+yarn global add @neoj/cli
+# or
+pnpm add -g @neoj/cli
+# or
+bun add -g @neoj/cli
 ```
 
 See [Install neoj](https://e6nlaq.github.io/neoj/start/install/) for

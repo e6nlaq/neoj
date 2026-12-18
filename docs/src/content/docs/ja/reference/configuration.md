@@ -35,7 +35,7 @@ description: "neoj.toml のすべての設定キー、デフォルト値、お�
 
 ソースパスの代わりに `neoj test` 等で指定できる別名です。
 
-```toml
+```toml title="neoj.toml"
 [alias]
 main = "src/main.cpp"
 old = "archive/2019/a.cpp"
@@ -176,7 +176,7 @@ yukicoder の CLI トークンデバイスフロー時にブラウザを自動�
 
 `neoj test --interactive` で使用するインタラクタのファイルパス（プロジェクトルート基準、実在する通常パス）。このセクションは `--interactive` 指定時にのみ読み込まれます。
 
-```toml
+```toml title="neoj.toml"
 [test.interactor]
 source = "src/interactor.cpp"
 run = ["{outfile}", "{infile}"]
@@ -214,7 +214,7 @@ run = ["{outfile}", "{infile}"]
 
 `neoj test --judge` で使用するチェッカーのファイルパス（プロジェクトルート基準、実在する通常パス）。`--judge` 指定時にのみ読み込まれます。
 
-```toml
+```toml title="neoj.toml"
 [test.judge]
 source = "src/checker.cpp"
 run = ["{outfile}", "{infile}"]
@@ -504,7 +504,7 @@ AtCoder では、問題 URL と `neoj download` で記録されたコンテス�
 
 提出テキストを `{outfile}` に書き出してください。コマンドが `{outfile}` を参照しない場合は標準出力が提出テキストとして使われます（いずれも空出力はエラー）。`--no-presubmit` で 1 回だけスキップできます。
 
-```toml
+```toml title="neoj.toml"
 [languages.cpp]
 source = "src/**/*.cpp"
 compile = ["g++", "-std=c++23", "-O2", "-o", "{outfile}", "{source}"]
@@ -634,7 +634,7 @@ npm レジストリへ更新確認を行う最小間隔（秒）。デフォル�
 
 ## 設定例
 
-```toml
+```toml title="neoj.toml"
 [source]
 folder = "src"
 default = "src/main.cpp"

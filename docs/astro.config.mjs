@@ -7,6 +7,8 @@ import { neojThemes } from "./src/themes/index.ts";
 export default defineConfig({
     site: "https://e6nlaq.github.io",
     base: "/neoj",
+    // Keep the native binding resolvable from the real package location during prerendering.
+    vite: { ssr: { external: ["satteri"] } },
     integrations: [
         starlight({
             title: "neoj",

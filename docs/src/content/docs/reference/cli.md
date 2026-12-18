@@ -156,7 +156,7 @@ outside a project prints `Project: <path>` with a note to run `neoj init`.
 
 Reads one test case from the terminal and writes it into the test-case directory:
 
-```text
+```console
 $ neoj handmade
 Input (handmade-1.in)
   1 │ 1 2
@@ -196,7 +196,7 @@ Creates random test cases by pairing two programs: the generator in
 `generate.naive` turns that input into the expected output. Both are built like
 a solution, with the language detected from `[languages.<key>]`.
 
-```text
+```console
 $ neoj generate
 ✔ Compiled judge/gen.ts (generate.gen) in 0.12 s.
 ✔ Compiled judge/naive.ts (generate.naive) in 0.10 s.
@@ -393,7 +393,7 @@ Everything after the source goes to the program, so `neoj` options must come
 first. `--` before the source keeps `source.default` and forwards everything after
 it:
 
-```bash
+```console
 neoj run src/main.cpp -x 1       # -x 1 goes to the program
 neoj run -l cpp -- -x 1          # source.default + -x 1
 neoj run --silent src/main.cpp   # neoj parses --silent

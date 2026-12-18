@@ -300,36 +300,45 @@ site-search button[data-close-modal] {
 /* Theme and language controls sit as plain text in the header. */
 .theme-toggle {
     display: inline-flex;
+    align-items: stretch;
+    border: 1px solid var(--line);
+    background: transparent;
+}
+
+.theme-option {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 1.5rem;
-    height: 1.5rem;
+    width: 1.7rem;
+    height: 1.7rem;
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--muted);
+    color: var(--faint);
     cursor: pointer;
 }
 
-.theme-toggle:hover {
+.theme-option + .theme-option {
+    border-inline-start: 1px solid var(--line);
+}
+
+.theme-option:hover {
+    background: var(--wash);
     color: var(--ink);
 }
 
-.theme-toggle svg {
-    width: 1rem;
-    height: 1rem;
+.theme-option[aria-pressed="true"] {
+    background: var(--ink);
+    color: var(--paper);
 }
 
-.theme-toggle .icon-sun {
-    display: none;
+.theme-option[aria-pressed="true"]:hover {
+    color: var(--paper);
 }
 
-:root[data-theme="dark"] .theme-toggle .icon-sun {
-    display: block;
-}
-
-:root[data-theme="dark"] .theme-toggle .icon-moon {
-    display: none;
+.theme-option svg {
+    width: 0.85rem;
+    height: 0.85rem;
 }
 
 .header label {
@@ -792,7 +801,7 @@ html[data-has-hero] .content-panel {
     color: var(--ink);
 }
 
-/* Keyboard hints, badges and steps stay monochrome. */
+/* Keyboard hints and badges stay monochrome. */
 .sl-badge {
     border-radius: 0;
     border: 1px solid var(--line);
@@ -803,13 +812,151 @@ html[data-has-hero] .content-panel {
     letter-spacing: 0;
 }
 
-.sl-steps > li::before {
+/* Steps: square counters that read like the rest of the page. */
+.sl-markdown-content .sl-steps {
+    margin-block: 1.5rem;
+    padding-inline-start: 0;
+    list-style: none;
+}
+
+.sl-markdown-content .sl-steps > li {
+    margin-block: 0;
+    padding-inline-start: calc(var(--bullet-size) + 1rem);
+}
+
+.sl-markdown-content .sl-steps > li::before {
     border-radius: 0;
     border: 1px solid var(--ink);
     background: var(--paper);
+    box-shadow: none;
     color: var(--ink);
     font-family: var(--font-mono);
     font-size: 0.75rem;
+    font-weight: 400;
+}
+
+.sl-steps > li::after {
+    background-color: var(--line);
+}
+
+/* Tabs: quiet underline tabs that match the editorial rules. */
+.sl-markdown-content starlight-tabs {
+    display: block;
+    margin-block: 1.5rem;
+}
+
+.sl-markdown-content [role="tablist"] {
+    gap: 0.2rem;
+    margin: 0;
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+    list-style: none;
+}
+
+.sl-markdown-content [role="tablist"] > li {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sl-markdown-content .tab > [role="tab"] {
+    margin-bottom: -1px;
+    padding: 0.4rem 0.85rem;
+    border-bottom: 2px solid transparent;
+    box-shadow: none;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1.5;
+}
+
+.sl-markdown-content .tab > [role="tab"]:hover {
+    color: var(--ink);
+}
+
+.sl-markdown-content .tab > [role="tab"][aria-selected="true"] {
+    border-bottom-color: var(--ink);
+    color: var(--ink);
+    font-weight: 600;
+}
+
+.sl-markdown-content .tablist-wrapper ~ [role="tabpanel"] {
+    margin-top: 0.9rem;
+}
+
+.sl-markdown-content [role="tabpanel"] > :first-child {
+    margin-top: 0;
+}
+
+/* File tree: a code frame that carries the same border and rhythm. */
+.sl-markdown-content starlight-file-tree {
+    margin-block: 1.25rem;
+    padding: 1.1rem 1.2rem;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    font-size: 0.8125rem;
+    line-height: 1.7;
+    scrollbar-color: var(--line) transparent;
+}
+
+.sl-markdown-content starlight-file-tree > ul {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    list-style: none;
+}
+
+.sl-markdown-content starlight-file-tree ul {
+    margin-inline-start: 0.5rem;
+    padding: 0;
+    padding-inline-start: 0.125rem;
+    border-inline-start: 1px solid var(--line);
+    list-style: none;
+}
+
+.sl-markdown-content starlight-file-tree li {
+    margin: 0.125rem 0;
+    padding: 0;
+    list-style: none;
+}
+
+.sl-markdown-content starlight-file-tree details {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+}
+
+.sl-markdown-content starlight-file-tree .directory > details {
+    padding-inline-start: 1.5rem;
+}
+
+.sl-markdown-content starlight-file-tree .directory > details > summary {
+    margin-inline-start: -1.5rem;
+    padding: 0.125rem 0.625rem;
+    color: var(--ink);
+    font-weight: 400;
+}
+
+.sl-markdown-content starlight-file-tree .comment {
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+.sl-markdown-content starlight-file-tree .highlight {
+    border-radius: 0;
+    background: var(--ink);
+    color: var(--paper);
+}
+
+.sl-markdown-content starlight-file-tree svg {
+    width: 0.8125rem;
+    height: 0.8125rem;
+    fill: var(--faint);
+}
+
+.sl-markdown-content starlight-file-tree .highlight svg {
+    fill: currentColor;
 }
 
 /* Details are framed, because they hold optional depth. */
