@@ -26,6 +26,12 @@
             "matchManagers": ["github-actions"],
             "matchUpdateTypes": ["patch", "minor"],
             "automerge": true
+        },
+        {
+            "description": "Do not update package engines",
+            "matchManagers": ["npm"],
+            "matchDepTypes": ["engines"],
+            "enabled": false
         }
     ],
     "platformAutomerge": true
