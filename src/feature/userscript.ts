@@ -13,7 +13,7 @@ export interface InstallUserscriptOptions {
     graceMs?: number;
     openInBrowser?: (url: string) => Promise<boolean>;
     sleep?: (milliseconds: number) => Promise<void>;
-    stdout?: { write(chunk: string): unknown };
+    info?: (message: string) => void;
     warn?: (message: string) => void;
     /** Replace the install server in tests. */
     createServer?: typeof createBridgeServer;
@@ -21,7 +21,7 @@ export interface InstallUserscriptOptions {
 
 /** Serve the userscript for a browser userscript manager to install. */
 export async function installUserscript(options: InstallUserscriptOptions = {}): Promise<boolean> {
-    const stdout = options.stdout ?? process.stdout;
+    const info = options.info ?? ((message: string) => consola.info(message));
     const warn = options.warn ?? ((message: string) => consola.warn(message));
     const sleep =
         options.sleep ??
@@ -34,7 +34,7 @@ export async function installUserscript(options: InstallUserscriptOptions = {}):
     const server = createServer({ script: userscriptSource });
 
     try {
-        stdout.write(`Serving the neoj userscript at ${server.userscriptUrl}\n`);
+        info(`Serving the neoj userscript at ${server.userscriptUrl}`);
         if (options.open !== false) {
             const opened = await (options.openInBrowser ?? openInBrowser)(server.userscriptUrl);
             if (!opened) {
@@ -43,7 +43,7 @@ export async function installUserscript(options: InstallUserscriptOptions = {}):
                 );
             }
         } else {
-            stdout.write("Open the URL above in your browser while this command runs.\n");
+            info("Open the URL above in your browser while this command runs.");
         }
 
         const installed = await Promise.race([
@@ -59,13 +59,11 @@ export async function installUserscript(options: InstallUserscriptOptions = {}):
         // alive until the response has certainly been read.
         await sleep(options.graceMs ?? userscriptServeGraceMs);
 
-        stdout.write(
+        info(
             [
-                "",
                 "Install the script in your userscript manager, then enable the browser bridge:",
                 "  [submit]",
                 '  fallback = "userscript-clip"',
-                "",
             ].join("\n"),
         );
         return true;
