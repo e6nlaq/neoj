@@ -9,6 +9,8 @@ import { Aside } from "@astrojs/starlight/components";
 neoj handmade
 neoj h          # alias
 neoj handmade --input   # only the .in file
+neoj handmade --naive   # compute the .out with generate.naive
+neoj handmade --count 3 # create three cases in one session
 ```
 
 `neoj handmade` asks you to type one test case, then writes it as an `.in` and an
@@ -22,20 +24,21 @@ $ neoj handmade
 Input (handmade-1.in)
   1 │ 1 2
   2 │ 3 4
-  3 │
 
 Output (handmade-1.out)
   1 │ 3
-  2 │
 ✔ Created test/handmade-1.in and test/handmade-1.out.
 ```
 
 The block header is shown in bold, and each line is prompted with its line
 number like the `neoj test` report. Type the input one line at a time and press
-Enter on an empty line to finish the block. Do the same for the expected output;
-a blank line separates the two blocks. To create an empty input or output, press
-Enter immediately. Pasting several lines at once also works: each pasted line is
-placed in order and keeps its numbered gutter.
+Enter on an empty line to finish the block. The blank line that ends a non-empty
+block is erased from the terminal display, so the block looks as if it has no
+trailing newline even though the saved file still ends with one. To create an
+empty input or output, press Enter immediately; an empty block stays visible as
+a single blank numbered line. Do the same for the expected output; a blank line
+separates the two blocks. Pasting several lines at once also works: each pasted
+line is placed in order and keeps its numbered gutter.
 
 The files are written only after both blocks are complete. Ctrl-C, or Ctrl-D
 (Ctrl-Z on Windows), cancels the command and leaves the directory untouched, so a
@@ -52,13 +55,69 @@ asking for the expected output:
 $ neoj handmade --input
 Input (handmade-1.in)
   1 │ 1 2
-  2 │
+  2 │ 3
 ✔ Created test/handmade-1.in.
 ```
 
 The next free case number is still chosen from both `.in` and `.out` files, so
 an input-only case never collides with an existing pair. `neoj test` reports a
 case without an `.out` file as unjudged until the output is added.
+
+## Compute the output with the naive solution
+
+`-n`/`--naive` reads only the input block and passes it to the naive solution in
+`generate.naive` on standard input. Its standard output becomes the expected
+output, shown with the same numbered output block and saved unchanged as the
+`.out` file:
+
+```console
+$ neoj handmade --naive
+✔ Compiled judge/naive.cpp (generate.naive) in 0.10 s.
+Input (handmade-1.in)
+  1 │ 1 2
+
+Output (handmade-1.out)
+  1 │ 3
+✔ Created test/handmade-1.in and test/handmade-1.out.
+```
+
+The terminal display hides only the final trailing newline; blank lines the
+naive solution actually outputs are shown as they are, and an empty output shows
+a single blank numbered line. The saved file keeps the naive solution's standard
+output unchanged, including whether it ends with a newline. The
+naive solution is built once before the first prompt, using the language
+detected from `[languages.<key>]` and the `generate.timeout` and
+`generate.output_limit` limits. A build or run failure stops the command without
+writing that case. `--naive` cannot be combined with `--input`, and it requires
+`generate.naive` in `neoj.toml`.
+
+## Create several cases at once
+
+`-c`/`--count <count>` reads the requested number of cases in one session, using
+the next free case number for each one:
+
+```console
+$ neoj handmade --count 2
+Input (handmade-1.in)
+  1 │ 1
+
+Output (handmade-1.out)
+  1 │ 2
+✔ Created test/handmade-1.in and test/handmade-1.out.
+Input (handmade-2.in)
+  1 │ 3
+
+Output (handmade-2.out)
+  1 │ 4
+✔ Created test/handmade-2.in and test/handmade-2.out.
+✔ Created 2 test case(s): handmade-1, handmade-2.
+```
+
+Each case is saved as soon as its blocks are complete. Cancelling partway keeps
+the cases already finished and stops the remaining ones. `-c` works with
+`--input` and `--naive` as well; the final summary lists `input file(s)` when
+`--input` is set. The default count is `1`, and the summary is shown whenever
+`-c` is passed.
 
 ## Run the new case
 

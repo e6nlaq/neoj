@@ -259,7 +259,7 @@ export const configSchema = v.pipe(
                             v.string(),
                             v.minLength(1),
                             v.description(
-                                "Naive solution source that turns a generated input into the expected output, relative to the project root. Required unless generate is run with --input.",
+                                "Naive solution source that turns an input into the expected output, relative to the project root. Used by neoj generate and neoj handmade --naive; required for generate unless it is run with --input.",
                             ),
                         ),
                     ),
@@ -285,7 +285,7 @@ export const configSchema = v.pipe(
                             v.number(),
                             v.minValue(0.001),
                             v.description(
-                                "Time limit in seconds for each run of the generator and the naive solution.",
+                                "Time limit in seconds for each run of the generator and the naive solution, including neoj handmade --naive.",
                             ),
                         ),
                         10,
@@ -306,7 +306,7 @@ export const configSchema = v.pipe(
                             v.integer(),
                             v.minValue(1),
                             v.description(
-                                "Cap in MiB for the generator's and the naive solution's standard output and standard error; a case that exceeds it stops the run.",
+                                "Cap in MiB for the generator's and the naive solution's standard output and standard error, including neoj handmade --naive; exceeding it stops the run.",
                             ),
                         ),
                         64,

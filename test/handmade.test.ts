@@ -1,15 +1,18 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 
-import { createHandmadePrompt, runHandmade } from "@/feature/handmade";
+import { createHandmadePrompt, runHandmade, runHandmadeCases } from "@/feature/handmade";
+import type { Config } from "@/lib/project/config";
 import {
+    buildHandmadeNaiveRunner,
     findNextHandmadeTarget,
     formatHandmadeContents,
     HandmadeAbortError,
     readHandmadeBlock,
+    requireHandmadeNaiveSource,
     saveHandmadeCase,
     type HandmadePrompt,
 } from "@/lib/project/handmade";
@@ -18,10 +21,77 @@ let testRoot: string | undefined;
 
 afterEach(async () => {
     if (testRoot !== undefined) {
-        await rm(testRoot, { recursive: true, force: true });
+        // A child process that just exited can keep its directory busy for a
+        // moment on Windows, so retry instead of failing the test.
+        await rm(testRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
         testRoot = undefined;
     }
 });
+
+function createConfig(
+    options: { naive?: string; generate?: Partial<Config["generate"]> } = {},
+): Config {
+    return {
+        source: {},
+        alias: {},
+        login: { open_browser: true, auto_login: true },
+        submit: {
+            confirm: true,
+            wait: 3,
+            open: true,
+            preview_lines: 5,
+            presubmit_timeout: 30,
+            presubmit_output_limit: 8,
+            check_limit: true,
+            fallback: "clip",
+            browser_timeout: 120,
+        },
+        testcase: { folder: "test", filename: "sample-{}" },
+        handmade: { filename: "handmade-{}" },
+        generate: {
+            gen: undefined,
+            naive: options.naive,
+            filename: "random-{}",
+            count: 1,
+            timeout: 10,
+            stress_timeout: 10,
+            output_limit: 64,
+            parallel: true,
+            ...options.generate,
+        },
+        run: { silent: false },
+        test: {
+            timeout: 10,
+            memory: 1024,
+            output_limit: 64,
+            parallel: true,
+            cache: false,
+            error: 6,
+            ignore_trailing_space: false,
+            ignore_trailing_newline: false,
+            show_stderr: "always",
+            display_lines: 30,
+            show_line_numbers: true,
+            diff_background: "none",
+        },
+        languages: {
+            echo: {
+                source: "judge/*.{js,ts}",
+                run: [process.execPath, "run", "{source}"],
+            },
+        },
+        update: { enabled: true, interval: 259_200 },
+        download: { show_sample: false },
+        stash: {
+            auto_stash: false,
+            auto_apply: false,
+            force: true,
+            expire_days: 0,
+            include: ["src/**/*", "judge/**/*", "test/**/*"],
+        },
+        template: { enable: false, exclude: [], mode: "overlay" },
+    };
+}
 
 async function createRoot(): Promise<string> {
     testRoot = await mkdtemp(join(tmpdir(), "neoj-handmade-test-"));
@@ -150,6 +220,84 @@ describe("readHandmadeBlock", () => {
     });
 });
 
+describe("buildHandmadeNaiveRunner", () => {
+    it("reports a missing naive solution with the config key", () => {
+        expect(() => requireHandmadeNaiveSource(createConfig())).toThrow(
+            "neoj handmade --naive needs generate.naive",
+        );
+        expect(requireHandmadeNaiveSource(createConfig({ naive: "judge/naive.ts" }))).toBe(
+            "judge/naive.ts",
+        );
+    });
+
+    it("runs the naive solution and returns its raw output", async () => {
+        const root = await realpath(await createRoot());
+        await mkdir(join(root, "judge"), { recursive: true });
+        await Bun.write(
+            join(root, "judge", "naive.ts"),
+            'const input = await Bun.stdin.text();\nprocess.stdout.write("answer:" + input.trim());\n',
+        );
+        const config = createConfig({ naive: "judge/naive.ts" });
+        const runner = await buildHandmadeNaiveRunner({
+            projectRoot: root,
+            config,
+            stderr: { write: () => true },
+        });
+
+        try {
+            await expect(runner.run("1 2\n", "handmade-1")).resolves.toBe("answer:1 2");
+        } finally {
+            await runner.cleanup();
+        }
+    });
+
+    it("reports a failing naive solution with its stderr", async () => {
+        const root = await realpath(await createRoot());
+        await mkdir(join(root, "judge"), { recursive: true });
+        await Bun.write(
+            join(root, "judge", "naive.ts"),
+            'console.error("boom");\nprocess.exitCode = 2;\n',
+        );
+        const config = createConfig({ naive: "judge/naive.ts" });
+        const runner = await buildHandmadeNaiveRunner({
+            projectRoot: root,
+            config,
+            stderr: { write: () => true },
+        });
+
+        try {
+            await expect(runner.run("1\n", "handmade-1")).rejects.toThrow(
+                'Naive solution failed on "handmade-1" (exit code 2).\n\nboom',
+            );
+        } finally {
+            await runner.cleanup();
+        }
+    });
+
+    it("reports a timed-out naive solution", async () => {
+        const root = await realpath(await createRoot());
+        await mkdir(join(root, "judge"), { recursive: true });
+        await Bun.write(join(root, "judge", "naive.ts"), "setInterval(() => {}, 1000);\n");
+        const config = createConfig({
+            naive: "judge/naive.ts",
+            generate: { timeout: 0.05 },
+        });
+        const runner = await buildHandmadeNaiveRunner({
+            projectRoot: root,
+            config,
+            stderr: { write: () => true },
+        });
+
+        try {
+            await expect(runner.run("1\n", "handmade-1")).rejects.toThrow(
+                'Naive solution timed out after 0.05 s on "handmade-1".',
+            );
+        } finally {
+            await runner.cleanup();
+        }
+    });
+});
+
 describe("saveHandmadeCase", () => {
     it("creates the directory and writes both files", async () => {
         const root = await createRoot();
@@ -248,6 +396,57 @@ describe("createHandmadePrompt", () => {
         expect(source.isPaused()).toBe(true);
     });
 
+    it("erases the blank line that ends each block while keeping the file newline", async () => {
+        const root = await createRoot();
+        const { source, sink, chunks } = createTerminal();
+        const session = createHandmadePrompt(source, sink);
+
+        try {
+            const run = runHandmade({
+                projectRoot: root,
+                folder: "test",
+                filename: "handmade-{}",
+                prompt: session.prompt,
+            });
+            source.write("5\r\n\r\n9\r\n\r\n");
+            await run;
+        } finally {
+            session.close();
+        }
+
+        const output = Buffer.concat(chunks).toString("utf8");
+        const eraseSequence = "\u001B[1A\r\u001B[2K";
+        expect(output.split(eraseSequence).length - 1).toBe(2);
+        expect(await Bun.file(join(root, "test", "handmade-1.in")).text()).toBe("5\n");
+        expect(await Bun.file(join(root, "test", "handmade-1.out")).text()).toBe("9\n");
+    });
+
+    it("keeps one blank numbered line for an empty block", async () => {
+        const root = await createRoot();
+        const { source, sink, chunks } = createTerminal();
+        const session = createHandmadePrompt(source, sink);
+
+        try {
+            const run = runHandmade({
+                projectRoot: root,
+                folder: "test",
+                filename: "handmade-{}",
+                prompt: session.prompt,
+            });
+            source.write("\r\n\r\n");
+            await run;
+        } finally {
+            session.close();
+        }
+
+        const output = Buffer.concat(chunks).toString("utf8");
+        const eraseSequence = "\u001B[1A\r\u001B[2K";
+        expect(output.split(eraseSequence).length - 1).toBe(0);
+        expect(output.split("  1 │ ").length - 1).toBe(2);
+        expect(await Bun.file(join(root, "test", "handmade-1.in")).text()).toBe("");
+        expect(await Bun.file(join(root, "test", "handmade-1.out")).text()).toBe("");
+    });
+
     it("aborts on Ctrl-C and pauses the input", async () => {
         const { source, sink } = createTerminal();
         const session = createHandmadePrompt(source, sink);
@@ -300,6 +499,138 @@ describe("runHandmade", () => {
         expect(await Bun.file(join(root, "cases", "hand-1.out")).exists()).toBe(false);
         expect(prompt.prompts).toEqual(["  1 │ ", "  2 │ ", "  3 │ "]);
         expect(prompt.writes).toEqual(["Input (hand-1.in)\n"]);
+    });
+
+    it("computes the expected output with naive instead of prompting for it", async () => {
+        const root = await createRoot();
+        const prompt = createPrompt(["1 2", "3 4", ""]);
+        const received: Array<{ input: string; baseName: string }> = [];
+
+        const target = await runHandmade({
+            projectRoot: root,
+            folder: "cases",
+            filename: "hand-{}",
+            prompt,
+            naive: async (input, baseName) => {
+                received.push({ input, baseName });
+                return "5\n7";
+            },
+        });
+
+        expect(target.baseName).toBe("hand-1");
+        expect(received).toEqual([{ input: "1 2\n3 4\n", baseName: "hand-1" }]);
+        expect(await Bun.file(join(root, "cases", "hand-1.in")).text()).toBe("1 2\n3 4\n");
+        expect(await Bun.file(join(root, "cases", "hand-1.out")).text()).toBe("5\n7");
+        expect(prompt.prompts).toEqual(["  1 │ ", "  2 │ ", "  3 │ "]);
+        expect(prompt.writes).toEqual([
+            "Input (hand-1.in)\n",
+            "\n",
+            "Output (hand-1.out)\n",
+            "  1 │ 5\n",
+            "  2 │ 7\n",
+        ]);
+    });
+
+    it("hides the trailing newline visually but keeps it in the file", async () => {
+        const root = await createRoot();
+        const prompt = createPrompt(["1", ""]);
+
+        await runHandmade({
+            projectRoot: root,
+            folder: "test",
+            filename: "handmade-{}",
+            prompt,
+            naive: async () => "5\r\n",
+        });
+
+        expect(await Bun.file(join(root, "test", "handmade-1.out")).text()).toBe("5\r\n");
+        expect(prompt.writes).toEqual([
+            "Input (handmade-1.in)\n",
+            "\n",
+            "Output (handmade-1.out)\n",
+            "  1 │ 5\n",
+        ]);
+    });
+
+    it("saves an empty output as empty and shows one blank numbered line", async () => {
+        const root = await createRoot();
+        const prompt = createPrompt([""]);
+
+        await runHandmade({
+            projectRoot: root,
+            folder: "test",
+            filename: "handmade-{}",
+            prompt,
+            naive: async () => "",
+        });
+
+        expect(await Bun.file(join(root, "test", "handmade-1.in")).text()).toBe("");
+        expect(await Bun.file(join(root, "test", "handmade-1.out")).text()).toBe("");
+        expect(prompt.writes).toEqual([
+            "Input (handmade-1.in)\n",
+            "\n",
+            "Output (handmade-1.out)\n",
+            "  1 │ \n",
+        ]);
+    });
+
+    it("keeps the blank lines of a blank-only output", async () => {
+        const root = await createRoot();
+        const prompt = createPrompt(["1", ""]);
+
+        await runHandmade({
+            projectRoot: root,
+            folder: "test",
+            filename: "handmade-{}",
+            prompt,
+            naive: async () => "\n\n\n",
+        });
+
+        expect(await Bun.file(join(root, "test", "handmade-1.out")).text()).toBe("\n\n\n");
+        expect(prompt.writes).toEqual([
+            "Input (handmade-1.in)\n",
+            "\n",
+            "Output (handmade-1.out)\n",
+            "  1 │ \n",
+            "  2 │ \n",
+            "  3 │ \n",
+        ]);
+    });
+
+    it("rejects naive with inputOnly before prompting", async () => {
+        const root = await createRoot();
+        const prompt = createPrompt([""]);
+
+        await expect(
+            runHandmade({
+                projectRoot: root,
+                folder: "test",
+                filename: "handmade-{}",
+                prompt,
+                inputOnly: true,
+                naive: async () => "out\n",
+            }),
+        ).rejects.toThrow("neoj handmade --naive cannot be combined with --input.");
+        expect(prompt.prompts).toEqual([]);
+        expect(await readdir(root)).toEqual([]);
+    });
+
+    it("writes nothing when naive fails", async () => {
+        const root = await createRoot();
+        const prompt = createPrompt(["1 2", ""]);
+
+        await expect(
+            runHandmade({
+                projectRoot: root,
+                folder: "test",
+                filename: "handmade-{}",
+                prompt,
+                naive: async () => {
+                    throw new Error('Naive solution failed on "handmade-1" (exit code 1).');
+                },
+            }),
+        ).rejects.toThrow("Naive solution failed");
+        expect(await readdir(root)).toEqual([]);
     });
 
     it("writes nothing when the output block is aborted", async () => {
@@ -362,5 +693,47 @@ describe("runHandmade", () => {
                 prompt: createPrompt([""]),
             }),
         ).rejects.toThrow("testcase.folder and source.folder must not overlap");
+    });
+});
+
+describe("runHandmadeCases", () => {
+    it("creates the requested number of cases in order", async () => {
+        const root = await createRoot();
+        const prompt = createPrompt(["1", "", "10", "", "2", "", "20", "", "3", "", "30", ""]);
+
+        const targets = await runHandmadeCases({
+            projectRoot: root,
+            folder: "test",
+            filename: "hand-{}",
+            prompt,
+            count: 3,
+        });
+
+        expect(targets.map((target) => target.baseName)).toEqual(["hand-1", "hand-2", "hand-3"]);
+        expect(await Bun.file(join(root, "test", "hand-1.in")).text()).toBe("1\n");
+        expect(await Bun.file(join(root, "test", "hand-1.out")).text()).toBe("10\n");
+        expect(await Bun.file(join(root, "test", "hand-2.out")).text()).toBe("20\n");
+        expect(await Bun.file(join(root, "test", "hand-3.out")).text()).toBe("30\n");
+    });
+
+    it("keeps completed cases when a later case is cancelled", async () => {
+        const root = await createRoot();
+        const prompt = createPrompt(["1", "", "10", "", "2", "", undefined]);
+
+        await expect(
+            runHandmadeCases({
+                projectRoot: root,
+                folder: "test",
+                filename: "hand-{}",
+                prompt,
+                count: 3,
+            }),
+        ).rejects.toBeInstanceOf(HandmadeAbortError);
+
+        expect(await Bun.file(join(root, "test", "hand-1.in")).text()).toBe("1\n");
+        expect(await Bun.file(join(root, "test", "hand-1.out")).text()).toBe("10\n");
+        expect(await Bun.file(join(root, "test", "hand-2.in")).exists()).toBe(false);
+        expect(await Bun.file(join(root, "test", "hand-2.out")).exists()).toBe(false);
+        expect(await Bun.file(join(root, "test", "hand-3.in")).exists()).toBe(false);
     });
 });
