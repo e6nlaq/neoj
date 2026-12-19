@@ -511,16 +511,11 @@ describe("runBridgeSubmission", () => {
 
 describe("installUserscript", () => {
     it("prints the served URL and the configuration snippet", async () => {
-        let output = "";
+        const messages: string[] = [];
         const delays: number[] = [];
         const completed = await installUserscript({
             open: true,
-            stdout: {
-                write(chunk: string) {
-                    output += chunk;
-                    return true;
-                },
-            },
+            info: (message) => messages.push(message),
             timeoutMs: 1000,
             sleep: async (milliseconds) => {
                 delays.push(milliseconds);
@@ -537,8 +532,8 @@ describe("installUserscript", () => {
         });
 
         expect(completed).toBe(true);
-        expect(output).toContain("/v1/userscript.user.js");
-        expect(output).toContain('fallback = "userscript-clip"');
+        expect(messages.join("\n")).toContain("/v1/userscript.user.js");
+        expect(messages.join("\n")).toContain('fallback = "userscript-clip"');
         // The timeout race and the grace period both use the injected sleep.
         expect(delays).toContain(3000);
     });
@@ -548,7 +543,7 @@ describe("installUserscript", () => {
         let servedDuringGrace = false;
         const completed = await installUserscript({
             open: true,
-            stdout: { write: () => true },
+            info: () => {},
             timeoutMs: 1000,
             sleep: async (milliseconds) => {
                 if (milliseconds !== 3000 || url === "") {
