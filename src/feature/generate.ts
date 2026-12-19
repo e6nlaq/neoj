@@ -21,7 +21,7 @@ export interface FormatGeneratedCasesOptions {
 
 /** The success message for a finished run. */
 export function formatGeneratedCases(
-    cases: readonly GeneratedCase[],
+    cases: readonly Pick<GeneratedCase, "baseName">[],
     options: FormatGeneratedCasesOptions,
 ): string {
     const listLimit = options.listLimit ?? 10;

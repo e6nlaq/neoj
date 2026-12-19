@@ -9,6 +9,8 @@ import { Aside } from "@astrojs/starlight/components";
 neoj handmade
 neoj h                  # エイリアス
 neoj handmade --input   # .in ファイルのみ作成
+neoj handmade --naive   # generate.naive で .out を計算
+neoj handmade --count 3 # 1 回で 3 件作成
 ```
 
 `neoj handmade` はターミナルからテストケースを 1 件入力してもらい、ダウンロード済みサンプルと同じ場所に `.in` ファイルと `.out` ファイルとして書き出します。問題のサンプルだけではカバーできないケースを確認したいときに使います。
@@ -47,6 +49,51 @@ Input (handmade-1.in)
 ```
 
 次に空いているケース番号は `.in` と `.out` の両方を見て選ばれるため、入力のみのケースが既存のペアと衝突することはありません。`.out` ファイルがないケースは、出力を追加するまで `neoj test` で `UNJUDGED`（未判定）として報告されます。
+
+## 愚直解で期待出力を計算する
+
+`-n` / `--naive` は入力ブロックだけを読み取り、それを `generate.naive` の愚直解に標準入力として渡します。愚直解の標準出力が期待出力になり、通常時と同じ行番号付きの出力ブロックとして表示され、加工されずにそのまま `.out` ファイルへ保存されます。
+
+```console
+$ neoj handmade --naive
+✔ Compiled judge/naive.cpp (generate.naive) in 0.10 s.
+Input (handmade-1.in)
+  1 │ 1 2
+  2 │
+
+Output (handmade-1.out)
+  1 │ 3
+✔ Created test/handmade-1.in and test/handmade-1.out.
+```
+
+空の出力や末尾に改行がない出力もそのまま保持されます。愚直解は最初の入力を受け付ける前に 1 回だけビルドされ、`[languages.<key>]` から判定した言語と `generate.timeout`、`generate.output_limit` の制限を使います。ビルドまたは実行に失敗した場合、そのケースは書き込まれずコマンドは停止します。`--naive` は `--input` と併用できず、`neoj.toml` に `generate.naive` が必要です。
+
+## 一度に複数のケースを作成する
+
+`-c` / `--count <count>` を指定すると、1 回の起動で指定した件数だけ続けて入力を受け付け、それぞれ次の空いているケース番号を使います。
+
+```console
+$ neoj handmade --count 2
+Input (handmade-1.in)
+  1 │ 1
+  2 │
+
+Output (handmade-1.out)
+  1 │ 2
+  2 │
+✔ Created test/handmade-1.in and test/handmade-1.out.
+Input (handmade-2.in)
+  1 │ 3
+  2 │
+
+Output (handmade-2.out)
+  1 │ 4
+  2 │
+✔ Created test/handmade-2.in and test/handmade-2.out.
+✔ Created 2 test case(s): handmade-1, handmade-2.
+```
+
+各ケースはブロックが完了した時点で保存されます。途中でキャンセルすると、作成済みのケースは残したまま残りを中止します。`-c` は `--input` や `--naive` とも併用でき、`--input` の場合は最後のまとめに `input file(s)` と表示されます。既定の件数は `1` で、まとめは `-c` を指定したときだけ表示されます。
 
 ## 作成したケースを実行する
 

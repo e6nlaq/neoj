@@ -113,7 +113,7 @@
                 "naive": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "Naive solution source that turns a generated input into the expected output, relative to the project root. Required unless generate is run with --input."
+                    "description": "Naive solution source that turns an input into the expected output, relative to the project root. Used by neoj generate and neoj handmade --naive; required for generate unless it is run with --input."
                 },
                 "filename": {
                     "type": "string",
@@ -130,7 +130,7 @@
                 "timeout": {
                     "type": "number",
                     "minimum": 0.001,
-                    "description": "Time limit in seconds for each run of the generator and the naive solution.",
+                    "description": "Time limit in seconds for each run of the generator and the naive solution, including neoj handmade --naive.",
                     "default": 10
                 },
                 "stress_timeout": {
@@ -142,7 +142,7 @@
                 "output_limit": {
                     "type": "integer",
                     "minimum": 1,
-                    "description": "Cap in MiB for the generator's and the naive solution's standard output and standard error; a case that exceeds it stops the run.",
+                    "description": "Cap in MiB for the generator's and the naive solution's standard output and standard error, including neoj handmade --naive; exceeding it stops the run.",
                     "default": 64
                 },
                 "parallel": {

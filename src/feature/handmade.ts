@@ -5,13 +5,17 @@ import { StringDecoder } from "node:string_decoder";
 import { Command } from "@commander-js/extra-typings";
 import { consola } from "consola";
 
+import { formatGeneratedCases } from "@/feature/generate";
+import { parsePositiveInteger } from "@/feature/test";
 import { loadConfig } from "@/lib/project/config";
 import {
+    buildHandmadeNaiveRunner,
     findNextHandmadeTarget,
     formatHandmadeContents,
     HandmadeAbortError,
     readHandmadeBlock,
     saveHandmadeCase,
+    type HandmadeNaiveRunner,
     type HandmadePrompt,
     type HandmadeTarget,
 } from "@/lib/project/handmade";
@@ -30,8 +34,18 @@ export interface RunHandmadeOptions {
     prompt: HandmadePrompt;
     /** Create only the `.in` file and skip the expected output. */
     inputOnly?: boolean;
+    /**
+     * Compute the expected output from the entered input instead of asking for
+     * it, like `--naive`.
+     */
+    naive?: (input: string, baseName: string) => Promise<string>;
     /** Styling for the block headers and the line-number gutter. */
     styles?: AnsiStyles;
+}
+
+export interface RunHandmadeCasesOptions extends RunHandmadeOptions {
+    /** Number of test cases to create before stopping. */
+    count: number;
 }
 
 function formatCasePath(folder: string, baseName: string, extension: string): string {
@@ -45,7 +59,38 @@ function formatLinePrompt(lineNumber: number, styles: AnsiStyles): string {
     return `${styles.dim(String(lineNumber).padStart(lineNumberWidth))} ${styles.dim("│")} `;
 }
 
+/** Split raw output into display lines without adding or dropping a trailing newline. */
+function splitOutputForDisplay(output: string): string[] {
+    if (output === "") {
+        return [];
+    }
+
+    const lines = output.replace(/\r\n/gu, "\n").split("\n");
+    if (lines[lines.length - 1] === "") {
+        lines.pop();
+    }
+
+    return lines;
+}
+
+function writeComputedOutput(
+    prompt: HandmadePrompt,
+    baseName: string,
+    output: string,
+    styles: AnsiStyles,
+): void {
+    prompt.write("\n");
+    prompt.write(`${styles.bold(`Output (${baseName}.out)`)}\n`);
+    splitOutputForDisplay(output).forEach((line, index) => {
+        prompt.write(`${formatLinePrompt(index + 1, styles)}${line}\n`);
+    });
+}
+
 export async function runHandmade(options: RunHandmadeOptions): Promise<HandmadeTarget> {
+    if (options.inputOnly === true && options.naive !== undefined) {
+        throw new Error("neoj handmade --naive cannot be combined with --input.");
+    }
+
     const directory = await resolveTestcaseDirectory(
         options.projectRoot,
         options.folder,
@@ -60,24 +105,45 @@ export async function runHandmade(options: RunHandmadeOptions): Promise<Handmade
     const input = await readHandmadeBlock(options.prompt, (lineNumber) =>
         formatLinePrompt(lineNumber, styles),
     );
+    const inputContents = formatHandmadeContents(input);
 
     if (options.inputOnly === true) {
-        await saveHandmadeCase(target, formatHandmadeContents(input));
+        await saveHandmadeCase(target, inputContents);
         consola.success(`Created ${inputPath}.`);
 
         return target;
     }
 
-    options.prompt.write("\n");
-    options.prompt.write(`${styles.bold(`Output (${target.baseName}.out)`)}\n`);
-    const output = await readHandmadeBlock(options.prompt, (lineNumber) =>
-        formatLinePrompt(lineNumber, styles),
-    );
+    let outputContents: string;
+    if (options.naive !== undefined) {
+        outputContents = await options.naive(inputContents, target.baseName);
+        writeComputedOutput(options.prompt, target.baseName, outputContents, styles);
+    } else {
+        options.prompt.write("\n");
+        options.prompt.write(`${styles.bold(`Output (${target.baseName}.out)`)}\n`);
+        const output = await readHandmadeBlock(options.prompt, (lineNumber) =>
+            formatLinePrompt(lineNumber, styles),
+        );
+        outputContents = formatHandmadeContents(output);
+    }
 
-    await saveHandmadeCase(target, formatHandmadeContents(input), formatHandmadeContents(output));
+    await saveHandmadeCase(target, inputContents, outputContents);
     consola.success(`Created ${inputPath} and ${outputPath}.`);
 
     return target;
+}
+
+/** Create `count` cases one after another, stopping when one is cancelled or fails. */
+export async function runHandmadeCases(
+    options: RunHandmadeCasesOptions,
+): Promise<HandmadeTarget[]> {
+    const { count, ...runOptions } = options;
+    const targets: HandmadeTarget[] = [];
+    for (let created = 0; created < count; created += 1) {
+        targets.push(await runHandmade(runOptions));
+    }
+
+    return targets;
 }
 
 export interface HandmadeTerminalInput extends NodeJS.ReadableStream {
@@ -215,28 +281,59 @@ export function createHandmadeCommand(): Command {
         .alias("h")
         .description("Create a handmade test case from interactive input")
         .option("-i, --input", "Create only the .in file and skip the expected output")
+        .option(
+            "-n, --naive",
+            "Read only the input and compute the expected output with generate.naive",
+        )
+        .option(
+            "-c, --count <count>",
+            "Number of test cases to create (default: 1)",
+            parsePositiveInteger,
+        )
         .action(async (options) => {
             let session: HandmadePromptSession | undefined;
+            let naiveRunner: HandmadeNaiveRunner | undefined;
             try {
                 if (!process.stdin.isTTY) {
                     throw new Error(
                         "neoj handmade needs an interactive terminal. Run it from a terminal instead of piping input.",
                     );
                 }
+                if (options.input === true && options.naive === true) {
+                    throw new Error("neoj handmade --naive cannot be combined with --input.");
+                }
 
                 const projectRoot = await requireInitializedProject(process.cwd());
                 const config = await loadConfig();
+                if (options.naive === true) {
+                    naiveRunner = await buildHandmadeNaiveRunner({
+                        projectRoot,
+                        config,
+                        stderr: process.stderr,
+                    });
+                }
+                const builtNaive = naiveRunner;
                 session = createHandmadePrompt(process.stdin, process.stdout);
 
-                await runHandmade({
+                const targets = await runHandmadeCases({
                     projectRoot,
                     folder: config.testcase.folder,
                     sourceFolder: config.source.folder,
                     filename: config.handmade.filename,
                     inputOnly: options.input,
+                    naive:
+                        builtNaive === undefined
+                            ? undefined
+                            : (input, baseName) => builtNaive.run(input, baseName),
                     styles: createAnsiStyles(supportsColor(process.stdout)),
                     prompt: session.prompt,
+                    count: options.count ?? 1,
                 });
+                if (options.count !== undefined) {
+                    consola.success(
+                        formatGeneratedCases(targets, { inputOnly: options.input === true }),
+                    );
+                }
             } catch (error) {
                 if (error instanceof HandmadeAbortError) {
                     // EOF leaves the cursor after the last prompt, without a newline.
@@ -249,6 +346,7 @@ export function createHandmadeCommand(): Command {
                 }
             } finally {
                 session?.close();
+                await naiveRunner?.cleanup();
             }
         });
 }

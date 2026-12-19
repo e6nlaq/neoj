@@ -9,6 +9,8 @@ import { Aside } from "@astrojs/starlight/components";
 neoj handmade
 neoj h          # alias
 neoj handmade --input   # only the .in file
+neoj handmade --naive   # compute the .out with generate.naive
+neoj handmade --count 3 # create three cases in one session
 ```
 
 `neoj handmade` asks you to type one test case, then writes it as an `.in` and an
@@ -59,6 +61,64 @@ Input (handmade-1.in)
 The next free case number is still chosen from both `.in` and `.out` files, so
 an input-only case never collides with an existing pair. `neoj test` reports a
 case without an `.out` file as unjudged until the output is added.
+
+## Compute the output with the naive solution
+
+`-n`/`--naive` reads only the input block and passes it to the naive solution in
+`generate.naive` on standard input. Its standard output becomes the expected
+output, shown with the same numbered output block and saved unchanged as the
+`.out` file:
+
+```console
+$ neoj handmade --naive
+✔ Compiled judge/naive.cpp (generate.naive) in 0.10 s.
+Input (handmade-1.in)
+  1 │ 1 2
+  2 │
+
+Output (handmade-1.out)
+  1 │ 3
+✔ Created test/handmade-1.in and test/handmade-1.out.
+```
+
+Empty outputs and outputs without a trailing newline are preserved as-is. The
+naive solution is built once before the first prompt, using the language
+detected from `[languages.<key>]` and the `generate.timeout` and
+`generate.output_limit` limits. A build or run failure stops the command without
+writing that case. `--naive` cannot be combined with `--input`, and it requires
+`generate.naive` in `neoj.toml`.
+
+## Create several cases at once
+
+`-c`/`--count <count>` reads the requested number of cases in one session, using
+the next free case number for each one:
+
+```console
+$ neoj handmade --count 2
+Input (handmade-1.in)
+  1 │ 1
+  2 │
+
+Output (handmade-1.out)
+  1 │ 2
+  2 │
+✔ Created test/handmade-1.in and test/handmade-1.out.
+Input (handmade-2.in)
+  1 │ 3
+  2 │
+
+Output (handmade-2.out)
+  1 │ 4
+  2 │
+✔ Created test/handmade-2.in and test/handmade-2.out.
+✔ Created 2 test case(s): handmade-1, handmade-2.
+```
+
+Each case is saved as soon as its blocks are complete. Cancelling partway keeps
+the cases already finished and stops the remaining ones. `-c` works with
+`--input` and `--naive` as well; the final summary lists `input file(s)` when
+`--input` is set. The default count is `1`, and the summary is shown whenever
+`-c` is passed.
 
 ## Run the new case
 

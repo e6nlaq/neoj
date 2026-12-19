@@ -151,10 +151,11 @@ case number as its first argument; its standard output becomes the new case's
 | ------ | ------- | ----------------- |
 | string | —       | global or project |
 
-Source file of the naive solution used by `neoj generate`, relative to the
-project root. It receives a generated input on standard input, and its standard
-output becomes the case's `.out` file. Required unless `neoj generate --input`
-only creates inputs.
+Source file of the naive solution used by `neoj generate` and
+`neoj handmade --naive`, relative to the project root. It receives an input on
+standard input, and its standard output becomes the case's `.out` file. Required
+for `neoj generate` unless `--input` only creates inputs, and for
+`neoj handmade --naive`.
 
 ### `generate.filename`
 
@@ -182,8 +183,8 @@ Number of test cases `neoj generate` creates per run. `--count` overrides it.
 | ------ | ------- | ----------------- |
 | number | `10`    | global or project |
 
-Time limit in seconds for each run of the generator and of the naive solution.
-A tool that exceeds it stops the run.
+Time limit in seconds for each run of the generator and of the naive solution,
+including `neoj handmade --naive`. A tool that exceeds it stops the run.
 
 ### `generate.stress_timeout`
 
@@ -203,8 +204,8 @@ longer.
 | number (integer) | `64`    | global or project |
 
 Cap in MiB for the generator's and the naive solution's standard output and
-standard error. A case that exceeds it stops the run and the error names the
-tool that flooded its output.
+standard error, including `neoj handmade --naive`. A case that exceeds it stops
+the run and the error names the tool that flooded its output.
 
 ### `generate.parallel`
 

@@ -176,8 +176,23 @@ a blank line separates the two blocks. Both files are written only after the
 output block has been closed, so an interrupted session leaves no files behind.
 Ctrl-C, or Ctrl-D (Ctrl-Z on Windows), cancels the command without writing.
 
-`-i`/`--input` reads only the input block and writes just the `.in` file;
-`neoj handmade --input` never asks for the expected output.
+| Option                  | Description                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `-i`, `--input`         | Read only the input block and write just the `.in` file; never ask for the expected output.                         |
+| `-n`, `--naive`         | Read only the input block and compute the expected output with `generate.naive`. Cannot be combined with `--input`. |
+| `-c`, `--count <count>` | Number of cases to create in one session (default: `1`).                                                            |
+
+With `--naive`, the entered input is piped to `generate.naive` and its raw
+standard output is saved as the `.out` file and shown with the numbered output
+block. The naive solution is built once before the first prompt using the
+language from `[languages.<key>]` and the `generate.timeout` and
+`generate.output_limit` limits. A build or run failure stops the command without
+writing that case.
+
+With `--count`, the command keeps reading cases until it has created the
+requested number, saving each one as soon as its blocks are complete and
+printing a summary like `neoj generate` at the end. Cancelling partway keeps the
+cases already finished. `--count` can be combined with `--input` and `--naive`.
 
 The command takes the next free case number, so existing cases are never
 replaced. The directory comes from `testcase.folder` and the file names from
@@ -613,7 +628,9 @@ examples. PowerShell completion requires `pwsh` 7.2 or later.
 `neoj` exits with `0` after a successful command and `1` when a command reports
 an error. `neoj pwd` exits with `0` even when the project has no problem or a
 lookup fails. Partial failures, such as an unreadable template file, also set `1`.
-`neoj handmade` sets `1` when it is cancelled before both blocks are complete.
+Cancelling a `neoj handmade` case exits with `0` and leaves cases completed
+earlier in the same `--count` session on disk; configuration, build, and tool
+failures set `1`.
 
 `neoj generate` sets `1` for configuration, compile, and tool failures, and
 `130` when Ctrl-C interrupts it; the cases completed before the interruption
