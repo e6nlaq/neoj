@@ -32,12 +32,13 @@ Output (handmade-1.out)
 
 The block header is shown in bold, and each line is prompted with its line
 number like the `neoj test` report. Type the input one line at a time and press
-Enter on an empty line to finish the block. The blank line that ends a block is
-erased from the terminal display, so the block looks as if it has no trailing
-newline even though the saved file still ends with one. Do the same for the
-expected output; a blank line separates the two blocks. To create an empty input
-or output, press Enter immediately. Pasting several lines at once also works:
-each pasted line is placed in order and keeps its numbered gutter.
+Enter on an empty line to finish the block. The blank line that ends a non-empty
+block is erased from the terminal display, so the block looks as if it has no
+trailing newline even though the saved file still ends with one. To create an
+empty input or output, press Enter immediately; an empty block stays visible as
+a single blank numbered line. Do the same for the expected output; a blank line
+separates the two blocks. Pasting several lines at once also works: each pasted
+line is placed in order and keeps its numbered gutter.
 
 The files are written only after both blocks are complete. Ctrl-C, or Ctrl-D
 (Ctrl-Z on Windows), cancels the command and leaves the directory untouched, so a
@@ -80,9 +81,10 @@ Output (handmade-1.out)
 ✔ Created test/handmade-1.in and test/handmade-1.out.
 ```
 
-The terminal display hides a trailing newline, while the saved file keeps the
-naive solution's standard output unchanged. Empty outputs and outputs without a
-trailing newline are preserved as-is too. The
+The terminal display hides only the final trailing newline; blank lines the
+naive solution actually outputs are shown as they are, and an empty output shows
+a single blank numbered line. The saved file keeps the naive solution's standard
+output unchanged, including whether it ends with a newline. The
 naive solution is built once before the first prompt, using the language
 detected from `[languages.<key>]` and the `generate.timeout` and
 `generate.output_limit` limits. A build or run failure stops the command without

@@ -421,6 +421,32 @@ describe("createHandmadePrompt", () => {
         expect(await Bun.file(join(root, "test", "handmade-1.out")).text()).toBe("9\n");
     });
 
+    it("keeps one blank numbered line for an empty block", async () => {
+        const root = await createRoot();
+        const { source, sink, chunks } = createTerminal();
+        const session = createHandmadePrompt(source, sink);
+
+        try {
+            const run = runHandmade({
+                projectRoot: root,
+                folder: "test",
+                filename: "handmade-{}",
+                prompt: session.prompt,
+            });
+            source.write("\r\n\r\n");
+            await run;
+        } finally {
+            session.close();
+        }
+
+        const output = Buffer.concat(chunks).toString("utf8");
+        const eraseSequence = "\u001B[1A\r\u001B[2K";
+        expect(output.split(eraseSequence).length - 1).toBe(0);
+        expect(output.split("  1 │ ").length - 1).toBe(2);
+        expect(await Bun.file(join(root, "test", "handmade-1.in")).text()).toBe("");
+        expect(await Bun.file(join(root, "test", "handmade-1.out")).text()).toBe("");
+    });
+
     it("aborts on Ctrl-C and pauses the input", async () => {
         const { source, sink } = createTerminal();
         const session = createHandmadePrompt(source, sink);
@@ -526,7 +552,7 @@ describe("runHandmade", () => {
         ]);
     });
 
-    it("keeps a computed empty output empty", async () => {
+    it("saves an empty output as empty and shows one blank numbered line", async () => {
         const root = await createRoot();
         const prompt = createPrompt([""]);
 
@@ -544,6 +570,30 @@ describe("runHandmade", () => {
             "Input (handmade-1.in)\n",
             "\n",
             "Output (handmade-1.out)\n",
+            "  1 │ \n",
+        ]);
+    });
+
+    it("keeps the blank lines of a blank-only output", async () => {
+        const root = await createRoot();
+        const prompt = createPrompt(["1", ""]);
+
+        await runHandmade({
+            projectRoot: root,
+            folder: "test",
+            filename: "handmade-{}",
+            prompt,
+            naive: async () => "\n\n\n",
+        });
+
+        expect(await Bun.file(join(root, "test", "handmade-1.out")).text()).toBe("\n\n\n");
+        expect(prompt.writes).toEqual([
+            "Input (handmade-1.in)\n",
+            "\n",
+            "Output (handmade-1.out)\n",
+            "  1 │ \n",
+            "  2 │ \n",
+            "  3 │ \n",
         ]);
     });
 

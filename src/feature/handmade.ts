@@ -59,10 +59,14 @@ function formatLinePrompt(lineNumber: number, styles: AnsiStyles): string {
     return `${styles.dim(String(lineNumber).padStart(lineNumberWidth))} ${styles.dim("│")} `;
 }
 
-/** Split raw output into display lines without showing the trailing newline. */
+/**
+ * Split raw output into display lines without showing the final trailing
+ * newline. Blank lines the output actually contains are kept, and an empty
+ * output is shown as a single blank numbered line.
+ */
 function splitOutputForDisplay(output: string): string[] {
     if (output === "") {
-        return [];
+        return [""];
     }
 
     const lines = output.replace(/\r\n/gu, "\n").split("\n");
@@ -260,15 +264,10 @@ export function createHandmadePrompt(
                     }
                 }
                 const result = await iterator.next();
-                if (result.done) {
-                    return undefined;
-                }
-                if (result.value === "") {
-                    // Erase the blank line that ended the block. The saved file
-                    // still keeps its trailing newline.
-                    sink.write("\u001B[1A\r\u001B[2K");
-                }
-                return result.value;
+                return result.done ? undefined : result.value;
+            },
+            eraseLastLine: () => {
+                sink.write("\u001B[1A\r\u001B[2K");
             },
         },
         close: () => {

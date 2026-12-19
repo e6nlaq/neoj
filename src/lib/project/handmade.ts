@@ -43,6 +43,8 @@ export interface HandmadePrompt {
     write(text: string): void;
     /** Show `prompt` and read one line, or `undefined` when the input ends. */
     readLine(prompt: string): Promise<string | undefined>;
+    /** Remove the line currently shown for the last read, when supported. */
+    eraseLastLine?(): void;
 }
 
 /** Thrown when the input ends before both blocks were terminated by a blank line. */
@@ -288,6 +290,11 @@ export async function readHandmadeBlock(
             throw new HandmadeAbortError();
         }
         if (line === "") {
+            if (lines.length > 0) {
+                // Hide the blank line that ended the block. The saved file
+                // still keeps its trailing newline.
+                prompt.eraseLastLine?.();
+            }
             return lines;
         }
         lines.push(line);
