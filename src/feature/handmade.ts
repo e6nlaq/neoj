@@ -59,7 +59,7 @@ function formatLinePrompt(lineNumber: number, styles: AnsiStyles): string {
     return `${styles.dim(String(lineNumber).padStart(lineNumberWidth))} ${styles.dim("│")} `;
 }
 
-/** Split raw output into display lines without adding or dropping a trailing newline. */
+/** Split raw output into display lines without showing the trailing newline. */
 function splitOutputForDisplay(output: string): string[] {
     if (output === "") {
         return [];
@@ -260,7 +260,15 @@ export function createHandmadePrompt(
                     }
                 }
                 const result = await iterator.next();
-                return result.done ? undefined : result.value;
+                if (result.done) {
+                    return undefined;
+                }
+                if (result.value === "") {
+                    // Erase the blank line that ended the block. The saved file
+                    // still keeps its trailing newline.
+                    sink.write("\u001B[1A\r\u001B[2K");
+                }
+                return result.value;
             },
         },
         close: () => {
