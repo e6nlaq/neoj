@@ -50,7 +50,7 @@ Build `neoj` as a modern, feature-rich alternative to `oj`, the competitive-prog
 
 Run the relevant checks before finishing changes:
 
-- `bun test` — run tests
+- `bun run test` — run tests
 - `bun run format` — format the project
 - `bun run lint` — run Oxlint
 - `bun run typecheck` — run the TypeScript check
