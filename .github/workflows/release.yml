@@ -2,8 +2,9 @@ name: Release
 
 # Manual release pipeline:
 #   1. verify every workspace package shares the version and is unpublished
-#   2. compile the standalone binaries for the supported platforms, and
-#      generate THIRD_PARTY_NOTICES.txt next to each of them
+#   2. compile the standalone binaries with AOT on native runners for the
+#      supported platforms, and generate THIRD_PARTY_NOTICES.txt next to each
+#      of them
 #   3. after every binary exists, package each one with the notices and the
 #      LICENSE file into a zip archive for the GitHub Release (on Linux, so a
 #      single archive command works for every platform)
@@ -102,6 +103,8 @@ jobs:
                 shell: bash
         strategy:
             fail-fast: false
+            # --aot cannot cross-compile, so every target needs a runner with
+            # the matching OS and architecture.
             matrix:
                 include:
                     - target: bun-linux-x64
@@ -110,10 +113,12 @@ jobs:
                       smoke: true
                     - target: bun-linux-arm64
                       platform: linux-arm64
-                      os: ubuntu-latest
+                      os: ubuntu-24.04-arm
+                      smoke: true
                     - target: bun-darwin-x64
                       platform: darwin-x64
-                      os: macos-latest
+                      os: macos-15-intel
+                      smoke: true
                     - target: bun-darwin-arm64
                       platform: darwin-arm64
                       os: macos-latest
@@ -154,18 +159,18 @@ jobs:
                   bun build ./src/index.ts --compile --target="${{ matrix.target }}" \
                       --no-compile-autoload-dotenv --no-compile-autoload-bunfig \
                       --no-compile-autoload-tsconfig --no-compile-autoload-package-json \
-                      --format=esm --minify --bytecode --trim \
+                      --format=esm --minify --aot --trim \
                       "${windows_flags[@]}" \
                       --outfile "packages/cli-${{ matrix.platform }}/neoj${{ matrix.extension }}"
               env:
                   VERSION: ${{ needs.verify.outputs.version }}
 
             - name: Sign and verify the macOS binary
-              if: ${{ matrix.os == 'macos-latest' }}
+              if: ${{ startsWith(matrix.target, 'bun-darwin-') }}
               run: |
                   binary="packages/cli-${{ matrix.platform }}/neoj"
-                  # Bun ad-hoc signs host-architecture builds; sign cross-built
-                  # binaries ourselves so they stay loadable on Apple Silicon.
+                  # Native AOT builds are ad-hoc signed by Bun; sign defensively
+                  # if the signature is missing so the binary stays loadable.
                   if ! codesign -dv "$binary" 2>/dev/null; then
                       codesign --force --sign - "$binary"
                   fi

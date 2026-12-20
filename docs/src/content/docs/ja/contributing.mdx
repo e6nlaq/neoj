@@ -54,7 +54,7 @@ pre-commit フックはフォーマット・lint・型チェックを実行し�
 
 1. バージョンを全箇所で更新します。`bun run set-version 0.1.0` がルートの `package.json`、各 `packages/*/package.json`、`@neoj/*` の完全一致のバージョン指定、`bun.lock` を書き換えます。そのあと `bun install` を実行してコミットし、`main` にマージしてください。バージョンが食い違うと `test/package-versions.test.ts` が失敗します。
 2. Actions タブで **Release** ワークフローを開いて実行します（ドライランとして実行することもできます）。バージョンはルートの `package.json` から読み取られます。
-3. ワークフローはバージョンと、すべてのパッケージが未公開であることを確認します。そのうえで、Linux・macOS・Windows 向けのスタンドアロンバイナリをコンパイルします。続いて `THIRD_PARTY_NOTICES.txt` を生成し（`bun run notices <output>`、このファイルはコミットしません）、バイナリ・このファイル・`LICENSE` を GitHub Release 用の zip アーカイブにまとめます。さらに各バイナリを `@neoj/cli-<platform>` パッケージに配置し、プラットフォームパッケージ、`@neoj/api`、`@neoj/cli` の順に依存関係どおりに公開します。最後に zip アーカイブとチェックサムを添付した GitHub Release に `v<version>` のタグを付けます。
+3. ワークフローはバージョンと、すべてのパッケージが未公開であることを確認します。そのうえで、対応するネイティブランナー上で Linux・macOS・Windows 向けの AOT スタンドアロンバイナリをコンパイルします。続いて `THIRD_PARTY_NOTICES.txt` を生成し（`bun run notices <output>`、このファイルはコミットしません）、バイナリ・このファイル・`LICENSE` を GitHub Release 用の zip アーカイブにまとめます。さらに各バイナリを `@neoj/cli-<platform>` パッケージに配置し、プラットフォームパッケージ、`@neoj/api`、`@neoj/cli` の順に依存関係どおりに公開します。最後に zip アーカイブとチェックサムを添付した GitHub Release に `v<version>` のタグを付けます。
 
 </Steps>
 
@@ -74,7 +74,7 @@ done
 
 </Aside>
 
-バイナリは `bun build --compile` で作成し、プロジェクトのテンプレートを埋め込んでいるため、スタンドアロンの実行ファイルからも `neoj init` が動作します。コンパイル済みのバイナリはコミットしません。`@neoj/cli` の tarball には `bin/neoj.js` の Node.js ランチャーだけが含まれ、これが `@neoj/cli-<platform>` のバイナリを起動します。このパッケージにはインストールスクリプトがないため、インストールスクリプトをブロックする npm 12 のデフォルト設定でも動作します。
+バイナリは `bun build --compile --aot --trim` で作成し、プロジェクトのテンプレートを埋め込んでいるため、スタンドアロンの実行ファイルからも `neoj init` が動作します。`--aot` はクロスコンパイルできないため、リリースワークフローは各ターゲットと同じ OS・アーキテクチャのランナー上でビルドします。コンパイル済みのバイナリはコミットしません。`@neoj/cli` の tarball には `bin/neoj.js` の Node.js ランチャーだけが含まれ、これが `@neoj/cli-<platform>` のバイナリを起動します。このパッケージにはインストールスクリプトがないため、インストールスクリプトをブロックする npm 12 のデフォルト設定でも動作します。
 
 ## 関連ページ
 
