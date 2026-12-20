@@ -752,7 +752,8 @@ and warns that the two settings differ.
 
 Allow `neoj stash save` to replace an existing stash of the same problem. When it
 is `false`, `save` fails until you pass `--force`. `stash.auto_stash` always
-refreshes the stash, and `neoj stash clear` always requires `--force`.
+refreshes the stash, and `neoj stash clear` always asks for a Y/N confirmation
+instead of using this setting.
 
 ### `stash.expire_days`
 
