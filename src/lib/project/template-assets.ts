@@ -1,23 +1,21 @@
 import { resolve } from "node:path";
 
-import asset0 from "@/assets/template/.gitignore" with { type: "file" };
-import asset1 from "@/assets/template/judge/checker.cpp" with { type: "file" };
-import asset2 from "@/assets/template/judge/gen.py" with { type: "file" };
-import asset3 from "@/assets/template/judge/interactor.cpp" with { type: "file" };
-import asset4 from "@/assets/template/judge/naive.cpp" with { type: "file" };
-import asset5 from "@/assets/template/neoj.toml" with { type: "file" };
-import asset6 from "@/assets/template/src/main.cpp" with { type: "file" };
-import asset7 from "@/assets/template/template/main.cpp" with { type: "file" };
 import type { TemplateFile } from "@/lib/project/template";
 
-/** Static imports let Bun bundle these files for npm and standalone CLI builds. */
-export const templateFiles: readonly TemplateFile[] = [
-    { path: ".gitignore", source: resolve(import.meta.dir, asset0) },
-    { path: "judge/checker.cpp", source: resolve(import.meta.dir, asset1) },
-    { path: "judge/gen.py", source: resolve(import.meta.dir, asset2) },
-    { path: "judge/interactor.cpp", source: resolve(import.meta.dir, asset3) },
-    { path: "judge/naive.cpp", source: resolve(import.meta.dir, asset4) },
-    { path: "neoj.toml", source: resolve(import.meta.dir, asset5) },
-    { path: "src/main.cpp", source: resolve(import.meta.dir, asset6) },
-    { path: "template/main.cpp", source: resolve(import.meta.dir, asset7) },
-];
+/**
+ * Static `?url` imports let Bun bundle these files for npm and standalone CLI
+ * builds. The extra patterns add dotfiles, which glob does not match by default.
+ */
+const templateAssetPaths = import.meta.glob<string>(
+    ["../../assets/template/**/*", "../../assets/template/**/.*", "../../assets/template/.*"],
+    { eager: true, import: "default", query: "?url" },
+);
+
+const templateAssetPrefix = "../../assets/template/";
+
+export const templateFiles: readonly TemplateFile[] = Object.entries(templateAssetPaths)
+    .map(([assetPath, source]) => ({
+        path: assetPath.slice(templateAssetPrefix.length),
+        source: resolve(import.meta.dir, source),
+    }))
+    .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));

@@ -11,7 +11,7 @@ pre-commit:
             run: bun lint --staged
         typecheck:
             glob: "*.{ts,tsx}"
-            run: bun run typecheck
+            run: bun run typecheck -i
 
 commit-msg:
     commands:

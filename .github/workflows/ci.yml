@@ -47,11 +47,6 @@ jobs:
                   bun run schema
                   git diff --exit-code -- schema
 
-            - name: Verify generated template asset list is up to date
-              run: |
-                  bun run template-assets
-                  git diff --exit-code -- src/lib/project/template-assets.ts
-
     test:
         name: Test (${{ matrix.os }})
         runs-on: ${{ matrix.os }}

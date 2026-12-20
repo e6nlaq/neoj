@@ -99,15 +99,12 @@
     },
     "scripts": {
         "clean": "rm -rf dist",
-        "build": "bun run clean && bun build ./src/index.ts ./src/aoj.ts ./src/atcoder.ts ./src/atcoder-problems.ts ./src/codeforces.ts ./src/contest.ts ./src/errors.ts ./src/problem.ts ./src/problem-key.ts ./src/shareoj.ts ./src/user-agent.ts ./src/yukicoder.ts --root ./src --outdir ./dist --target node --packages external --check --minify && tsc -p tsconfig.build.json",
+        "build": "bun run clean && bun build ./src/index.ts ./src/aoj.ts ./src/atcoder.ts ./src/atcoder-problems.ts ./src/codeforces.ts ./src/contest.ts ./src/errors.ts ./src/problem.ts ./src/problem-key.ts ./src/shareoj.ts ./src/user-agent.ts ./src/yukicoder.ts --root ./src --outdir ./dist --target node --packages external --check --minify --dts",
         "typecheck": "bun check"
     },
     "dependencies": {
         "node-html-parser": "^9.0.22",
         "valibot": "^1.6.0"
-    },
-    "devDependencies": {
-        "typescript": "^7.1.2"
     },
     "engines": {
         "node": ">=26"
