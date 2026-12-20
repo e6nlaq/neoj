@@ -492,7 +492,13 @@ export async function lookupStash(
     return { entry };
 }
 
-export async function listStashes(projectRoot: string): Promise<StashEntry[]> {
+interface StashLocation {
+    key: ProblemKey;
+    directory: string;
+}
+
+/** Find stash directories without reading their metadata. */
+async function listStashLocations(projectRoot: string): Promise<StashLocation[]> {
     const stashRoot = getStashRoot(projectRoot);
     const rootStats = await lstatOptional(stashRoot);
     if (rootStats === undefined) {
@@ -502,7 +508,7 @@ export async function listStashes(projectRoot: string): Promise<StashEntry[]> {
         throw new Error(`Stash directory "${stashRoot}" is not a directory.`);
     }
 
-    const entries: StashEntry[] = [];
+    const locations: StashLocation[] = [];
     for (const platformEntry of await readdir(stashRoot, { withFileTypes: true })) {
         if (!platformEntry.isDirectory() || platformEntry.name.startsWith(STAGING_PREFIX)) {
             continue;
@@ -524,24 +530,18 @@ export async function listStashes(projectRoot: string): Promise<StashEntry[]> {
             if (slugStats.isSymbolicLink()) {
                 throw new Error(`Stash path "${directory}" cannot be a symbolic link.`);
             }
-
-            const meta = await readStashMeta(directory);
-            if (meta === undefined) {
-                continue;
-            }
             if (!isStashableProblemKey({ platform: platformEntry.name, slug: slugEntry.name })) {
                 continue;
             }
 
-            entries.push({
+            locations.push({
                 key: { platform: platformEntry.name, slug: slugEntry.name },
                 directory,
-                meta,
             });
         }
     }
 
-    entries.sort((a, b) => {
+    return locations.sort((a, b) => {
         const left = formatKey(a.key);
         const right = formatKey(b.key);
         if (left === right) {
@@ -549,8 +549,24 @@ export async function listStashes(projectRoot: string): Promise<StashEntry[]> {
         }
         return left < right ? -1 : 1;
     });
+}
 
+export async function listStashes(projectRoot: string): Promise<StashEntry[]> {
+    const entries: StashEntry[] = [];
+    for (const location of await listStashLocations(projectRoot)) {
+        const meta = await readStashMeta(location.directory);
+        if (meta === undefined) {
+            continue;
+        }
+
+        entries.push({ ...location, meta });
+    }
     return entries;
+}
+
+/** Count stash directories, including ones whose metadata is invalid or missing. */
+export async function countStashes(projectRoot: string): Promise<number> {
+    return (await listStashLocations(projectRoot)).length;
 }
 
 export async function saveStash(
@@ -775,7 +791,7 @@ export async function dropStash(projectRoot: string, key: ProblemKey): Promise<b
 
 export async function clearStashes(projectRoot: string): Promise<number> {
     const stashRoot = getStashRoot(projectRoot);
-    const entries = await listStashes(projectRoot);
+    const locations = await listStashLocations(projectRoot);
     const stats = await lstatOptional(stashRoot);
     if (stats === undefined) {
         return 0;
@@ -785,7 +801,7 @@ export async function clearStashes(projectRoot: string): Promise<number> {
     }
 
     await rm(stashRoot, { recursive: true });
-    return entries.length;
+    return locations.length;
 }
 
 /** Remove every stash saved more than `expireDays` days ago and return how many were removed. */

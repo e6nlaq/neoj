@@ -824,6 +824,29 @@ describe("stash commands", () => {
         await expect(listProblemStashes()).resolves.toMatchObject({ entries: [], current: key });
     });
 
+    it("clears stashes whose metadata is invalid or missing", async () => {
+        const projectRoot = await createConfiguredProject('[source]\nfolder = "src"\n');
+        await writeProblemFiles(projectRoot);
+        await saveCurrentProblemStash(false);
+        const brokenDirectory = join(projectRoot, ".neoj", "stash", "yukicoder", "no480");
+        await mkdir(brokenDirectory, { recursive: true });
+        await writeFile(join(brokenDirectory, "meta.json"), "{not json");
+        const missingMetaDirectory = join(projectRoot, ".neoj", "stash", "atcoder", "abc300_b");
+        await mkdir(missingMetaDirectory, { recursive: true });
+        const confirm = mock<(options: { message: string; default: boolean }) => Promise<boolean>>(
+            async () => true,
+        );
+
+        await expect(clearProblemStashes({ confirm })).resolves.toEqual({
+            cleared: 3,
+            cancelled: false,
+        });
+        expect(confirm.mock.calls[0]?.[0]?.message).toContain(
+            "Permanently delete all 3 stash(es)?",
+        );
+        await expect(lstat(join(projectRoot, ".neoj", "stash"))).rejects.toThrow();
+    });
+
     it("keeps every stash when the clear confirmation is declined", async () => {
         const projectRoot = await createConfiguredProject('[source]\nfolder = "src"\n');
         await writeProblemFiles(projectRoot);

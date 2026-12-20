@@ -15,6 +15,7 @@ import { requireInitializedProject } from "@/lib/project/project";
 import {
     applyStash,
     clearStashes,
+    countStashes,
     dropStash,
     formatStashTimestamp,
     listStashes,
@@ -145,8 +146,8 @@ export async function clearProblemStashes(
     dependencies: ClearProblemStashesDependencies = {},
 ): Promise<ClearProblemStashesResult> {
     const projectRoot = await requireInitializedProject(process.cwd());
-    const entries = await listStashes(projectRoot);
-    if (entries.length === 0) {
+    const count = await countStashes(projectRoot);
+    if (count === 0) {
         return { cleared: 0, cancelled: false };
     }
     if (dependencies.confirm === undefined && !process.stdin.isTTY) {
@@ -156,7 +157,6 @@ export async function clearProblemStashes(
     }
 
     const styles = createAnsiStyles(supportsColor(process.stdout));
-    const count = entries.length;
     consola.warn(
         styles.paint(
             `DANGER: "neoj stash clear" permanently deletes every stash in this project (${count} stash(es)).`,
