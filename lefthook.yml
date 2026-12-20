@@ -8,8 +8,7 @@ pre-commit:
         format:
             run: bun fmt --staged
         lint:
-            glob: "*.{js,jsx,ts,tsx,mjs,cjs,mts,cts}"
-            run: bun run lint {staged_files}
+            run: bun lint --staged
         typecheck:
             glob: "*.{ts,tsx}"
             run: bun run typecheck

@@ -42,7 +42,7 @@
         "publish-packages": "bun run scripts/publish.ts",
         "format": "bun fmt",
         "format:check": "bun fmt --check",
-        "lint": "oxlint",
+        "lint": "bun lint",
         "hooks": "lefthook install"
     },
     "devDependencies": {
