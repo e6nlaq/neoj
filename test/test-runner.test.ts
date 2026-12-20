@@ -1384,7 +1384,7 @@ const interactiveInteractorScript = `import { readFileSync } from "node:fs";
 const input = readFileSync(process.argv[2], "utf8").trim();
 console.log(input);
 if (input === "hang") {
-    await new Promise(() => {});
+    await Bun.sleep(60_000);
 }
 const reader = Bun.stdin.stream().getReader();
 const decoder = new TextDecoder();
@@ -2002,7 +2002,7 @@ describe("checker judging", () => {
         const projectRoot = await createJudgeProject();
         await writeFile(
             join(projectRoot, "src", "checker.ts"),
-            "await Bun.stdin.text();\nawait new Promise(() => {});\n",
+            "await Bun.stdin.text();\nawait Bun.sleep(60_000);\n",
         );
         const out = createCapture();
 

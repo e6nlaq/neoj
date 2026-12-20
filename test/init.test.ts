@@ -1,16 +1,11 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { findProjectConfig, requireInitializedProject } from "@/lib/project/project";
 import { copyTemplateFiles } from "@/lib/project/template";
 import { templateFiles } from "@/lib/project/template-assets";
-
-import {
-    collectTemplateAssetPaths,
-    generateTemplateAssets,
-} from "../scripts/generate-template-assets";
 
 let testRoot: string | undefined;
 
@@ -166,11 +161,27 @@ describe("copyTemplateFiles", () => {
     });
 });
 
+async function listTemplateAssetPaths(directory: string, prefix = ""): Promise<string[]> {
+    const entries = await readdir(directory, { withFileTypes: true });
+    entries.sort((left, right) => (left.name < right.name ? -1 : left.name > right.name ? 1 : 0));
+
+    const paths: string[] = [];
+    for (const entry of entries) {
+        const path = prefix === "" ? entry.name : `${prefix}/${entry.name}`;
+        if (entry.isDirectory()) {
+            paths.push(...(await listTemplateAssetPaths(join(directory, entry.name), path)));
+        } else {
+            paths.push(path);
+        }
+    }
+    return paths;
+}
+
 describe("templateFiles", () => {
     it("lists every bundled asset with its POSIX relative path", async () => {
         const templateDirectory = join(import.meta.dir, "..", "src", "assets", "template");
 
-        await expect(collectTemplateAssetPaths(templateDirectory)).resolves.toEqual(
+        await expect(listTemplateAssetPaths(templateDirectory)).resolves.toEqual(
             templateFiles.map(({ path }) => path),
         );
     });
@@ -189,27 +200,5 @@ describe("templateFiles", () => {
                 (await Bun.file(join(destinationDirectory, path)).text()).length,
             ).toBeGreaterThan(0);
         }
-    });
-
-    it("recursively includes hidden files and generates static file imports", async () => {
-        const root = await createTestRoot();
-        const templateDirectory = join(root, "assets");
-        const outputFile = join(root, "generated", "template-assets.ts");
-        await mkdir(join(templateDirectory, "nested"), { recursive: true });
-        await Bun.write(join(templateDirectory, ".hidden"), "hidden");
-        await Bun.write(join(templateDirectory, "nested", "main.cpp"), "source");
-
-        await expect(generateTemplateAssets(templateDirectory, outputFile)).resolves.toEqual([
-            ".hidden",
-            "nested/main.cpp",
-        ]);
-
-        const generated = await Bun.file(outputFile).text();
-        expect(generated).toContain(
-            'import asset0 from "@/assets/template/.hidden" with { type: "file" };',
-        );
-        expect(generated).toContain(
-            '{ path: "nested/main.cpp", source: resolve(import.meta.dir, asset1) },',
-        );
     });
 });

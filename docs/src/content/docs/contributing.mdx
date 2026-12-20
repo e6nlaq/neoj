@@ -42,7 +42,7 @@ install scripts, so npm and Bun do not run anything when someone installs
 ### Run the checks
 
 ```console
-bun test           # unit tests
+bun run test       # unit tests
 bun run format     # format the code
 bun run lint       # lint with Oxlint
 bun run typecheck  # type-check with TypeScript
@@ -69,13 +69,14 @@ Releases are created manually with the `Release` GitHub Actions workflow
    `test/package-versions.test.ts` fails when the versions disagree.
 2. Open the **Release** workflow in the Actions tab and run it (optionally as a
    dry run). The version is read from the root `package.json`.
-3. The workflow verifies the version, compiles standalone binaries for Linux,
-   macOS, and Windows, generates `THIRD_PARTY_NOTICES.txt` (`bun run notices
-   <output>`; the file is never committed), packages each binary with it and the
-   `LICENSE` file into a zip archive for the GitHub Release, drops each binary
-   into its `@neoj/cli-<platform>` package, and publishes in dependency order:
-   the platform packages, `@neoj/api`, then `@neoj/cli`. Finally it creates a
-   GitHub Release tagged `v<version>` with the zip archives and their checksums
+3. The workflow verifies the version and compiles AOT standalone binaries for
+   Linux, macOS, and Windows on matching native runners. It generates
+   `THIRD_PARTY_NOTICES.txt` (`bun run notices <output>`; the file is never
+   committed), packages each binary with it and the `LICENSE` file into a zip
+   archive for the GitHub Release, drops each binary into its
+   `@neoj/cli-<platform>` package, and publishes in dependency order: the
+   platform packages, `@neoj/api`, then `@neoj/cli`. Finally it creates a GitHub
+   Release tagged `v<version>` with the zip archives and their checksums
    attached.
 
 </Steps>
@@ -115,12 +116,13 @@ The wrapper goes last: `npm publish --access public` in the repository root.
 
 </Aside>
 
-Binaries are produced with `bun build --compile` and embed the project
-templates, so `neoj init` works from a standalone executable. The compiled
-binaries are not committed; the `@neoj/cli` tarball only ships the Node.js
-launcher in `bin/neoj.js`, which starts the `@neoj/cli-<platform>` binary. The
-package has no install scripts, so it works with npm 12's default of blocking
-them.
+Binaries are produced with `bun build --compile --aot --trim` and embed the
+project templates, so `neoj init` works from a standalone executable. Because
+`--aot` cannot cross-compile, the release workflow builds each target on a
+runner with the same OS and architecture. The compiled binaries are not
+committed; the `@neoj/cli` tarball only ships the Node.js launcher in
+`bin/neoj.js`, which starts the `@neoj/cli-<platform>` binary. The package has
+no install scripts, so it works with npm 12's default of blocking them.
 
 ## Related
 
