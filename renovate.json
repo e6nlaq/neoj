@@ -22,6 +22,12 @@
             "automerge": true
         },
         {
+            "description": "Automerge non-major dependency updates",
+            "matchDepTypes": ["dependencies"],
+            "matchUpdateTypes": ["patch", "minor"],
+            "automerge": true
+        },
+        {
             "description": "Automerge patch and minor GitHub Actions updates",
             "matchManagers": ["github-actions"],
             "matchUpdateTypes": ["patch", "minor"],
