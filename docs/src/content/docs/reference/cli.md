@@ -295,14 +295,15 @@ See [Log in, check status, and log out](../../accounts/log-in-and-out/).
 | `apply`          | Restore the current problem's stash.                                                    |
 | `pop`            | Restore the current problem's stash and remove it.                                      |
 | `drop`           | Remove the current problem's stash, or `drop <id>` removes the stash with the given id. |
-| `clear`          | Remove every stash.                                                                     |
+| `clear`          | Remove every stash after a Y/N confirmation.                                            |
 
-`neoj stash` without a subcommand is the same as `neoj stash save`.
+`neoj stash` without a subcommand is the same as `neoj stash save`. `clear`
+warns in bold red and asks for a Y/N confirmation (default No) in an interactive
+terminal; it cannot be skipped with a flag.
 
-| Option          | Command | Description                          |
-| --------------- | ------- | ------------------------------------ |
-| `-f`, `--force` | `save`  | Replace an existing stash.           |
-| `-f`, `--force` | `clear` | Required; deletes every saved stash. |
+| Option          | Command | Description                |
+| --------------- | ------- | -------------------------- |
+| `-f`, `--force` | `save`  | Replace an existing stash. |
 
 Every subcommand except `list` and `clear` works on the problem recorded in
 `.neoj/problem.json`, so run `neoj download <url>` first. A stash saves the

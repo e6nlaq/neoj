@@ -565,7 +565,7 @@ submit = { atcoder = "5001", yukicoder = "5001" }
 | ------ | ---------- | ---------------------------- |
 | 真偽値 | `true`     | グローバルまたはプロジェクト |
 
-`neoj stash save` で同じ問題の既存スタッシュを上書きすることを許可します。`false` にすると `--force` を渡すまで `save` が失敗します。`stash.auto_stash` は常に上書きし、`neoj stash clear` は常に `--force` が必須です。
+`neoj stash save` で同じ問題の既存スタッシュを上書きすることを許可します。`false` にすると `--force` を渡すまで `save` が失敗します。`stash.auto_stash` は常に上書きし、`neoj stash clear` はこの設定とは関係なく常に Y/N の確認を求めます。
 
 ### `stash.expire_days`
 

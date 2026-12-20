@@ -19,7 +19,7 @@ neoj stash apply
 neoj stash pop
 neoj stash drop
 neoj stash drop atcoder/abc300_a
-neoj stash clear --force
+neoj stash clear
 ```
 
 | コマンド | 説明                                                                                     |
@@ -29,7 +29,9 @@ neoj stash clear --force
 | `apply`  | 現在の問題のスタッシュを復元します。                                                     |
 | `pop`    | 現在の問題のスタッシュを復元し、その後スタッシュを削除します。                           |
 | `drop`   | 現在の問題のスタッシュを削除します。`drop <id>` で指定した ID のスタッシュを削除します。 |
-| `clear`  | すべてのスタッシュを削除します。`--force` が必須です。                                   |
+| `clear`  | すべてのスタッシュを Y/N の確認後に削除します。                                          |
+
+`clear` はプロジェクト内のすべてのスタッシュを完全に削除します。元に戻せない操作のため、削除前に太字の赤色で警告を表示し、対話端末で明示的な Y/N の確認（デフォルトは No）を求めます。確認をスキップするフラグはありません。
 
 `list` と `clear` 以外のすべてのコマンドは `.neoj/problem.json` に記録されている問題に対して動作するため、先に `neoj download <url>` を実行しておく必要があります。問題が記録されていない場合や、現在の問題にスタッシュが存在しない場合はエラーになります。
 

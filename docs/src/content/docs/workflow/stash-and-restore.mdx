@@ -25,7 +25,7 @@ neoj stash apply
 neoj stash pop
 neoj stash drop
 neoj stash drop atcoder/abc300_a
-neoj stash clear --force
+neoj stash clear
 ```
 
 | Command | Description                                                                             |
@@ -35,7 +35,12 @@ neoj stash clear --force
 | `apply` | Restore the current problem's stash.                                                    |
 | `pop`   | Restore the current problem's stash, then remove it.                                    |
 | `drop`  | Remove the current problem's stash, or `drop <id>` removes the stash with the given id. |
-| `clear` | Remove every stash. `--force` is required.                                              |
+| `clear` | Remove every stash after a Y/N confirmation.                                            |
+
+`clear` permanently deletes every stash in the project. Because the operation
+cannot be undone, it prints a bold red warning and asks for an explicit Y/N
+confirmation (default No) in an interactive terminal before deleting anything.
+It has no flag to skip the confirmation.
 
 Every command except `list` and `clear` works on the problem recorded in
 `.neoj/problem.json`, so run `neoj download <url>` first. `neoj stash` reports

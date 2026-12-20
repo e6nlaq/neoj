@@ -25,12 +25,24 @@ import {
     type SaveStashResult,
     type StashEntry,
 } from "@/lib/project/stash";
+import { createAnsiStyles, supportsColor } from "@/lib/util/ansi";
 
 interface CurrentProblem {
     projectRoot: string;
     config: Config;
     key: ProblemKey;
     url?: string;
+}
+
+export interface ClearProblemStashesResult {
+    /** How many stashes were removed. */
+    cleared: number;
+    /** Whether the user declined the confirmation prompt. */
+    cancelled: boolean;
+}
+
+export interface ClearProblemStashesDependencies {
+    confirm?: (options: { message: string; default: boolean }) => Promise<boolean>;
 }
 
 export interface StashListResult {
@@ -124,13 +136,43 @@ export async function dropProblemStash(id?: string): Promise<ProblemKey> {
     return key;
 }
 
-export async function clearProblemStashes(force: boolean): Promise<number> {
-    if (!force) {
-        throw new Error('Refusing to delete every stash. Re-run "neoj stash clear --force".');
+async function confirmClear(options: { message: string; default: boolean }): Promise<boolean> {
+    const { confirm } = await import("@inquirer/prompts");
+    return confirm(options);
+}
+
+export async function clearProblemStashes(
+    dependencies: ClearProblemStashesDependencies = {},
+): Promise<ClearProblemStashesResult> {
+    const projectRoot = await requireInitializedProject(process.cwd());
+    const entries = await listStashes(projectRoot);
+    if (entries.length === 0) {
+        return { cleared: 0, cancelled: false };
+    }
+    if (dependencies.confirm === undefined && !process.stdin.isTTY) {
+        throw new Error(
+            "neoj stash clear needs an interactive terminal to confirm. It permanently deletes every stash and cannot be skipped.",
+        );
     }
 
-    const projectRoot = await requireInitializedProject(process.cwd());
-    return clearStashes(projectRoot);
+    const styles = createAnsiStyles(supportsColor(process.stdout));
+    const count = entries.length;
+    consola.warn(
+        styles.paint(
+            `DANGER: "neoj stash clear" permanently deletes every stash in this project (${count} stash(es)).`,
+            { fg: "red", bold: true },
+        ),
+    );
+
+    const accepted = await (dependencies.confirm ?? confirmClear)({
+        message: `${styles.paint(`Permanently delete all ${count} stash(es)?`, { fg: "red", bold: true })} ${styles.dim("This cannot be undone.")}`,
+        default: false,
+    });
+    if (!accepted) {
+        return { cleared: 0, cancelled: true };
+    }
+
+    return { cleared: await clearStashes(projectRoot), cancelled: false };
 }
 
 export async function listProblemStashes(): Promise<StashListResult> {
@@ -266,19 +308,20 @@ export function createStashCommand(): Command {
     );
 
     command.addCommand(
-        new Command("clear")
-            .description("Remove every stash")
-            .option("-f, --force", "Delete every stash without confirmation")
-            .action(({ force }) =>
-                run(async () => {
-                    const count = await clearProblemStashes(force === true);
-                    if (count === 0) {
-                        consola.info("No stashes to clear.");
-                        return;
-                    }
-                    consola.success(`Cleared ${count} stash(es).`);
-                }),
-            ),
+        new Command("clear").description("Remove every stash").action(() =>
+            run(async () => {
+                const result = await clearProblemStashes();
+                if (result.cancelled) {
+                    consola.info("Clear cancelled. No stashes were removed.");
+                    return;
+                }
+                if (result.cleared === 0) {
+                    consola.info("No stashes to clear.");
+                    return;
+                }
+                consola.success(`Cleared ${result.cleared} stash(es).`);
+            }),
+        ),
     );
 
     command.action(() =>

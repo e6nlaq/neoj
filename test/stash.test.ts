@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it, mock } from "bun:test";
 import { lstat, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,6 +7,7 @@ import { deriveProblemKey } from "@neoj/api";
 
 import {
     clearProblemStashes,
+    createStashCommand,
     dropProblemStash,
     listProblemStashes,
     applyCurrentProblemStash,
@@ -804,14 +805,61 @@ describe("stash commands", () => {
         ).resolves.toBeUndefined();
     });
 
-    it("requires force to clear every stash", async () => {
+    it("asks for confirmation before clearing every stash", async () => {
         const projectRoot = await createConfiguredProject('[source]\nfolder = "src"\n');
         await writeProblemFiles(projectRoot);
         await saveCurrentProblemStash(false);
+        const confirm = mock<(options: { message: string; default: boolean }) => Promise<boolean>>(
+            async () => true,
+        );
 
-        await expect(clearProblemStashes(false)).rejects.toThrow("--force");
-        await expect(clearProblemStashes(true)).resolves.toBe(1);
+        await expect(clearProblemStashes({ confirm })).resolves.toEqual({
+            cleared: 1,
+            cancelled: false,
+        });
+        expect(confirm).toHaveBeenCalledTimes(1);
+        const options = confirm.mock.calls[0]?.[0];
+        expect(options?.default).toBe(false);
+        expect(options?.message).toContain("Permanently delete all 1 stash(es)?");
         await expect(listProblemStashes()).resolves.toMatchObject({ entries: [], current: key });
+    });
+
+    it("keeps every stash when the clear confirmation is declined", async () => {
+        const projectRoot = await createConfiguredProject('[source]\nfolder = "src"\n');
+        await writeProblemFiles(projectRoot);
+        await saveCurrentProblemStash(false);
+        const confirm = mock<(options: { message: string; default: boolean }) => Promise<boolean>>(
+            async () => false,
+        );
+
+        await expect(clearProblemStashes({ confirm })).resolves.toEqual({
+            cleared: 0,
+            cancelled: true,
+        });
+        expect(confirm).toHaveBeenCalledTimes(1);
+        await expect(listProblemStashes()).resolves.toMatchObject({
+            entries: [{ key }],
+            current: key,
+        });
+    });
+
+    it("does not prompt when there are no stashes to clear", async () => {
+        await createConfiguredProject('[source]\nfolder = "src"\n');
+        const confirm = mock<(options: { message: string; default: boolean }) => Promise<boolean>>(
+            async () => true,
+        );
+
+        await expect(clearProblemStashes({ confirm })).resolves.toEqual({
+            cleared: 0,
+            cancelled: false,
+        });
+        expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it("does not offer --force on stash clear", () => {
+        const clear = createStashCommand().commands.find((command) => command.name() === "clear");
+
+        expect(clear?.options).toEqual([]);
     });
 
     it("drops the current problem's stash when no id is given", async () => {
