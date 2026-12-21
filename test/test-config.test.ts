@@ -162,6 +162,7 @@ describe("test configuration", () => {
             yukicoder: "cpp23_gcc16",
             shareoj: "cpp23",
             codeforces: "91",
+            mofe: "cpp23",
         };
         const config = parse({
             languages: { cpp: { source: "*.cpp", run: ["{outfile}"], submit } },

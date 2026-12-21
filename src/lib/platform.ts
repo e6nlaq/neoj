@@ -2,7 +2,7 @@
  * Platforms neoj supports for language lists and submissions, in ascending name
  * order. Download-only sources such as AOJ are not included.
  */
-export const platformNames = ["atcoder", "codeforces", "shareoj", "yukicoder"] as const;
+export const platformNames = ["atcoder", "codeforces", "mofe", "shareoj", "yukicoder"] as const;
 
 export type PlatformName = (typeof platformNames)[number];
 

@@ -5,7 +5,7 @@ description: "CLI をインストールせずに @neoj/api から同じプラッ
 
 `@neoj/api` は [`neoj`](https://github.com/e6nlaq/neoj) の内部で使われているプラットフォームクライアントパッケージです。CLI の HTTP リクエスト、URL 検証、HTML/JSON パース処理をまとめて提供しているため、他のツールからも CLI を入れずに同じクライアントを利用できます。このパッケージは認証情報ファイルの読み書きを一切行わず、CLI への依存もありません。
 
-`@neoj/api` は非公式クライアントであり、Aizu Online Judge、AtCoder、AtCoder Problems、Codeforces、ShareOJ、yukicoder のいずれとも提携・公認関係にありません。自己責任のもと、各プラットフォームの利用規約とレート制限を遵守してご利用ください。
+`@neoj/api` は非公式クライアントであり、Aizu Online Judge、AtCoder、AtCoder Problems、Codeforces、MOFE、ShareOJ、yukicoder のいずれとも提携・公認関係にありません。自己責任のもと、各プラットフォームの利用規約とレート制限を遵守してご利用ください。
 
 このパッケージは ESM 専用で、Node.js 26 以降が必要です。組み込みの `Temporal` API を使用するため、TypeScript から利用する場合は `lib` に `ESNext.Temporal`（TypeScript 6 以降、または同等の `lib` 指定）が必要です。Bun からは TypeScript ソースが直接読み込まれ、Node.js からはコンパイル済み ESM ビルドが読み込まれます。
 
@@ -21,6 +21,7 @@ npm install @neoj/api
 | `@neoj/api/atcoder`          | AtCoder の問題・言語・提出クライアント                     |
 | `@neoj/api/atcoder-problems` | AtCoder Problems バーチャルコンテストクライアント          |
 | `@neoj/api/yukicoder`        | yukicoder の問題・デバイスフローログイン・提出クライアント |
+| `@neoj/api/mofe`             | MOFE の問題・コンテスト・ログイン・言語・提出クライアント  |
 | `@neoj/api/shareoj`          | ShareOJ の問題・ログイン・ランタイム・提出クライアント     |
 | `@neoj/api/contest`          | コンテスト URL、問題一覧、`ContestRoute`                   |
 | `@neoj/api/aoj`              | AOJ 問題クライアント                                       |
@@ -76,13 +77,19 @@ interface ProblemClient {
 `Problem` は全クライアント共通の結果型です。どのクライアントも渡された `url` をそのまま保持するため、呼び出し側はユーザーがダウンロードした正確な URL を記録できます。
 
 - `samples` は問題文の記載順です。改行コードは `\n` に正規化され、プラットフォームが付与する末尾改行は取り除かれます。
-- `key` はクライアント側で安定したキーが確定できる場合（すべての ShareOJ 問題を含む）に設定されます。ShareOJ のコンテスト問題 URL のように API 経由で問題 ID を解決する必要がある場合に必須です。
+- `key` はクライアント側で安定したキーが確定できる場合（すべての MOFE・ShareOJ 問題を含む）に設定されます。ShareOJ のコンテスト問題 URL のように API 経由で問題 ID を解決する必要がある場合に必須です。
 - `startTime` と `endTime` は AtCoder でのみ記録されます（`AtCoderProblem` では両方必須）。
 
 ## コンテスト
 
 ```ts
-type ContestPlatform = "atcoder" | "atcoder-problems" | "codeforces" | "yukicoder" | "shareoj";
+type ContestPlatform =
+    | "atcoder"
+    | "atcoder-problems"
+    | "codeforces"
+    | "mofe"
+    | "yukicoder"
+    | "shareoj";
 
 interface ContestProblem {
     label: string;
@@ -103,7 +110,7 @@ interface ContestRoute {
 }
 ```
 
-`parseContestUrl(value)` は AtCoder、AtCoder Problems バーチャルコンテスト、Codeforces、ShareOJ、yukicoder のコンテスト URL 形式を受け付け、正規化された `ContestRoute` を返します。Codeforces の問題 URL も通常コンテストを特定できるため受け付けます（その他の問題 URL は先にコンテストページへ解決します）。Gym やグループコンテスト、AOJ、単独の ShareOJ 問題 URL は拒否されます。
+`parseContestUrl(value)` は AtCoder、AtCoder Problems バーチャルコンテスト、Codeforces、MOFE、ShareOJ、yukicoder のコンテスト URL 形式を受け付け、正規化された `ContestRoute` を返します。Codeforces の問題 URL も通常コンテストを特定できるため受け付けます（その他の問題 URL は先にコンテストページへ解決します）。Gym やグループコンテスト、AOJ、単独の ShareOJ 問題 URL は拒否されます。
 
 各クライアントは `getContest(contestId)` を公開しており、プラットフォーム表示順の問題一覧を返します。HTTP 通信やパースの詳細はクライアント内に閉じているため、呼び出し側は `ContestInfo` だけを扱えば済みます。コンテスト一覧はキャッシュされず、利用できないコンテストや問題が非表示のコンテストでは具体的なエラーを投げます。AtCoder Problems バーチャルコンテストではタイトルや所属コンテスト解決のために巨大な共有カタログが必要ですが、パッケージ自体はキャッシュしないため、複数回呼ぶ場合は `fetchAtCoderProblemsProblems()` の結果を再利用するか、独自ローダーを `AtCoderProblemsClient` に渡してください。
 
@@ -118,13 +125,14 @@ interface ContestRoute {
 
 問題取得で 2xx 以外のレスポンスが返った場合は、ステータスを保持するエラークラスが投げられます。
 
-| プラットフォーム | エラークラス                    | 追加フィールド   |
-| ---------------- | ------------------------------- | ---------------- |
-| AtCoder          | `AtCoderProblemRequestError`    | `status`         |
-| yukicoder        | `YukicoderProblemRequestError`  | `status`         |
-| AOJ              | `AojProblemRequestError`        | `status`         |
-| Codeforces       | `CodeforcesProblemRequestError` | `status`         |
-| ShareOJ          | `ShareOjApiError`               | `status`, `code` |
+| プラットフォーム | エラークラス                    | 追加フィールド                                  |
+| ---------------- | ------------------------------- | ----------------------------------------------- |
+| AtCoder          | `AtCoderProblemRequestError`    | `status`                                        |
+| yukicoder        | `YukicoderProblemRequestError`  | `status`                                        |
+| AOJ              | `AojProblemRequestError`        | `status`                                        |
+| Codeforces       | `CodeforcesProblemRequestError` | `status`                                        |
+| MOFE             | `MofeApiError`                  | `status`, `code`, `detail`, `retryAfterSeconds` |
+| ShareOJ          | `ShareOjApiError`               | `status`, `code`                                |
 
 `isTimeoutError(error)` は `AbortSignal.timeout()` の `TimeoutError` と `ETIMEDOUT` を返すトランスポートの両方を判別します。
 
@@ -278,6 +286,60 @@ const result = await client.submit(problemUrl, token.accessToken, "1", source);
 | `fetchYukicoderContestUrl(value)`     | 公開 API からコンテストページ URL を解決（単独問題では失敗）。                  |
 | `parseYukicoderAuthUser(value)`       | `/v1/authUser` レスポンスから `{ id, name }` を読み取り、不正フィールドを除外。 |
 
+## MOFE
+
+`MofeClient` は問題、コンテスト、認証、言語、提出に `https://api.mofecoder.com/api` の MOFE API を使用します。認証ヘッダーは `MofeAuthHeaders`（`accessToken`、`client`、`uid`）として呼び出しごとに渡し、内部には保存しません。
+
+| メンバー                                 | 戻り値                    | 説明                                                                                  |
+| ---------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------- |
+| `getProblem(url, auth?)`                 | `Promise<MofeProblem>`    | タスクのサンプルを取得し、`<contestSlug>_<taskSlug>` 形式の問題キーを付与。           |
+| `getContest(contestSlug, auth?)`         | `Promise<ContestInfo>`    | 表示位置とタイトル付きでコンテストのタスク一覧を取得。                                |
+| `login(name, password)`                  | `Promise<MofeTokens>`     | `/api/auth/sign_in` でサインインし、`expiry` を含むセッションヘッダーを返す。         |
+| `validateToken(auth)`                    | `Promise<boolean>`        | `/api/auth/validate_token` で検証。`false` は HTTP 401 を意味する。                   |
+| `getLanguages()`                         | `Promise<MofeLanguage[]>` | `/api/languages` から全言語を取得（無効・レガシー言語を含む）。                       |
+| `submit(url, auth, languageKey, source)` | `Promise<MofeSubmission>` | `?lang=<key>` 付きで `source` を `text/plain` として POST し、提出ページ URL を返す。 |
+
+```ts
+import { MofeClient } from "@neoj/api/mofe";
+
+const client = new MofeClient();
+const tokens = await client.login(name, password);
+const auth = {
+    accessToken: tokens.accessToken,
+    client: tokens.client,
+    uid: tokens.uid,
+};
+if (!(await client.validateToken(auth))) {
+    throw new Error("The MOFE session is not valid.");
+}
+
+const problem = await client.getProblem(problemUrl, auth);
+const result = await client.submit(problem.url, auth, "cpp23", source);
+console.log(result.submissionUrl);
+```
+
+`getProblem()` と `getContest()` は `auth` を渡した場合のみ認証ヘッダーを付与するため、保存済みセッションを使うか匿名で取得するかを呼び出し側で選べます。`login()` はレスポンスヘッダーの `access-token`、`client`、`uid`、`expiry` を読み取り、いずれかが欠落・不正な場合は例外を投げます。`validateToken()` は HTTP 401 のみを未ログインとして扱い、それ以外の非 2xx は `MofeApiError` を投げます。
+
+`submit()` の `submissionId` はレスポンスボディに提出 ID が含まれる場合のみ返されます。ID がなければ `submissionUrl` は `/contests/<contestSlug>/submissions/me`、あれば `/contests/<contestSlug>/submissions/<id>` を指します。MOFE は提出成功時に空のボディを返すことがあります。
+
+`MofeApiError` は `status`、パース済みの `body`（JSON でなければ生テキスト）、`code`、`detail`、整数の `Retry-After` ヘッダーから読み取った `retryAfterSeconds` を保持します。提出時のエラーは CLI が解釈し、403 と 422 では Web サイトで確認すべき事項を、425 と 429 では待機時間を表示します。
+
+### MOFE ヘルパー関数
+
+| 関数                                           | 説明                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------- |
+| `parseMofeProblemRoute(value)`                 | `/contests/<contestSlug>/tasks/<taskSlug>` を検証し両スラッグを返す。     |
+| `parseMofeProblemUrl(value)`                   | 問題 URL を検証し正規化された `URL` を返す。                              |
+| `buildMofeProblemUrl(contestSlug, taskSlug)`   | 正規化された問題ページ URL。                                              |
+| `parseMofeContestUrl(value)`                   | `/contests/<contestSlug>` または `/tasks` を検証し `{ id, url }` を返す。 |
+| `buildMofeContestUrl(contestSlug)`             | コンテストページ URL。                                                    |
+| `buildMofeSubmissionsUrl(contestSlug)`         | コンテストの自分の提出一覧 URL。                                          |
+| `buildMofeSubmissionUrl(contestSlug, id)`      | コンテストの 1 件の提出ページ URL。                                       |
+| `deriveMofeProblemSlug(contestSlug, taskSlug)` | 安定した問題スラッグ `<contestSlug>_<taskSlug>` を返す。                  |
+| `parseMofeRetryAfterSeconds(response)`         | 整数の `Retry-After` ヘッダーを秒数として読み取り、なければ `undefined`。 |
+
+URL パーサーは `https://mofecoder.com` と `https://www.mofecoder.com` の両方を受け付け、`www` なしのオリジンに正規化します。スラッグは `^[A-Za-z0-9][A-Za-z0-9._-]*$` に一致する必要があります。MOFE の単独問題ページは拒否されます。
+
 ## ShareOJ
 
 `ShareOjClient` は問題、認証、ランタイム、提出に ShareOJ の公式 API を使用します。トークンは呼び出しごとに渡し、内部には保存しません。
@@ -423,6 +485,7 @@ console.log(languages.map((language) => language.id));
 | yukicoder        | `no<number>` または `id<number>`           |
 | AOJ              | 問題 ID（例：`ALDS1_1_A`）                 |
 | Codeforces       | コンテスト ID＋インデックス（例：`1234B`） |
+| MOFE             | `<contestSlug>_<taskSlug>`                 |
 | ShareOJ          | 22 文字ショート ID                         |
 
 AOJ の v1 / v2 URL や Codeforces の contest / problemset URL はそれぞれ同じスラッグを共有するため、別形式で再ダウンロードしても同じキーが保たれます。ShareOJ のコンテスト問題 URL はオフライン解決できないため、`ShareOjClient.getProblem()` が返す `key` か `.neoj/problem.json` の値を使用してください。
@@ -434,9 +497,10 @@ AOJ の v1 / v2 URL や Codeforces の contest / problemset URL はそれぞれ�
 - `normalizeRevelSession()` は `REVEL_SESSION=` 接頭辞の有無にかかわらず Cookie 値を受け付けます。
 - `normalizeCodeforcesSession()` は `JSESSIONID` と `70a7c28f3de` それぞれについて `name=` 接頭辞の有無にかかわらず受け付けます。
 - `normalizeYukicoderCredential()` は `Bearer ` 接頭辞の有無にかかわらずトークンまたは API キーを受け付けます。
+- MOFE は `accessToken`、`client`、`uid` の各ヘッダー値をプレーン文字列として受け取ります。`MofeClient` が空値や制御文字を拒否します。
 - ShareOJ はアクセストークンやリフレッシュトークンをプレーン文字列として受け取ります。
 
-いずれの正規化関数も空値や HTTP ヘッダーに送信できない文字を拒否します。すべての認証情報はアカウントの機密情報として扱い、ログやエラー出力に含めないでください。
+いずれの正規化関数と MOFE クライアントも空値や HTTP ヘッダーに送信できない文字を拒否します。すべての認証情報はアカウントの機密情報として扱い、ログやエラー出力に含めないでください。
 
 ## 関連ドキュメント
 

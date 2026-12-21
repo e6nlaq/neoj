@@ -1,6 +1,7 @@
 import { parseAtCoderProblemsContestUrl } from "./atcoder-problems.js";
 import { parseAtCoderContestUrl } from "./atcoder.js";
 import { parseCodeforcesContestUrl } from "./codeforces.js";
+import { parseMofeContestUrl } from "./mofe.js";
 import { parseShareOjContestUrl } from "./shareoj.js";
 import { parseYukicoderContestUrl } from "./yukicoder.js";
 
@@ -29,6 +30,7 @@ export type ContestPlatform =
     | "atcoder"
     | "atcoder-problems"
     | "codeforces"
+    | "mofe"
     | "yukicoder"
     | "shareoj";
 
@@ -52,6 +54,7 @@ const CONTEST_PARSERS: ReadonlyArray<
     ["atcoder", parseAtCoderContestUrl],
     ["atcoder-problems", parseAtCoderProblemsContestUrl],
     ["codeforces", parseCodeforcesContestUrl],
+    ["mofe", parseMofeContestUrl],
     ["shareoj", parseShareOjContestUrl],
     ["yukicoder", parseYukicoderContestUrl],
 ];
@@ -74,6 +77,6 @@ export function parseContestUrl(value: string): ContestRoute {
     }
 
     throw new TypeError(
-        "Expected a contest URL from AtCoder, AtCoder Problems, Codeforces, ShareOJ, or yukicoder.",
+        "Expected a contest URL from AtCoder, AtCoder Problems, Codeforces, MOFE, ShareOJ, or yukicoder.",
     );
 }

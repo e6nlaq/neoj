@@ -255,7 +255,7 @@ describe("loadConfig", () => {
         );
 
         await expect(loadConfig()).rejects.toThrow(
-            'languages.cpp.submit.aoj: Expected ("atcoder" | "codeforces" | "shareoj" | "yukicoder"). (actual type: string)',
+            'languages.cpp.submit.aoj: Expected ("atcoder" | "codeforces" | "mofe" | "shareoj" | "yukicoder"). (actual type: string)',
         );
     });
 

@@ -12,6 +12,7 @@ import {
     type AtCoderSubmitPage,
 } from "@neoj/api/atcoder";
 import { buildCodeforcesSubmitUrl, extractCodeforcesProblemRoute } from "@neoj/api/codeforces";
+import { MofeApiError, MofeClient } from "@neoj/api/mofe";
 import type { ProblemKey } from "@neoj/api/problem";
 import {
     buildShareOjSubmissionUrl,
@@ -26,6 +27,7 @@ import { YukicoderClient } from "@neoj/api/yukicoder";
 import { consola } from "consola";
 
 import { getAtCoderSession, loginToAtCoder } from "@/feature/login/atcoder";
+import { getMofeAuth, loginToMofe, resolveMofeAuth, toMofeAuthHeaders } from "@/feature/login/mofe";
 import { getShareOjAccessToken, loginToShareOj } from "@/feature/login/shareoj";
 import { getYukicoderAuth, isYukicoderLoggedIn, loginToYukicoder } from "@/feature/login/yukicoder";
 import { findProblemSource } from "@/feature/problem-sources";
@@ -585,6 +587,9 @@ async function createDefaultTarget(
     if (input.platform === "codeforces") {
         throw new Error(describeCodeforcesSubmitUnavailable(input.problemUrl));
     }
+    if (input.platform === "mofe") {
+        return await createMofeTarget(input);
+    }
     if (input.platform === "shareoj") {
         return await createShareOjTarget(input);
     }
@@ -837,6 +842,117 @@ export function describeShareOjSubmissionError(error: unknown, problemUrl: strin
     }
 
     return error;
+}
+
+/**
+ * Turn a rejected MOFE submission into an actionable error. MOFE reports a
+ * rate limit as 425 with `Retry-After`; 401 means the validated session was
+ * rejected, while 403 and 422 must not trigger registration automatically.
+ */
+export function describeMofeSubmissionError(error: unknown, problemUrl: string): Error {
+    if (!(error instanceof MofeApiError)) {
+        return error instanceof Error ? error : new Error(String(error));
+    }
+
+    if (error.status === 401) {
+        return new Error('The MOFE session has expired. Run "neoj login mofe" and try again.', {
+            cause: error,
+        });
+    }
+    if (error.status === 403) {
+        const detail = error.detail === undefined ? "" : `: ${error.detail}`;
+        return new Error(
+            `MOFE rejected the submission (403${detail}). Make sure the contest has started and your account is registered for it on the MOFE website, then try again: ${problemUrl}`,
+            { cause: error },
+        );
+    }
+    if (error.status === 422) {
+        const detail = error.detail === undefined ? "" : `: ${error.detail}`;
+        return new Error(
+            `MOFE rejected the submission as invalid (422${detail}). Check that the language is active and that the source fits the ${formatSourceLimit("mofe")} limit, then try again.`,
+            { cause: error },
+        );
+    }
+    if (error.status === 425 || error.status === 429) {
+        const wait =
+            error.retryAfterSeconds === undefined
+                ? "Wait a moment and try again."
+                : error.retryAfterSeconds <= 0
+                  ? "Try again now."
+                  : `Wait ${error.retryAfterSeconds} seconds and try again.`;
+        return new Error(`MOFE is limiting submissions. ${wait}`, { cause: error });
+    }
+    if (error.status === 413) {
+        return new Error(
+            `MOFE rejected the source because it is too large. The limit is ${formatSourceLimit("mofe")}; shorten the source before submitting.`,
+            { cause: error },
+        );
+    }
+
+    return error;
+}
+
+async function createMofeTarget(input: CreateTargetInput): Promise<SubmissionTarget | undefined> {
+    const client = new MofeClient();
+    let savedAuth = await resolveMofeAuth((await readAuth()).mofe, client);
+
+    if (savedAuth === undefined) {
+        if (!input.config.login.auto_login) {
+            throw new Error(
+                'Not logged in to MOFE. Run "neoj login mofe" or set login.auto_login = true.',
+            );
+        }
+
+        const accepted = await loginToMofe();
+        if (!accepted) {
+            return undefined;
+        }
+
+        savedAuth = getMofeAuth((await readAuth()).mofe);
+        if (
+            savedAuth === undefined ||
+            !(await client.validateToken(toMofeAuthHeaders(savedAuth)))
+        ) {
+            throw new Error(
+                'MOFE login did not produce a valid session. Run "neoj login mofe" and try again.',
+            );
+        }
+    }
+    const authHeaders = toMofeAuthHeaders(savedAuth);
+
+    return {
+        platform: "mofe",
+        displayName: input.displayName,
+        async prepare() {
+            return [];
+        },
+        async getLanguages() {
+            const languages = await client.getLanguages();
+            return languages
+                .filter((language) => language.active)
+                .map((language) => ({
+                    id: language.key,
+                    name: language.name,
+                    ...(language.legacy ? { group: "legacy" } : {}),
+                }));
+        },
+        async submit(source, languageId) {
+            try {
+                const result = await client.submit(
+                    input.problemUrl,
+                    authHeaders,
+                    languageId,
+                    source,
+                );
+                return {
+                    submissionId: result.submissionId,
+                    submissionUrl: result.submissionUrl,
+                };
+            } catch (error) {
+                throw describeMofeSubmissionError(error, input.problemUrl);
+            }
+        },
+    };
 }
 
 async function createYukicoderTarget(

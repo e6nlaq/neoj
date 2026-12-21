@@ -10,13 +10,14 @@ neoj download <url>
 neoj d <url>          # alias
 ```
 
-The command accepts an Aizu Online Judge, AtCoder, Codeforces, ShareOJ, or
+The command accepts an Aizu Online Judge, AtCoder, Codeforces, MOFE, ShareOJ, or
 yukicoder problem URL and replaces the configured test-case directory with the
 problem's samples. It also accepts `blank` and `blank/<id>`, which start an
 empty workspace without contacting a platform.
 
 ```console
 neoj d https://atcoder.jp/contests/abc300/tasks/abc300_a
+neoj d https://mofecoder.com/contests/abc123/tasks/task_a
 neoj d https://yukicoder.me/problems/no/480
 neoj d https://onlinejudge.u-aizu.ac.jp/courses/lesson/1/ALDS1/1/ALDS1_1_A
 neoj d https://codeforces.com/contest/1900/problem/B
@@ -44,6 +45,13 @@ and share one stash key. Problem statements are public, so downloading needs no
 session. Gym, group, and acmsguru URLs are rejected because `neoj` only handles
 regular contests.
 
+For MOFE, `neoj` accepts `https://mofecoder.com/contests/<contestSlug>/tasks/<taskSlug>`
+(or the `www.mofecoder.com` host). The problem key is
+`<contestSlug>_<taskSlug>`, derived from the URL without a request, so both host
+spellings share one stash. Standalone pages are rejected. Samples come from the
+official task API. A saved MOFE session is attached when it validates;
+otherwise the download continues anonymously without prompting for a login.
+
 For ShareOJ, `neoj` accepts the `https://www.share-oj.net/problems/<id>` URL,
 where `<id>` is the 22-character ID shown in the address bar, and the contest
 problem URL `https://www.share-oj.net/contests/<contest-id>/<label>` (for
@@ -66,6 +74,7 @@ hides its ID from anonymous viewers.
 ```console
 neoj contest https://atcoder.jp/contests/abc300
 neoj c https://codeforces.com/contest/1900
+neoj c https://mofecoder.com/contests/abc123
 neoj c https://yukicoder.me/contests/500
 neoj c https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN
 neoj c https://kenkoooo.com/atcoder/#/contest/show/d3b87410-248e-417a-83f8-788a45609b6e
@@ -81,7 +90,7 @@ the same steps as `neoj download`, including replacing the test-case folder and
 reapplying the template.
 
 Supported contests are AtCoder, AtCoder Problems virtual contests, Codeforces
-(regular contests only), ShareOJ, and yukicoder. A contest URL or a problem URL
+(regular contests only), MOFE, ShareOJ, and yukicoder. A contest URL or a problem URL
 may be passed; a problem URL also selects that problem first. When the URL is
 omitted, `neoj` uses the contest recorded by the previous `neoj contest`, then
 derives the contest from the recorded problem URL. Pass `--problem <label>`
@@ -102,6 +111,10 @@ A successful contest download records the contest URL in
 `.neoj/problem.json`, so the next `neoj c` opens the same contest and
 `neoj open --contest` opens that page. A direct `neoj download <problem-url>`
 clears the recorded contest URL.
+
+MOFE contest URLs accept `/contests/<contestSlug>` and
+`/contests/<contestSlug>/tasks`; the list is read from the official contest API
+with a valid saved session attached, falling back to anonymous access.
 
 A contest that has not started, is not public, or exposes no problems reports
 an error instead of a list. Codeforces gym and group contests, AOJ, and

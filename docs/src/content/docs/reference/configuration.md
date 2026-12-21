@@ -522,7 +522,8 @@ started only produces a warning, and the command still succeeds.
 
 How `neoj submit` handles platforms that block automated submission: AtCoder
 applies Turnstile outside a contest window, and Codeforces redirects every
-automated POST. yukicoder and ShareOJ submit normally and never use this setting.
+automated POST. MOFE, yukicoder, and ShareOJ submit normally and never use this
+setting.
 
 On AtCoder the check is decided offline from the problem URL and the contest
 window recorded by `neoj download`, and it applies when the window has ended, has
@@ -589,10 +590,10 @@ A command that exceeds it is stopped and reported as producing too much output.
 | boolean | `true`  | global or project |
 
 Refuse to submit a source that exceeds the platform's documented size limit:
-512 KiB for AtCoder, and 128 KiB for yukicoder and ShareOJ. The size is the
-UTF-8 size of the text that would be sent, after `presubmit`. Set it to `false`
-to keep working when a platform changes its limit before `neoj` does;
-`neoj submit --ignore-limit` does the same for one run.
+512 KiB for AtCoder, 256 KiB for Codeforces and MOFE, and 128 KiB for yukicoder
+and ShareOJ. The size is the UTF-8 size of the text that would be sent, after
+`presubmit`. Set it to `false` to keep working when a platform changes its limit
+before `neoj` does; `neoj submit --ignore-limit` does the same for one run.
 
 ### `languages.<key>.source`
 
@@ -686,8 +687,9 @@ submit = { atcoder = "5001", yukicoder = "5001" }
 | table of string values | none    | global or project |
 
 Platform language IDs for this language, keyed by platform name. The key must be
-one of `atcoder`, `codeforces`, `shareoj`, or `yukicoder`; an unknown platform
-fails config validation. `neoj submit` uses `submit.atcoder` for AtCoder,
+one of `atcoder`, `codeforces`, `mofe`, `shareoj`, or `yukicoder`; an unknown
+platform fails config validation. `neoj submit` uses `submit.atcoder` for
+AtCoder, `submit.mofe` for MOFE (a language key from `neoj languages mofe`),
 `submit.shareoj` for ShareOJ (a runtime ID from `neoj languages shareoj`), and
 `submit.yukicoder` for yukicoder. `submit.codeforces` is kept for
 `neoj languages codeforces`, which marks the configured ID, but `neoj submit`

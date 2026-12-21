@@ -4,6 +4,7 @@ export * from "./atcoder-problems.js";
 export * from "./contest.js";
 export * from "./codeforces.js";
 export * from "./errors.js";
+export * from "./mofe.js";
 export * from "./problem-key.js";
 export * from "./problem.js";
 export * from "./shareoj.js";

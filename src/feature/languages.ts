@@ -3,6 +3,7 @@ import { dirname, resolve } from "node:path";
 import { Command } from "@commander-js/extra-typings";
 import { AtCoderClient, parseAtCoderTask } from "@neoj/api/atcoder";
 import { CodeforcesClient, extractCodeforcesProblemRoute } from "@neoj/api/codeforces";
+import { MofeClient } from "@neoj/api/mofe";
 import { ShareOjClient } from "@neoj/api/shareoj";
 import { YukicoderClient } from "@neoj/api/yukicoder";
 import { consola } from "consola";
@@ -298,6 +299,24 @@ async function createYukicoderLanguageTarget(): Promise<LanguageTarget> {
     };
 }
 
+async function createMofeLanguageTarget(): Promise<LanguageTarget> {
+    const client = new MofeClient();
+    return {
+        platform: "mofe",
+        displayName: "MOFE",
+        async list() {
+            const languages = await client.getLanguages();
+            return languages
+                .filter((language) => language.active)
+                .map((language) => ({
+                    id: language.key,
+                    name: language.name,
+                    ...(language.legacy ? { detail: "legacy" } : {}),
+                }));
+        },
+    };
+}
+
 async function createShareOjLanguageTarget(): Promise<LanguageTarget> {
     const client = new ShareOjClient();
     return {
@@ -381,6 +400,9 @@ async function createDefaultLanguageTarget(
     if (input.platform === "shareoj") {
         return await createShareOjLanguageTarget();
     }
+    if (input.platform === "mofe") {
+        return await createMofeLanguageTarget();
+    }
     if (input.platform === "codeforces") {
         return await createCodeforcesLanguageTarget(input);
     }
@@ -437,7 +459,7 @@ export function createLanguagesCommand(): Command<[string | undefined]> {
     return new Command("languages")
         .alias("langs")
         .description("List the language IDs a platform accepts")
-        .argument("[platform]", "Platform name: atcoder, codeforces, shareoj, or yukicoder")
+        .argument("[platform]", "Platform name: atcoder, codeforces, mofe, shareoj, or yukicoder")
         .option("--filter <text>", "Show only languages matching this text")
         .action(async (platform, options) => {
             try {

@@ -13,7 +13,7 @@ neoj submits                  # alias
 ```
 
 `neoj submit` sends the solution to the problem recorded by `.neoj/problem.json`,
-so download the problem first. It works with AtCoder, ShareOJ, and yukicoder.
+so download the problem first. It works with AtCoder, MOFE, ShareOJ, and yukicoder.
 Codeforces submissions stay in the browser: see [When automatic submission is
 blocked](#when-automatic-submission-is-blocked).
 
@@ -103,7 +103,7 @@ or the wait exits with `0` without submitting.
 
 `neoj submit` compares the UTF-8 size of the text it would send (after
 `presubmit`) with the platform's documented limit: 512 KiB for AtCoder, 256 KiB
-for Codeforces, and 128 KiB for yukicoder and ShareOJ. An oversized source stops
+for Codeforces and MOFE, and 128 KiB for yukicoder and ShareOJ. An oversized source stops
 the command before the preview and before any network request, and reports how
 many bytes are over the limit:
 
@@ -222,8 +222,9 @@ AtCoder applies Cloudflare/Turnstile to submissions outside a contest window, so
 automation is only reliable inside one. Codeforces answers every automated POST
 with a redirect to `/`, so `neoj submit` never posts to it directly.
 
-`submit.fallback` decides what happens on those platforms. yukicoder and ShareOJ
-accept submissions through their APIs, so the fallback never applies to them.
+`submit.fallback` decides what happens on those platforms. MOFE, yukicoder, and
+ShareOJ accept submissions through their APIs, so the fallback never applies to
+them.
 
 ```toml title="neoj.toml"
 [submit]
@@ -286,6 +287,21 @@ login session. neoj never solves or bypasses Turnstile. See
 
 yukicoder accepts submissions through the same API as its web form, so no contest
 window is recorded or required.
+
+<Aside type="note">
+
+MOFE submissions use the official API with the session from `neoj login mofe`.
+The saved session is validated before submitting; when it is missing or rejected,
+`neoj` follows `login.auto_login`. The source is posted as `text/plain` to the
+task's submit endpoint with the language key from
+`languages.<key>.submit.mofe`. Registration is never performed automatically: a
+403 or 422 error lists what to check on the website. MOFE's source limit is
+256 KiB, and the command reports the `Retry-After` wait when MOFE rate-limits a
+submission. When the response includes a submission ID, the command prints
+`/contests/<contestSlug>/submissions/<id>`; otherwise it prints your submissions
+page at `/contests/<contestSlug>/submissions/me`.
+
+</Aside>
 
 <Aside type="note">
 

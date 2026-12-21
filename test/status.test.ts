@@ -24,6 +24,7 @@ describe("getLoginStatuses", () => {
         await expect(getLoginStatuses({})).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
@@ -45,6 +46,7 @@ describe("getLoginStatuses", () => {
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-in" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
@@ -71,6 +73,7 @@ describe("getLoginStatuses", () => {
                 error: "Failed to connect to AtCoder.",
             },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
@@ -85,6 +88,7 @@ describe("getLoginStatuses", () => {
                 error: "Saved AtCoder authentication data is invalid.",
             },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
@@ -102,6 +106,7 @@ describe("getLoginStatuses", () => {
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-in" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
@@ -118,6 +123,7 @@ describe("getLoginStatuses", () => {
         await expect(getLoginStatuses({}, true)).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
@@ -133,6 +139,7 @@ describe("getLoginStatuses", () => {
                 error: "Saved AtCoder authentication data is invalid.",
             },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
@@ -156,6 +163,7 @@ describe("getLoginStatuses", () => {
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-in" },
         ]);
@@ -175,6 +183,7 @@ describe("getLoginStatuses", () => {
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-in" },
         ]);
@@ -198,6 +207,7 @@ describe("getLoginStatuses", () => {
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
@@ -212,6 +222,7 @@ describe("getLoginStatuses", () => {
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
@@ -223,6 +234,7 @@ describe("getLoginStatuses", () => {
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             {
                 platform: "yukicoder",
@@ -246,6 +258,7 @@ describe("getLoginStatuses", () => {
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             {
                 platform: "yukicoder",
@@ -253,6 +266,81 @@ describe("getLoginStatuses", () => {
                 status: "error",
                 error: "Failed to connect to yukicoder.",
             },
+        ]);
+    });
+
+    it("checks a saved MOFE token with the token headers", async () => {
+        const requests: Array<{ url: string; headers: Headers }> = [];
+        setFetch(async (input, init) => {
+            requests.push({
+                url: String(input),
+                headers: new Headers(init?.headers),
+            });
+            return new Response("{}", { status: 200 });
+        });
+        const expiry = String(Math.floor(Date.now() / 1000) + 3600);
+
+        await expect(
+            getLoginStatuses({
+                mofe: {
+                    accessToken: "tok",
+                    client: "client-id",
+                    uid: "alice",
+                    expiry,
+                },
+            }),
+        ).resolves.toEqual([
+            { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
+            { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-in" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
+        ]);
+        expect(requests).toHaveLength(1);
+        expect(requests[0]?.url).toBe("https://api.mofecoder.com/api/auth/validate_token");
+        expect(requests[0]?.headers.get("access-token")).toBe("tok");
+        expect(requests[0]?.headers.get("client")).toBe("client-id");
+        expect(requests[0]?.headers.get("uid")).toBe("alice");
+    });
+
+    it("reports an expired MOFE token as logged out without a request", async () => {
+        let fetched = false;
+        setFetch(async () => {
+            fetched = true;
+            return new Response("{}", { status: 200 });
+        });
+
+        await expect(
+            getLoginStatuses({
+                mofe: {
+                    accessToken: "tok",
+                    client: "client-id",
+                    uid: "alice",
+                    expiry: "1",
+                },
+            }),
+        ).resolves.toEqual([
+            { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
+            { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
+        ]);
+        expect(fetched).toBe(false);
+    });
+
+    it("reports malformed MOFE credentials as an error", async () => {
+        await expect(getLoginStatuses({ mofe: { accessToken: "tok" } })).resolves.toEqual([
+            { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
+            { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            {
+                platform: "mofe",
+                displayName: "MOFE",
+                status: "error",
+                error: "Saved MOFE authentication data is invalid.",
+            },
+            { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
+            { platform: "yukicoder", displayName: "yukicoder", status: "logged-out" },
         ]);
     });
 
@@ -272,6 +360,7 @@ describe("getLoginStatuses", () => {
         ).resolves.toEqual([
             { platform: "atcoder", displayName: "AtCoder", status: "logged-out" },
             { platform: "codeforces", displayName: "Codeforces", status: "logged-out" },
+            { platform: "mofe", displayName: "MOFE", status: "logged-out" },
             { platform: "shareoj", displayName: "ShareOJ", status: "logged-out" },
             { platform: "yukicoder", displayName: "yukicoder", status: "logged-in" },
         ]);

@@ -48,6 +48,7 @@ standalone-binary instructions that skip the Node.js launcher.
 | AtCoder                 | ✅                           | ✅                           | ✅                   | ✅                                   |
 | AtCoder Problems        | (✅)                         | ✅ (virtual contests)        | (✅)                 | —                                    |
 | Codeforces              | ✅                           | ✅ (regular contests)        | ✅ (with userscript) | ✅                                   |
+| MOFE                    | ✅                           | ✅                           | ✅                   | ✅                                   |
 | ShareOJ                 | ✅                           | ✅                           | ✅                   | ✅                                   |
 | yukicoder               | ✅                           | ✅                           | ✅                   | ✅                                   |
 

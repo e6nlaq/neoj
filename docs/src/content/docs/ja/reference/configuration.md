@@ -390,7 +390,7 @@ run = ["{outfile}", "{infile}"]
 | ------------------ | ---------- | ---------------------------- |
 | 文字列または真偽値 | `"clip"`   | グローバルまたはプロジェクト |
 
-自動提出がブロックされるプラットフォームを `neoj submit` がどう扱うかを指定します。AtCoder はコンテスト期間外に Turnstile を適用し、Codeforces は自動化された POST をすべてリダイレクトします。yukicoder と ShareOJ は通常どおり提出するため、この設定は使われません。
+自動提出がブロックされるプラットフォームを `neoj submit` がどう扱うかを指定します。AtCoder はコンテスト期間外に Turnstile を適用し、Codeforces は自動化された POST をすべてリダイレクトします。MOFE、yukicoder、ShareOJ は通常どおり提出するため、この設定は使われません。
 
 AtCoder では、問題 URL と `neoj download` で記録されたコンテスト期間からオフラインで判定され、期間終了後・開始前・常設コンテスト（終了年 3000）・AtCoder Daily Training（`adt_...`）に該当するとき対象になります。
 
@@ -437,7 +437,7 @@ AtCoder では、問題 URL と `neoj download` で記録されたコンテス�
 | ------ | ---------- | ---------------------------- |
 | 真偽値 | `true`     | グローバルまたはプロジェクト |
 
-プラットフォームの公開サイズ上限（AtCoder 512 KiB、yukicoder・ShareOJ 128 KiB）を超える提出を拒否します。サイズは `presubmit` 後の送信テキストの UTF-8 バイト数で判定されます。プラットフォーム側の上限変更に追随するまでの回避策として `false` にするか、1 回だけ `neoj submit --ignore-limit` を使えます。
+プラットフォームの公開サイズ上限（AtCoder 512 KiB、Codeforces・MOFE 256 KiB、yukicoder・ShareOJ 128 KiB）を超える提出を拒否します。サイズは `presubmit` 後の送信テキストの UTF-8 バイト数で判定されます。プラットフォーム側の上限変更に追随するまでの回避策として `false` にするか、1 回だけ `neoj submit --ignore-limit` を使えます。
 
 ### `languages.<key>.source`
 
@@ -519,7 +519,7 @@ submit = { atcoder = "5001", yukicoder = "5001" }
 | ------------------ | ---------- | ---------------------------- |
 | 文字列値のテーブル | なし       | グローバルまたはプロジェクト |
 
-プラットフォーム名をキーとする、この言語のプラットフォーム言語 ID マップ。キーに使えるのは `atcoder`、`codeforces`、`shareoj`、`yukicoder` のみで、不明なプラットフォームは設定検証エラーになります。`neoj submit` は AtCoder に `submit.atcoder`、ShareOJ に `submit.shareoj`（`neoj languages shareoj` のランタイム ID）、yukicoder に `submit.yukicoder` を使用します。`submit.codeforces` は `neoj languages codeforces` の設定済みマーク表示用に保持されます。`--platform-language <id>` で 1 回だけ上書きできます。未設定時は利用可能な ID 一覧を表示して終了コード `1` で終了します。
+プラットフォーム名をキーとする、この言語のプラットフォーム言語 ID マップ。キーに使えるのは `atcoder`、`codeforces`、`mofe`、`shareoj`、`yukicoder` のみで、不明なプラットフォームは設定検証エラーになります。`neoj submit` は AtCoder に `submit.atcoder`、MOFE に `submit.mofe`（`neoj languages mofe` の言語キー）、ShareOJ に `submit.shareoj`（`neoj languages shareoj` のランタイム ID）、yukicoder に `submit.yukicoder` を使用します。`submit.codeforces` は `neoj languages codeforces` の設定済みマーク表示用に保持されます。`--platform-language <id>` で 1 回だけ上書きできます。未設定時は利用可能な ID 一覧を表示して終了コード `1` で終了します。
 
 ### `compile` と `run` で使えるプレースホルダー
 
