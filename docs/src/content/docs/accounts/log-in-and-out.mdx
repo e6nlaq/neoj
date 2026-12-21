@@ -47,6 +47,26 @@ run a headless browser. When the check keeps appearing, submit from the browser.
 
 </Aside>
 
+## Log in to MOFE
+
+```console
+neoj login mofe
+```
+
+<Steps>
+
+1. Enter your MOFE username and password at the prompts.
+2. `neoj` signs in through the MOFE API and saves the session tokens returned in the response headers: `access-token`, `client`, `uid`, and `expiry`. The username you entered is kept with the session so it does not have to be prompted again.
+3. The password is never saved.
+
+</Steps>
+
+<Aside type="note">
+
+`neoj status` and `neoj submit` check the saved session against `/api/auth/validate_token`, and an expired token is treated as logged out without a request. Downloads and contest listings use the saved session only when it is valid and otherwise continue anonymously without prompting. If MOFE rate-limits sign-in attempts, wait a few minutes before trying again.
+
+</Aside>
+
 ## Log in to ShareOJ
 
 ```console
@@ -117,9 +137,14 @@ that a profile is needed before submitting. When the profile cannot be read at
 all, it warns that the name was unavailable instead. The name is only displayed,
 never saved with the credentials.
 
+AtCoder, Codeforces, MOFE, ShareOJ, and yukicoder can be logged in to. For
+MOFE, the username you entered is kept with the session tokens; the password is
+never saved. For the other platforms the account name is only displayed and is
+never saved with the credentials.
+
 If you are already logged in to that platform, `neoj` asks for confirmation
-before replacing the saved credentials. yukicoder tokens that have already
-expired are replaced without asking.
+before replacing the saved credentials. Expired yukicoder and MOFE tokens are
+replaced without asking.
 
 <Aside type="danger">
 
@@ -135,8 +160,8 @@ neoj status
 ```
 
 `status` reports every supported platform, whether or not you have saved
-credentials for it. An expired yukicoder CLI token is reported as logged out
-without contacting the service.
+credentials for it. An expired yukicoder CLI token or MOFE session is reported
+as logged out without contacting the service.
 
 Add `--offline` to skip network requests:
 

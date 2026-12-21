@@ -62,6 +62,12 @@
             "import": "./dist/errors.js",
             "default": "./dist/errors.js"
         },
+        "./mofe": {
+            "types": "./dist/mofe.d.ts",
+            "bun": "./src/mofe.ts",
+            "import": "./dist/mofe.js",
+            "default": "./dist/mofe.js"
+        },
         "./problem": {
             "types": "./dist/problem.d.ts",
             "bun": "./src/problem.ts",
@@ -99,7 +105,7 @@
     },
     "scripts": {
         "clean": "rm -rf dist",
-        "build": "bun run clean && bun build ./src/index.ts ./src/aoj.ts ./src/atcoder.ts ./src/atcoder-problems.ts ./src/codeforces.ts ./src/contest.ts ./src/errors.ts ./src/problem.ts ./src/problem-key.ts ./src/shareoj.ts ./src/user-agent.ts ./src/yukicoder.ts --root ./src --outdir ./dist --target node --packages external --check --minify --dts",
+        "build": "bun run clean && bun build ./src/index.ts ./src/aoj.ts ./src/atcoder.ts ./src/atcoder-problems.ts ./src/codeforces.ts ./src/contest.ts ./src/errors.ts ./src/mofe.ts ./src/problem.ts ./src/problem-key.ts ./src/shareoj.ts ./src/user-agent.ts ./src/yukicoder.ts --root ./src --outdir ./dist --target node --packages external --check --minify --dts",
         "typecheck": "bun check"
     },
     "dependencies": {

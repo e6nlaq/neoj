@@ -4,6 +4,7 @@ import {
     isCodeforcesLoggedIn,
     loginToCodeforces,
 } from "@/feature/login/codeforces";
+import { hasMofeCredentials, isMofeLoggedIn, loginToMofe } from "@/feature/login/mofe";
 import { hasShareOjCredentials, isShareOjLoggedIn, loginToShareOj } from "@/feature/login/shareoj";
 import {
     hasYukicoderCredentials,
@@ -59,6 +60,15 @@ export const platforms: Platform[] = [
         loginOptions: [],
         isLoggedIn: isCodeforcesLoggedIn,
         hasCredentials: hasCodeforcesCredentials,
+    },
+    {
+        name: "mofe",
+        displayName: "MOFE",
+        description: "Log in to MOFE",
+        login: loginToMofe,
+        loginOptions: [],
+        isLoggedIn: isMofeLoggedIn,
+        hasCredentials: hasMofeCredentials,
     },
     {
         name: "shareoj",

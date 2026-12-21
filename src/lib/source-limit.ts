@@ -7,6 +7,7 @@ import { formatBytes } from "@/lib/util/bytes";
  * - yukicoder documents 128 KB (131,072 bytes) in its help page.
  * - ShareOJ enforces 128 KiB in its API and in its submission form.
  * - Codeforces documents 256 KB on its submission form.
+ * - MOFE enforces 256 KiB in its submission form (frontend limit 262,144 bytes).
  *
  * `--ignore-limit` and `submit.check_limit = false` let a submission through
  * when a platform changes its limit before this table is updated.
@@ -16,6 +17,7 @@ export const sourceLimitBytes = {
     yukicoder: 128 * 1024,
     shareoj: 128 * 1024,
     codeforces: 256 * 1024,
+    mofe: 256 * 1024,
 } as const;
 
 export type SourceLimitPlatform = keyof typeof sourceLimitBytes;

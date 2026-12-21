@@ -5,27 +5,27 @@ description: "Every command, alias, option, and argument in the neoj CLI."
 
 ## Commands
 
-| Command                                                    | Description                                                                                                                             |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `neoj init [--force]`                                      | Copy the bundled templates into the current project.                                                                                    |
-| `neoj download <url\|blank[/id]>` (alias: `neoj d`)        | Download a problem's sample tests, or create an empty workspace with `blank` or `blank/<id>`.                                           |
-| `neoj contest [url]` (alias: `neoj c`)                     | Choose a problem from a contest's problem list and download it.                                                                         |
-| `neoj open [options]` (alias: `neoj o`)                    | Open the current problem in the browser.                                                                                                |
-| `neoj pwd [--offline]`                                     | Print the current problem and its contest with their URLs.                                                                              |
-| `neoj handmade` (alias: `neoj h`)                          | Create a handmade test case from interactive input.                                                                                     |
-| `neoj generate` (alias: `neoj g`)                          | Create random test cases with a generator and a naive solution.                                                                         |
-| `neoj login <platform>`                                    | Log in to a platform and print the account name when it can be read. The names are `atcoder`, `codeforces`, `shareoj`, and `yukicoder`. |
-| `neoj logout [--service <name...>]`                        | Log out of the given platforms, or of every platform when no name is given.                                                             |
-| `neoj status [--offline]`                                  | Show the login status of every supported platform.                                                                                      |
-| `neoj stash [save\|list\|apply\|pop\|drop\|clear]`         | Save and restore the working files of the current problem.                                                                              |
-| `neoj reset [-a\|-t]`                                      | Restore `source.folder` from the template, and optionally re-download the test cases.                                                   |
-| `neoj test [source]` (alias: `neoj t`)                     | Build the solution and run it against the sample tests.                                                                                 |
-| `neoj run [source] [args...]` (alias: `neoj r`)            | Build the solution and run it without tests, forwarding `args`.                                                                         |
-| `neoj submit [source]` (aliases: `neoj s`, `neoj submits`) | Submit the solution, or copy it to the clipboard in a blank workspace.                                                                  |
-| `neoj languages [platform]` (alias: `neoj langs`)          | List the language IDs a platform accepts.                                                                                               |
-| `neoj userscript [install\|print]`                         | Install the browser userscript that submits through neoj, or print it.                                                                  |
-| `neoj prune [--dry-run]`                                   | Remove every cached build under `.neoj/build/`.                                                                                         |
-| `neoj completions <shell>` (alias: `neoj completion`)      | Print a completion script for bash, zsh, fish, or PowerShell.                                                                           |
+| Command                                                    | Description                                                                                                                                     |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `neoj init [--force]`                                      | Copy the bundled templates into the current project.                                                                                            |
+| `neoj download <url\|blank[/id]>` (alias: `neoj d`)        | Download a problem's sample tests, or create an empty workspace with `blank` or `blank/<id>`.                                                   |
+| `neoj contest [url]` (alias: `neoj c`)                     | Choose a problem from a contest's problem list and download it.                                                                                 |
+| `neoj open [options]` (alias: `neoj o`)                    | Open the current problem in the browser.                                                                                                        |
+| `neoj pwd [--offline]`                                     | Print the current problem and its contest with their URLs.                                                                                      |
+| `neoj handmade` (alias: `neoj h`)                          | Create a handmade test case from interactive input.                                                                                             |
+| `neoj generate` (alias: `neoj g`)                          | Create random test cases with a generator and a naive solution.                                                                                 |
+| `neoj login <platform>`                                    | Log in to a platform and print the account name when it can be read. The names are `atcoder`, `codeforces`, `mofe`, `shareoj`, and `yukicoder`. |
+| `neoj logout [--service <name...>]`                        | Log out of the given platforms, or of every platform when no name is given.                                                                     |
+| `neoj status [--offline]`                                  | Show the login status of every supported platform.                                                                                              |
+| `neoj stash [save\|list\|apply\|pop\|drop\|clear]`         | Save and restore the working files of the current problem.                                                                                      |
+| `neoj reset [-a\|-t]`                                      | Restore `source.folder` from the template, and optionally re-download the test cases.                                                           |
+| `neoj test [source]` (alias: `neoj t`)                     | Build the solution and run it against the sample tests.                                                                                         |
+| `neoj run [source] [args...]` (alias: `neoj r`)            | Build the solution and run it without tests, forwarding `args`.                                                                                 |
+| `neoj submit [source]` (aliases: `neoj s`, `neoj submits`) | Submit the solution, or copy it to the clipboard in a blank workspace.                                                                          |
+| `neoj languages [platform]` (alias: `neoj langs`)          | List the language IDs a platform accepts.                                                                                                       |
+| `neoj userscript [install\|print]`                         | Install the browser userscript that submits through neoj, or print it.                                                                          |
+| `neoj prune [--dry-run]`                                   | Remove every cached build under `.neoj/build/`.                                                                                                 |
+| `neoj completions <shell>` (alias: `neoj completion`)      | Print a completion script for bash, zsh, fish, or PowerShell.                                                                                   |
 
 ### `init`
 
@@ -38,9 +38,9 @@ directory when none is found. The search stops at the repository root.
 
 ### `download`
 
-| Argument            | Description                                                                                                                                                                                                                                                                                     |
-| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<url\|blank[/id]>` | An Aizu Online Judge, AtCoder, Codeforces, ShareOJ, or yukicoder problem URL (ShareOJ also accepts its contest problem URLs), or `blank` for an empty workspace. `blank` records `blank/default`; `blank/<id>` records the id you give and owns a stash, while plain `blank` cannot be stashed. |
+| Argument            | Description                                                                                                                                                                                                                                                                                           |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<url\|blank[/id]>` | An Aizu Online Judge, AtCoder, Codeforces, MOFE, ShareOJ, or yukicoder problem URL (ShareOJ also accepts its contest problem URLs), or `blank` for an empty workspace. `blank` records `blank/default`; `blank/<id>` records the id you give and owns a stash, while plain `blank` cannot be stashed. |
 
 Requires an initialized project. A blank workspace is recorded in
 `.neoj/problem.json`, so `neoj pwd`, `neoj open`, and `neoj reset --testcase`
@@ -49,9 +49,9 @@ tell it apart from a project that never ran `neoj download`. See
 
 ### `contest`
 
-| Argument | Description                                                                                                                                                                                                |
-| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[url]`  | A contest URL or a problem URL from AtCoder, AtCoder Problems, Codeforces, ShareOJ, or yukicoder. When omitted, the recorded contest URL is used, or the contest is derived from the recorded problem URL. |
+| Argument | Description                                                                                                                                                                                                      |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[url]`  | A contest URL or a problem URL from AtCoder, AtCoder Problems, Codeforces, MOFE, ShareOJ, or yukicoder. When omitted, the recorded contest URL is used, or the contest is derived from the recorded problem URL. |
 
 | Option                    | Description                                             |
 | ------------------------- | ------------------------------------------------------- |
@@ -96,11 +96,11 @@ Opens the page for the problem recorded by the last successful download, so run
 `--contest` and `--submissions` cannot be combined, and neither can `--clip` and
 `--url`.
 
-| Target          | AtCoder                                                                  | yukicoder                                                                                                                        | ShareOJ                                                                                                                     |
-| --------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| (default)       | The problem page.                                                        | The problem page.                                                                                                                | The problem page.                                                                                                           |
-| `--contest`     | `https://atcoder.jp/contests/<contestId>`                                | The contest that published the problem, resolved through the public API.                                                         | The recorded contest, or the contest of a contest problem URL; a standalone problem without one reports that it is unknown. |
-| `--submissions` | `https://atcoder.jp/contests/<contestId>/submissions/me?f.Task=<taskId>` | The problem's own submissions page (`/problems/no/<n>/submissions` or `/problems/<id>/submissions`) with `my_submission=enabled` | The problem's own submissions view (`?view=my-submissions`), narrowed to the label in a contest                             |
+| Target          | AtCoder                                                                  | MOFE                                                          | yukicoder                                                                                                                        | ShareOJ                                                                                                                     |
+| --------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| (default)       | The problem page.                                                        | The problem page.                                             | The problem page.                                                                                                                | The problem page.                                                                                                           |
+| `--contest`     | `https://atcoder.jp/contests/<contestId>`                                | `https://mofecoder.com/contests/<contestSlug>`                | The contest that published the problem, resolved through the public API.                                                         | The recorded contest, or the contest of a contest problem URL; a standalone problem without one reports that it is unknown. |
+| `--submissions` | `https://atcoder.jp/contests/<contestId>/submissions/me?f.Task=<taskId>` | `https://mofecoder.com/contests/<contestSlug>/submissions/me` | The problem's own submissions page (`/problems/no/<n>/submissions` or `/problems/<id>/submissions`) with `my_submission=enabled` | The problem's own submissions view (`?view=my-submissions`), narrowed to the label in a contest                             |
 
 When the problem was downloaded with `neoj contest`, `--contest` opens the
 recorded contest page, including an AtCoder Problems virtual contest page.
@@ -112,9 +112,10 @@ problem appears in several contests, the API reports only one of them.
 
 AOJ problems support only the default target: `--contest` and `--submissions`
 report that they are not supported for AOJ yet. Codeforces supports `--contest`
-but not `--submissions`. ShareOJ uses the recorded contest URL for `--contest`
-when there is one, and otherwise needs a contest problem URL; its `--submissions`
-view requires a browser login.
+but not `--submissions`. MOFE derives both the contest and the user's
+submissions URL in the contest from the problem URL. ShareOJ uses the recorded
+contest URL for `--contest` when there is one, and otherwise needs a contest
+problem URL; its `--submissions` view requires a browser login.
 
 If the browser cannot be started, the URL is printed so it can be opened by
 hand and the command exits with `1`.
@@ -262,11 +263,13 @@ See [Generate random test cases](../../workflow/random-test-cases/).
 
 ### `login`
 
-| Argument     | Description                                                        |
-| ------------ | ------------------------------------------------------------------ |
-| `<platform>` | Platform name: `atcoder`, `codeforces`, `shareoj`, or `yukicoder`. |
+| Argument     | Description                                                                |
+| ------------ | -------------------------------------------------------------------------- |
+| `<platform>` | Platform name: `atcoder`, `codeforces`, `mofe`, `shareoj`, or `yukicoder`. |
 
-For yukicoder, `--method` selects the credential type:
+MOFE signs in with your account username and password and saves the returned
+session tokens; the password is never saved. For yukicoder, `--method` selects
+the credential type:
 
 | Option              | Description                                                        |
 | ------------------- | ------------------------------------------------------------------ |
@@ -433,9 +436,9 @@ Submits the solution to the problem recorded in `.neoj/problem.json`, so run
 name, a path, or `source.default`; `-l`, `--language <key>` chooses among several
 matching `[languages.<key>]` entries. The file is not compiled before submission.
 
-AtCoder, ShareOJ, and yukicoder accept automated submissions. Codeforces answers
-every automated POST with a redirect, so the command never posts to it: it
-follows `submit.fallback` instead (`--dry-run` still shows the preview).
+AtCoder, MOFE, ShareOJ, and yukicoder accept automated submissions. Codeforces
+answers every automated POST with a redirect, so the command never posts to it:
+it follows `submit.fallback` instead (`--dry-run` still shows the preview).
 
 A workspace created by `neoj d blank` or `neoj d blank/<id>` has no problem URL.
 There, `neoj submit` runs the presubmit command, prints the preview, and copies
@@ -461,9 +464,9 @@ size check, a preview, the confirmation prompt (default **No**), the wait, and
 the submission.
 
 The size check compares the UTF-8 size of the text that would be sent with the
-platform's documented limit: 512 KiB for AtCoder, 256 KiB for Codeforces, and
-128 KiB for yukicoder and ShareOJ. An oversized source stops the command before
-it contacts the platform,
+platform's documented limit: 512 KiB for AtCoder, 256 KiB for Codeforces and
+MOFE, and 128 KiB for yukicoder and ShareOJ. An oversized source stops the
+command before it contacts the platform,
 and `--dry-run` reports it too. `--ignore-limit`, or `submit.check_limit = false`
 in `neoj.toml`, sends it anyway for when a platform changes its limit.
 
@@ -512,10 +515,15 @@ the text when the recorded contest window has ended or has not started yet, the
 contest is permanent (ends in 3000), or the contest is a Daily Training contest
 (`adt_...`). Otherwise AtCoder shows warnings outside the contest window recorded
 by `neoj download` and when the submit page contains a Turnstile challenge.
-yukicoder submissions use the same API as the web form. Codeforces answers every
-automated POST with a redirect to `/` behind a Cloudflare check, so the command
-always follows `submit.fallback` there. See
-[Submit a solution](../../workflow/submit-a-solution/).
+yukicoder and MOFE submissions use their official APIs and never use the
+fallback. MOFE validates the saved session before posting and honours
+`login.auto_login`; a rejected or missing session does not fall back to
+anonymous submission. Source is posted as `text/plain` with the language key
+from `languages.<key>.submit.mofe`. Registration is never automatic: a 403 or
+422 response lists what to check on the website, and a 425 or 429 response
+reports the wait from `Retry-After`. Codeforces answers every automated POST with
+a redirect to `/` behind a Cloudflare check, so the command always follows
+`submit.fallback` there. See [Submit a solution](../../workflow/submit-a-solution/).
 
 Set `submit.fallback = "userscript"` or `"userscript-clip"` to submit those
 problems through the neoj userscript instead of copying the source.
@@ -536,18 +544,19 @@ ID. See [Browser userscript](../../workflow/userscript/).
 
 ### `languages`
 
-| Argument     | Description                                                                                         |
-| ------------ | --------------------------------------------------------------------------------------------------- |
-| `[platform]` | Platform name: `atcoder`, `codeforces`, `shareoj`, or `yukicoder`. Defaults to the current problem. |
+| Argument     | Description                                                                                                 |
+| ------------ | ----------------------------------------------------------------------------------------------------------- |
+| `[platform]` | Platform name: `atcoder`, `codeforces`, `mofe`, `shareoj`, or `yukicoder`. Defaults to the current problem. |
 
 Prints the language IDs that `--platform-language` and
 `languages.<key>.submit.<platform>` accept. The header names the platform's
-source size limit (512 KiB for AtCoder, 256 KiB for Codeforces, and 128 KiB for
-yukicoder and ShareOJ), the table lists each ID with the language name, and a
-`*` marks every ID already configured for that platform.
+source size limit (512 KiB for AtCoder, 256 KiB for Codeforces and MOFE, and
+128 KiB for yukicoder and ShareOJ), the table lists each ID with the language
+name, and a `*` marks every ID already configured for that platform.
 The closing line names the `neoj.toml` keys that set those IDs, or explains how
 to configure one when none is set. For Codeforces the table describes the web
-form, because `neoj submit` does not post there.
+form, because `neoj submit` does not post there. For MOFE, entries with
+`legacy: true` are marked `(legacy)` and inactive languages are omitted.
 
 | Option            | Description                                                                      |
 | ----------------- | -------------------------------------------------------------------------------- |
@@ -555,12 +564,12 @@ form, because `neoj submit` does not post there.
 
 When `[platform]` is omitted, the platform recorded in `.neoj/problem.json` is
 used; without a recorded problem the command asks for a platform instead.
-`shareoj` and `yukicoder` need no login for the language list. `atcoder` and
-`codeforces` require a session and follow
-`login.auto_login`: cancelling the login exits with `0`, and a failed login
-exits with `1`. Without a recorded problem, AtCoder queries contest `abc100` and
-Codeforces queries contest `1`; both label the contest as a fallback in the
-header, because the language list is the same across contests.
+`mofe`, `shareoj`, and `yukicoder` need no login for the language list. `atcoder`
+and `codeforces` require a session and follow `login.auto_login`: cancelling the
+login exits with `0`, and a failed login exits with `1`. Without a recorded
+problem, AtCoder queries contest `abc100` and Codeforces queries contest `1`;
+both label the contest as a fallback in the header, because the language list is
+the same across contests.
 
 See [Submit a solution](../../workflow/submit-a-solution/) for how the IDs are used.
 

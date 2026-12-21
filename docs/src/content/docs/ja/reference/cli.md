@@ -5,27 +5,27 @@ description: "neoj CLI のすべてのコマンド、エイリアス、オプシ
 
 ## コマンド一覧
 
-| コマンド                                                       | 説明                                                                                                                        |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `neoj init [--force]`                                          | バンドルされたテンプレートを現在のプロジェクトにコピーします。                                                              |
-| `neoj download <url\|blank[/id]>`（エイリアス：`neoj d`）      | 問題のサンプルテストをダウンロードする、または `blank` / `blank/<id>` で空のワークスペースを作成します。                    |
-| `neoj contest [url]`（エイリアス：`neoj c`）                   | コンテストの問題一覧から問題を選んでダウンロードします。                                                                    |
-| `neoj open [options]`（エイリアス：`neoj o`）                  | 現在の問題をブラウザで開きます。                                                                                            |
-| `neoj pwd [--offline]`                                         | 現在の問題と所属コンテスト、およびそれらの URL を表示します。                                                               |
-| `neoj handmade`（エイリアス：`neoj h`）                        | 対話入力から手動テストケースを作成します。                                                                                  |
-| `neoj generate`（エイリアス：`neoj g`）                        | ジェネレータと愚直解を使ってランダムテストケースを作成します。                                                              |
-| `neoj login <platform>`                                        | プラットフォームにログインし、取得できればアカウント名を表示します。対象：`atcoder`、`codeforces`、`shareoj`、`yukicoder`。 |
-| `neoj logout [--service <name...>]`                            | 指定したプラットフォームからログアウトします。省略時はすべてからログアウトします。                                          |
-| `neoj status [--offline]`                                      | 対応しているすべてのプラットフォームのログイン状態を表示します。                                                            |
-| `neoj stash [save\|list\|apply\|pop\|drop\|clear]`             | 現在の問題の作業ファイルを保存・復元します。                                                                                |
-| `neoj reset [-a\|-t]`                                          | テンプレートから `source.folder` を復元し、オプションでテストケースを再ダウンロードします。                                 |
-| `neoj test [source]`（エイリアス：`neoj t`）                   | 解答をビルドしてサンプルテストを実行します。                                                                                |
-| `neoj run [source] [args...]`（エイリアス：`neoj r`）          | 解答をビルドし、テストなしで `args` を渡して実行します。                                                                    |
-| `neoj submit [source]`（エイリアス：`neoj s`, `neoj submits`） | 解答を提出します。blank ワークスペースではクリップボードへコピーします。                                                    |
-| `neoj languages [platform]`（エイリアス：`neoj langs`）        | プラットフォームが受け付ける言語 ID 一覧を表示します。                                                                      |
-| `neoj userscript [install\|print]`                             | neoj 経由で提出するブラウザユーザースクリプトを導入、または出力します。                                                     |
-| `neoj prune [--dry-run]`                                       | `.neoj/build/` 配下のキャッシュ済みビルドをすべて削除します。                                                               |
-| `neoj completions <shell>`（エイリアス：`neoj completion`）    | bash、zsh、fish、または PowerShell 向けの補完スクリプトを出力します。                                                       |
+| コマンド                                                       | 説明                                                                                                                                |
+| -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `neoj init [--force]`                                          | バンドルされたテンプレートを現在のプロジェクトにコピーします。                                                                      |
+| `neoj download <url\|blank[/id]>`（エイリアス：`neoj d`）      | 問題のサンプルテストをダウンロードする、または `blank` / `blank/<id>` で空のワークスペースを作成します。                            |
+| `neoj contest [url]`（エイリアス：`neoj c`）                   | コンテストの問題一覧から問題を選んでダウンロードします。                                                                            |
+| `neoj open [options]`（エイリアス：`neoj o`）                  | 現在の問題をブラウザで開きます。                                                                                                    |
+| `neoj pwd [--offline]`                                         | 現在の問題と所属コンテスト、およびそれらの URL を表示します。                                                                       |
+| `neoj handmade`（エイリアス：`neoj h`）                        | 対話入力から手動テストケースを作成します。                                                                                          |
+| `neoj generate`（エイリアス：`neoj g`）                        | ジェネレータと愚直解を使ってランダムテストケースを作成します。                                                                      |
+| `neoj login <platform>`                                        | プラットフォームにログインし、取得できればアカウント名を表示します。対象：`atcoder`、`codeforces`、`mofe`、`shareoj`、`yukicoder`。 |
+| `neoj logout [--service <name...>]`                            | 指定したプラットフォームからログアウトします。省略時はすべてからログアウトします。                                                  |
+| `neoj status [--offline]`                                      | 対応しているすべてのプラットフォームのログイン状態を表示します。                                                                    |
+| `neoj stash [save\|list\|apply\|pop\|drop\|clear]`             | 現在の問題の作業ファイルを保存・復元します。                                                                                        |
+| `neoj reset [-a\|-t]`                                          | テンプレートから `source.folder` を復元し、オプションでテストケースを再ダウンロードします。                                         |
+| `neoj test [source]`（エイリアス：`neoj t`）                   | 解答をビルドしてサンプルテストを実行します。                                                                                        |
+| `neoj run [source] [args...]`（エイリアス：`neoj r`）          | 解答をビルドし、テストなしで `args` を渡して実行します。                                                                            |
+| `neoj submit [source]`（エイリアス：`neoj s`, `neoj submits`） | 解答を提出します。blank ワークスペースではクリップボードへコピーします。                                                            |
+| `neoj languages [platform]`（エイリアス：`neoj langs`）        | プラットフォームが受け付ける言語 ID 一覧を表示します。                                                                              |
+| `neoj userscript [install\|print]`                             | neoj 経由で提出するブラウザユーザースクリプトを導入、または出力します。                                                             |
+| `neoj prune [--dry-run]`                                       | `.neoj/build/` 配下のキャッシュ済みビルドをすべて削除します。                                                                       |
+| `neoj completions <shell>`（エイリアス：`neoj completion`）    | bash、zsh、fish、または PowerShell 向けの補完スクリプトを出力します。                                                               |
 
 ### `init`
 
@@ -37,17 +37,17 @@ description: "neoj CLI のすべてのコマンド、エイリアス、オプシ
 
 ### `download`
 
-| 引数                | 説明                                                                                                                                                                                                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<url\|blank[/id]>` | Aizu Online Judge、AtCoder、Codeforces、ShareOJ、または yukicoder の問題 URL（ShareOJ はコンテスト問題 URL も可）、または空ワークスペース用の `blank` / `blank/<id>`。`blank` は `blank/default`（スタッシュ不可）、`blank/<id>` はスタッシュ可能なワークスペースを記録します。 |
+| 引数                | 説明                                                                                                                                                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<url\|blank[/id]>` | Aizu Online Judge、AtCoder、Codeforces、MOFE、ShareOJ、または yukicoder の問題 URL（ShareOJ はコンテスト問題 URL も可）、または空ワークスペース用の `blank` / `blank/<id>`。`blank` は `blank/default`（スタッシュ不可）、`blank/<id>` はスタッシュ可能なワークスペースを記録します。 |
 
 初期化済みのプロジェクトが必要です。blank ワークスペースは `.neoj/problem.json` に記録されるため、`neoj pwd`、`neoj open`、`neoj reset --testcase` は `neoj download` を一度も実行していないプロジェクトと区別できます。詳細は[問題をダウンロードする](../../workflow/download-a-problem/)を参照してください。
 
 ### `contest`
 
-| 引数    | 説明                                                                                                                                                                                     |
-| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `[url]` | AtCoder、AtCoder Problems、Codeforces、ShareOJ、または yukicoder のコンテスト URL または問題 URL。省略時は記録済みのコンテスト URL を使用し、なければ記録済みの問題 URL から推測します。 |
+| 引数    | 説明                                                                                                                                                                                           |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `[url]` | AtCoder、AtCoder Problems、Codeforces、MOFE、ShareOJ、または yukicoder のコンテスト URL または問題 URL。省略時は記録済みのコンテスト URL を使用し、なければ記録済みの問題 URL から推測します。 |
 
 | オプション                | 説明                                                         |
 | ------------------------- | ------------------------------------------------------------ |
@@ -74,15 +74,15 @@ AtCoder Problems のバーチャルコンテストには `https://kenkoooo.com/a
 
 `--contest` と `--submissions`、および `--clip` と `--url` は併用できません。
 
-| 対象            | AtCoder                                                                  | yukicoder                                                                                                                   | ShareOJ                                                                                               |
-| --------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| （デフォルト）  | 問題ページ。                                                             | 問題ページ。                                                                                                                | 問題ページ。                                                                                          |
-| `--contest`     | `https://atcoder.jp/contests/<contestId>`                                | 公開 API から解決した出題コンテスト。                                                                                       | 記録済みコンテスト、またはコンテスト問題 URL のコンテスト。単独問題で不明な場合はその旨を報告します。 |
-| `--submissions` | `https://atcoder.jp/contests/<contestId>/submissions/me?f.Task=<taskId>` | 問題の提出一覧ページ（`/problems/no/<n>/submissions` または `/problems/<id>/submissions`）に `my_submission=enabled` を付与 | 問題の提出一覧ビュー（`?view=my-submissions`）。コンテスト問題ではそのラベルに絞り込まれます。        |
+| 対象            | AtCoder                                                                  | MOFE                                                          | yukicoder                                                                                                                   | ShareOJ                                                                                               |
+| --------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| （デフォルト）  | 問題ページ。                                                             | 問題ページ。                                                  | 問題ページ。                                                                                                                | 問題ページ。                                                                                          |
+| `--contest`     | `https://atcoder.jp/contests/<contestId>`                                | `https://mofecoder.com/contests/<contestSlug>`                | 公開 API から解決した出題コンテスト。                                                                                       | 記録済みコンテスト、またはコンテスト問題 URL のコンテスト。単独問題で不明な場合はその旨を報告します。 |
+| `--submissions` | `https://atcoder.jp/contests/<contestId>/submissions/me?f.Task=<taskId>` | `https://mofecoder.com/contests/<contestSlug>/submissions/me` | 問題の提出一覧ページ（`/problems/no/<n>/submissions` または `/problems/<id>/submissions`）に `my_submission=enabled` を付与 | 問題の提出一覧ビュー（`?view=my-submissions`）。コンテスト問題ではそのラベルに絞り込まれます。        |
 
 `neoj contest` 経由でダウンロードした問題では、`--contest` は記録されたコンテストページ（AtCoder Problems のバーチャルコンテストページを含む）を開きます。それ以外の場合は問題 URL から推測します。AtCoder と Codeforces のコンテストはオフラインで解決できます。yukicoder は問題 URL にコンテスト情報を持たないため `--contest` で公開 API に問い合わせます（ネットワーク接続が必要で、どのコンテストにも属さない問題は開けません。複数のコンテストに含まれる場合は API が返す 1 つになります）。
 
-AOJ の問題はデフォルトの対象のみ対応しており、`--contest` と `--submissions` は未対応である旨を報告します。Codeforces は `--contest` のみ対応し、`--submissions` は未対応です。ShareOJ の `--contest` は記録済みコンテスト URL があればそれを使い、なければコンテスト問題 URL を必要とします。`--submissions` ビューの閲覧にはブラウザでのログインが必要です。
+AOJ の問題はデフォルトの対象のみ対応しており、`--contest` と `--submissions` は未対応である旨を報告します。Codeforces は `--contest` のみ対応し、`--submissions` は未対応です。MOFE は問題 URL からコンテストとコンテスト内の自分の提出一覧 URL をどちらも導出します。ShareOJ の `--contest` は記録済みコンテスト URL があればそれを使い、なければコンテスト問題 URL を必要とします。`--submissions` ビューの閲覧にはブラウザでのログインが必要です。
 
 ブラウザを起動できない場合は手動で開けるよう URL を表示し、終了コード `1` で終了します。
 
@@ -171,11 +171,11 @@ $ neoj generate
 
 ### `login`
 
-| 引数         | 説明                                                                  |
-| ------------ | --------------------------------------------------------------------- |
-| `<platform>` | プラットフォーム名：`atcoder`、`codeforces`、`shareoj`、`yukicoder`。 |
+| 引数         | 説明                                                                          |
+| ------------ | ----------------------------------------------------------------------------- |
+| `<platform>` | プラットフォーム名：`atcoder`、`codeforces`、`mofe`、`shareoj`、`yukicoder`。 |
 
-yukicoder では `--method` で認証方式を選択できます。
+MOFE はアカウントのユーザー名とパスワードでサインインし、返されたセッショントークンを保存します。パスワードは保存しません。yukicoder では `--method` で認証方式を選択できます。
 
 | オプション          | 説明                                                                        |
 | ------------------- | --------------------------------------------------------------------------- |
@@ -295,7 +295,7 @@ neoj run src/main.cpp --silent   # --silent はプログラムへ渡される
 
 `.neoj/problem.json` に記録されている問題へ解答を提出するため、先に `neoj download <url>` が必要です。ソースは `neoj test` と同様に `[alias]`、パス、`source.default` で解決され、複数言語に一致する場合は `-l` / `--language <key>` で指定します。提出前にコンパイルは行いません。
 
-AtCoder、ShareOJ、yukicoder は自動提出に対応しています。Codeforces は自動化された POST をすべてリダイレクトするため、`neoj submit` が直接提出することはありません。代わりに `submit.fallback` に従います（`--dry-run` のプレビューは利用可能）。
+AtCoder、MOFE、ShareOJ、yukicoder は自動提出に対応しています。Codeforces は自動化された POST をすべてリダイレクトするため、`neoj submit` が直接提出することはありません。代わりに `submit.fallback` に従います（`--dry-run` のプレビューは利用可能）。
 
 `neoj d blank` / `neoj d blank/<id>` で作成したワークスペースには問題 URL がないため、提出の代わりに `presubmit` とプレビューを実行してテキストをクリップボードへコピーします。この場合 `submit.fallback` は適用されず、コピー失敗時は終了コード `1`、`--platform-language` は拒否され、`--wait`、`--no-wait`、`--open`、`--no-open`、`--yes` は無視されます。
 
@@ -314,7 +314,7 @@ AtCoder、ShareOJ、yukicoder は自動提出に対応しています。Codeforc
 
 処理は `presubmit` → サイズチェック → プレビュー → 確認プロンプト（デフォルト **No**）→ 待機 → 提出、の順で実行されます。
 
-サイズチェックでは送信テキストの UTF-8 バイト数をプラットフォーム上限（AtCoder 512 KiB、Codeforces 256 KiB、yukicoder・ShareOJ 128 KiB）と比較します。上限超過時は通信前に停止し、`--dry-run` でも報告されます。`--ignore-limit` または `submit.check_limit = false` で上限チェックを無視できます。
+サイズチェックでは送信テキストの UTF-8 バイト数をプラットフォーム上限（AtCoder 512 KiB、Codeforces・MOFE 256 KiB、yukicoder・ShareOJ 128 KiB）と比較します。上限超過時は通信前に停止し、`--dry-run` でも報告されます。`--ignore-limit` または `submit.check_limit = false` で上限チェックを無視できます。
 
 プレビューでは先頭と末尾それぞれ `submit.preview_lines` 行を実番号付きで表示し、間に `...` を挟みます（行数が `2 * preview_lines` 以下なら全文表示）。行番号の淡色表示は `neoj test` と同様にターミナル判定と `NO_COLOR` / `FORCE_COLOR` に従います。`--yes` や `--dry-run` でもプレビューとサイズは出力されます。
 
@@ -326,23 +326,23 @@ AtCoder、ShareOJ、yukicoder は自動提出に対応しています。Codeforc
 
 `--dry-run` はネットワーク通信・ログイン・言語 ID 解決・クリップボードコピーを一切行わず、`presubmit` とプレビュー・サイズ表示だけを行います。`--platform-language` とは併用できず、`--wait`、`--no-wait`、`--open`、`--no-open`、`--yes` を無視します。
 
-自動提出の可否はプラットフォームに依存します。AtCoder はコンテスト期間外の提出フォームが Cloudflare の背後にあるため、デフォルト（`submit.fallback = "clip"`）ではコンテスト終了後・開始前・常設コンテスト（終了年 3000）・`adt_` コンテストの場合、`presubmit` とプレビューのあとに確認・待機を飛ばし、テキストをコピーして終了コード `1` で停止します。それ以外でも期間外や Turnstile 検出時には警告を出します。yukicoder は Web フォームと同じ API を使用します。Codeforces は自動 POST をすべて `/` へリダイレクトするため、常に `submit.fallback` に従います。詳細は[解答を提出する](../../workflow/submit-a-solution/)を参照してください。
+自動提出の可否はプラットフォームに依存します。AtCoder はコンテスト期間外の提出フォームが Cloudflare の背後にあるため、デフォルト（`submit.fallback = "clip"`）ではコンテスト終了後・開始前・常設コンテスト（終了年 3000）・`adt_` コンテストの場合、`presubmit` とプレビューのあとに確認・待機を飛ばし、テキストをコピーして終了コード `1` で停止します。それ以外でも期間外や Turnstile 検出時には警告を出します。yukicoder と MOFE の提出は公式 API を使用するため、フォールバックは使われません。MOFE は提出前に保存済みセッションを検証し `login.auto_login` に従います。セッションがない・拒否された場合に匿名で提出することはありません。ソースは `languages.<key>.submit.mofe` の言語キーと共に `text/plain` で POST され、参加登録が自動作成されることはありません。403 や 422 では Web サイトで確認すべき事項が表示され、425 や 429 では `Retry-After` による待機時間が表示されます。Codeforces は自動 POST をすべて `/` へリダイレクトするため、常に `submit.fallback` に従います。詳細は[解答を提出する](../../workflow/submit-a-solution/)を参照してください。
 
 `submit.fallback = "userscript"` または `"userscript-clip"` にすると、そうした問題をクリップボードではなく neoj ユーザースクリプト経由で提出します。`neoj userscript install` がループバックサーバーからスクリプトを配信して導入ページを開きます。Tampermonkey などのユーザースクリプトマネージャーで導入すると、`neoj submit` はワンタイムトークン付きで提出ページを開きます。ユーザースクリプトが言語とソースを設定し、ブラウザ上で完了した Turnstile チャレンジを待ってから通常のフォームを 1 回だけ POST します。neoj は Turnstile を解読・回避しません。`--browser` は今回だけこの経路を強制し、`--no-browser` はコピーへ切り替えます。`submit.browser_timeout`（デフォルト 120 秒）がやり取り全体の上限で、ユーザースクリプトが 10 秒以内に接続しなければ警告を出し、タイムアウト時は `"userscript-clip"` ならコピーして終了コード `1` で終了します。ブラウザ側で対象サイトにログインしている必要があります。このブラウザのログインは、`neoj login` で保存した CLI のログインとは別のセッションであり、CLI にログイン済みでもブラウザ側にログインしている必要があります。AtCoder で CLI のセッションは提出 ID の確認にのみ使われます。詳細は [ブラウザ連携用ユーザースクリプト](../../workflow/userscript/) を参照してください。
 
 ### `languages`
 
-| 引数         | 説明                                                                                      |
-| ------------ | ----------------------------------------------------------------------------------------- |
-| `[platform]` | プラットフォーム名：`atcoder`、`codeforces`、`shareoj`、`yukicoder`。省略時は現在の問題。 |
+| 引数         | 説明                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------- |
+| `[platform]` | プラットフォーム名：`atcoder`、`codeforces`、`mofe`、`shareoj`、`yukicoder`。省略時は現在の問題。 |
 
-`--platform-language` や `languages.<key>.submit.<platform>` に指定できる言語 ID 一覧を表示します。ヘッダーにはプラットフォームのソースサイズ上限（AtCoder 512 KiB、Codeforces 256 KiB、yukicoder・ShareOJ 128 KiB）が表示され、設定済みの ID には `*` が付きます。末尾には設定されている `neoj.toml` のキー（未設定時は設定方法）が表示されます。Codeforces の一覧は Web フォームのものです。
+`--platform-language` や `languages.<key>.submit.<platform>` に指定できる言語 ID 一覧を表示します。ヘッダーにはプラットフォームのソースサイズ上限（AtCoder 512 KiB、Codeforces・MOFE 256 KiB、yukicoder・ShareOJ 128 KiB）が表示され、設定済みの ID には `*` が付きます。末尾には設定されている `neoj.toml` のキー（未設定時は設定方法）が表示されます。Codeforces の一覧は Web フォームのものです。MOFE では `legacy: true` の言語に `(legacy)` が付き、無効な言語（`active: false`）は表示されません。
 
 | オプション        | 説明                                                                                 |
 | ----------------- | ------------------------------------------------------------------------------------ |
 | `--filter <text>` | ID・言語名・ランタイム名に指定文字列を含む言語のみ表示します（大文字・小文字無視）。 |
 
-`[platform]` 省略時は `.neoj/problem.json` のプラットフォームを使用します（問題未記録時はプラットフォーム指定を求めます）。`shareoj` と `yukicoder` はログイン不要です。`atcoder` と `codeforces` はセッションが必要で `login.auto_login` に従います（キャンセル時は `0`、失敗時は `1`）。問題未記録時は AtCoder は `abc100`、Codeforces はコンテスト `1` をフォールバックとして参照します。
+`[platform]` 省略時は `.neoj/problem.json` のプラットフォームを使用します（問題未記録時はプラットフォーム指定を求めます）。`mofe`、`shareoj`、`yukicoder` はログイン不要です。`atcoder` と `codeforces` はセッションが必要で `login.auto_login` に従います（キャンセル時は `0`、失敗時は `1`）。問題未記録時は AtCoder は `abc100`、Codeforces はコンテスト `1` をフォールバックとして参照します。
 
 ID の使い方は[解答を提出する](../../workflow/submit-a-solution/)を参照してください。
 

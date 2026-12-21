@@ -1,6 +1,7 @@
 import { extractAojProblemId, parseAojProblemUrl } from "./aoj.js";
 import { parseAtCoderProblemUrl } from "./atcoder.js";
 import { extractCodeforcesProblemRoute, parseCodeforcesProblemUrl } from "./codeforces.js";
+import { deriveMofeProblemSlug, parseMofeProblemRoute, parseMofeProblemUrl } from "./mofe.js";
 import type { ProblemKey } from "./problem.js";
 import {
     extractShareOjShortId,
@@ -32,6 +33,10 @@ function matchesAojProblem(url: string): boolean {
 
 function matchesCodeforcesProblem(url: string): boolean {
     return matchesUrl(parseCodeforcesProblemUrl, url);
+}
+
+function matchesMofeProblem(url: string): boolean {
+    return matchesUrl(parseMofeProblemUrl, url);
 }
 
 function matchesShareOjProblem(url: string): boolean {
@@ -85,6 +90,14 @@ export function deriveProblemKey(url: string): ProblemKey {
         return { platform: "codeforces", slug: `${contestId}${index}` };
     }
 
+    if (matchesMofeProblem(url)) {
+        const route = parseMofeProblemRoute(url);
+        return {
+            platform: "mofe",
+            slug: deriveMofeProblemSlug(route.contestSlug, route.taskSlug),
+        };
+    }
+
     if (matchesShareOjProblem(url)) {
         if (matchesUrl(parseShareOjProblemUrl, url)) {
             return { platform: "shareoj", slug: extractShareOjShortId(url) };
@@ -98,6 +111,6 @@ export function deriveProblemKey(url: string): ProblemKey {
     }
 
     throw new TypeError(
-        "Expected a problem URL from a supported platform (Aizu Online Judge, AtCoder, Codeforces, ShareOJ, yukicoder).",
+        "Expected a problem URL from a supported platform (Aizu Online Judge, AtCoder, Codeforces, MOFE, ShareOJ, yukicoder).",
     );
 }

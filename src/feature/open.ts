@@ -3,6 +3,12 @@ import { buildAtCoderContestUrl, buildAtCoderSubmissionsUrl } from "@neoj/api/at
 import { buildCodeforcesContestUrl, extractCodeforcesProblemRoute } from "@neoj/api/codeforces";
 import { parseContestUrl } from "@neoj/api/contest";
 import {
+    buildMofeContestUrl,
+    buildMofeSubmissionsUrl,
+    parseMofeProblemRoute,
+    parseMofeProblemUrl,
+} from "@neoj/api/mofe";
+import {
     buildShareOjContestSubmissionsUrl,
     buildShareOjContestUrl,
     buildShareOjProblemSubmissionsUrl,
@@ -46,7 +52,9 @@ export async function resolveOpenUrl(
 ): Promise<string> {
     const source = findProblemSource(problemUrl);
     if (target === "problem") {
-        return new URL(problemUrl).href;
+        return source.name === "mofe"
+            ? parseMofeProblemUrl(problemUrl).href
+            : new URL(problemUrl).href;
     }
 
     switch (source.name) {
@@ -65,6 +73,14 @@ export async function resolveOpenUrl(
             throw new TypeError(
                 'AOJ does not support "neoj open --contest" or "neoj open --submissions" yet.',
             );
+        case "mofe": {
+            const route = parseMofeProblemRoute(problemUrl);
+            return (
+                target === "contest"
+                    ? buildMofeContestUrl(route.contestSlug)
+                    : buildMofeSubmissionsUrl(route.contestSlug)
+            ).href;
+        }
         case "shareoj": {
             try {
                 const route = parseShareOjContestProblemUrl(problemUrl);
@@ -88,7 +104,7 @@ export async function resolveOpenUrl(
             return buildCodeforcesContestUrl(extractCodeforcesProblemRoute(problemUrl)).href;
         default:
             throw new TypeError(
-                "Expected a problem URL from a supported platform (Aizu Online Judge, AtCoder, Codeforces, ShareOJ, yukicoder).",
+                "Expected a problem URL from a supported platform (Aizu Online Judge, AtCoder, Codeforces, MOFE, ShareOJ, yukicoder).",
             );
     }
 }

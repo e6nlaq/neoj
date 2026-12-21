@@ -2,10 +2,12 @@ import { AtCoderClient } from "@neoj/api/atcoder";
 import { AtCoderProblemsClient } from "@neoj/api/atcoder-problems";
 import { CodeforcesClient } from "@neoj/api/codeforces";
 import type { ContestInfo, ContestPlatform, ContestRoute } from "@neoj/api/contest";
+import { MofeClient } from "@neoj/api/mofe";
 import { ShareOjClient } from "@neoj/api/shareoj";
 import { YukicoderClient } from "@neoj/api/yukicoder";
 
 import { getAtCoderSession } from "@/feature/login/atcoder";
+import { resolveMofeAuth, toMofeAuthHeaders } from "@/feature/login/mofe";
 import { readAuth } from "@/lib/auth";
 import { loadAtCoderProblemsProblems } from "@/lib/cache/atcoder-problems";
 
@@ -34,6 +36,16 @@ async function fetchAtCoderContest(route: ContestRoute): Promise<ContestInfo> {
     return client.getContest(route.id);
 }
 
+async function fetchMofeContest(route: ContestRoute): Promise<ContestInfo> {
+    const client = new MofeClient();
+    const auth = await readAuth();
+    const savedAuth = await resolveMofeAuth(auth.mofe, client);
+    return client.getContest(
+        route.id,
+        savedAuth === undefined ? undefined : toMofeAuthHeaders(savedAuth),
+    );
+}
+
 export const contestSources: Record<ContestPlatform, ContestSource> = {
     atcoder: {
         name: "atcoder",
@@ -52,6 +64,11 @@ export const contestSources: Record<ContestPlatform, ContestSource> = {
         name: "codeforces",
         displayName: "Codeforces",
         fetchContest: (route) => new CodeforcesClient().getContest(route.id),
+    },
+    mofe: {
+        name: "mofe",
+        displayName: "MOFE",
+        fetchContest: fetchMofeContest,
     },
     shareoj: {
         name: "shareoj",

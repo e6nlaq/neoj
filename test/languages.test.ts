@@ -305,18 +305,74 @@ describe("resolveLanguagesPlatform", () => {
             }),
         ).toBe("codeforces");
         expect(() => resolveLanguagesPlatform("aoj", undefined)).toThrow(
-            'Unsupported platform "aoj". Supported platforms: atcoder, codeforces, shareoj, yukicoder.',
+            'Unsupported platform "aoj". Supported platforms: atcoder, codeforces, mofe, shareoj, yukicoder.',
         );
     });
 
     it("asks for a platform when no problem is recorded", () => {
         expect(() => resolveLanguagesPlatform(undefined, undefined)).toThrow(
-            'No problem is recorded. Pass a platform: "neoj languages atcoder", "neoj languages codeforces", "neoj languages shareoj", or "neoj languages yukicoder".',
+            'No problem is recorded. Pass a platform: "neoj languages atcoder", "neoj languages codeforces", "neoj languages mofe", "neoj languages shareoj", or "neoj languages yukicoder".',
         );
     });
 });
 
 describe("runLanguages", () => {
+    it("lists active MOFE languages and labels legacy ones", async () => {
+        const root = await createProject();
+        const stdout = createCapture();
+        const originalFetch = globalThis.fetch;
+        let requestedUrl: string | undefined;
+        globalThis.fetch = Object.assign(
+            async (input: Parameters<typeof fetch>[0]) => {
+                requestedUrl = String(input);
+                return Response.json([
+                    {
+                        key: "cpp23",
+                        name: "C++23",
+                        active: true,
+                        legacy: false,
+                        group: "cpp",
+                        group_name: "C++",
+                    },
+                    {
+                        key: "cpp14",
+                        name: "C++14",
+                        active: true,
+                        legacy: true,
+                        group: "cpp",
+                        group_name: "C++",
+                    },
+                    {
+                        key: "retired",
+                        name: "Retired",
+                        active: false,
+                        legacy: false,
+                    },
+                ]);
+            },
+            { preconnect: originalFetch.preconnect },
+        ) as typeof fetch;
+        try {
+            const result = await runLanguages({
+                config: createConfig(),
+                cwd: root,
+                platform: "mofe",
+                stdout: stdout.stream,
+            });
+
+            expect(result).toEqual({ status: "listed", platform: "mofe", count: 2 });
+            expect(requestedUrl).toBe("https://api.mofecoder.com/api/languages");
+            expect(stdout.text()).toContain("MOFE — 256 KiB source limit");
+            expect(stdout.text()).toContain("cpp23");
+            expect(stdout.text()).toContain("C++23");
+            expect(stdout.text()).toContain("C++14 (legacy)");
+            expect(stdout.text()).not.toContain("Retired");
+            expect(stdout.text()).toContain("languages.<key>.submit.mofe");
+        } finally {
+            globalThis.fetch = originalFetch;
+        }
+    });
+
     it("lists the current problem's contest languages and marks the configured ID", async () => {
         const root = await createProject({
             problemUrl: "https://atcoder.jp/contests/abc300/tasks/abc300_a",

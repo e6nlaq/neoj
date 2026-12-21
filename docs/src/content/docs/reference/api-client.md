@@ -9,9 +9,9 @@ other tools can use the same clients without installing the CLI. The package
 never reads or writes credential files and has no CLI dependencies.
 
 `@neoj/api` is an unofficial client. It is not affiliated with or endorsed by
-Aizu Online Judge, AtCoder, AtCoder Problems, Codeforces, ShareOJ, or yukicoder.
-Use it at your own risk, and follow each platform's terms of service and rate
-limits.
+Aizu Online Judge, AtCoder, AtCoder Problems, Codeforces, MOFE, ShareOJ, or
+yukicoder. Use it at your own risk, and follow each platform's terms of service
+and rate limits.
 
 The package is ESM-only and requires Node.js 26 or newer. It uses the built-in
 `Temporal` API, so TypeScript consumers need `ESNext.Temporal` in their `lib`
@@ -24,20 +24,21 @@ TypeScript sources directly; Node.js consumers load the compiled ESM build.
 npm install @neoj/api
 ```
 
-| Import                       | Contents                                                     |
-| ---------------------------- | ------------------------------------------------------------ |
-| `@neoj/api`                  | Re-exports every module below                                |
-| `@neoj/api/atcoder`          | AtCoder problem, language, and submission clients            |
-| `@neoj/api/atcoder-problems` | AtCoder Problems virtual contest client                      |
-| `@neoj/api/yukicoder`        | yukicoder problem, device-flow login, and submission clients |
-| `@neoj/api/shareoj`          | ShareOJ problem, login, runtime, and submission clients      |
-| `@neoj/api/contest`          | Contest URLs, problem lists, and `ContestRoute`              |
-| `@neoj/api/aoj`              | AOJ problem client                                           |
-| `@neoj/api/codeforces`       | Codeforces problem and language clients                      |
-| `@neoj/api/problem`          | `Problem`, `ProblemSample`, `ProblemKey`, `ProblemClient`    |
-| `@neoj/api/problem-key`      | `deriveProblemKey`                                           |
-| `@neoj/api/errors`           | `isTimeoutError`                                             |
-| `@neoj/api/user-agent`       | The `User-Agent` string sent by the clients                  |
+| Import                       | Contents                                                       |
+| ---------------------------- | -------------------------------------------------------------- |
+| `@neoj/api`                  | Re-exports every module below                                  |
+| `@neoj/api/atcoder`          | AtCoder problem, language, and submission clients              |
+| `@neoj/api/atcoder-problems` | AtCoder Problems virtual contest client                        |
+| `@neoj/api/yukicoder`        | yukicoder problem, device-flow login, and submission clients   |
+| `@neoj/api/mofe`             | MOFE problem, contest, login, language, and submission clients |
+| `@neoj/api/shareoj`          | ShareOJ problem, login, runtime, and submission clients        |
+| `@neoj/api/contest`          | Contest URLs, problem lists, and `ContestRoute`                |
+| `@neoj/api/aoj`              | AOJ problem client                                             |
+| `@neoj/api/codeforces`       | Codeforces problem and language clients                        |
+| `@neoj/api/problem`          | `Problem`, `ProblemSample`, `ProblemKey`, `ProblemClient`      |
+| `@neoj/api/problem-key`      | `deriveProblemKey`                                             |
+| `@neoj/api/errors`           | `isTimeoutError`                                               |
+| `@neoj/api/user-agent`       | The `User-Agent` string sent by the clients                    |
 
 ## Quick start
 
@@ -88,16 +89,22 @@ given, so a caller can record the exact URL the user downloaded.
 - `samples` are in statement order. Line endings are normalized to `\n`, and a
   trailing newline is removed where the platform would add one.
 - `key` is set when the client knows the stable key, which includes every
-  ShareOJ problem. It is required when the URL cannot be mapped to a key
-  synchronously; a ShareOJ contest problem URL resolves its problem ID through
-  the API.
+  MOFE and ShareOJ problem. It is required when the URL cannot be mapped to a
+  key synchronously; a ShareOJ contest problem URL resolves its problem ID
+  through the API.
 - `startTime` and `endTime` are recorded for AtCoder only. `AtCoderProblem`
   requires both.
 
 ## Contests
 
 ```ts
-type ContestPlatform = "atcoder" | "atcoder-problems" | "codeforces" | "yukicoder" | "shareoj";
+type ContestPlatform =
+    | "atcoder"
+    | "atcoder-problems"
+    | "codeforces"
+    | "mofe"
+    | "yukicoder"
+    | "shareoj";
 
 interface ContestProblem {
     label: string;
@@ -119,10 +126,10 @@ interface ContestRoute {
 ```
 
 `parseContestUrl(value)` accepts the contest URL forms of AtCoder, AtCoder
-Problems virtual contests, Codeforces, ShareOJ, and yukicoder and returns a
-canonical `ContestRoute`. Codeforces problem URLs are accepted too because they
-name a regular contest; other problem URLs are resolved to their contest page
-first. Gym and group contests, AOJ, and standalone ShareOJ problem URLs are
+Problems virtual contests, Codeforces, MOFE, ShareOJ, and yukicoder and returns
+a canonical `ContestRoute`. Codeforces problem URLs are accepted too because
+they name a regular contest; other problem URLs are resolved to their contest
+page first. Gym and group contests, AOJ, and standalone ShareOJ problem URLs are
 rejected.
 
 Each client exposes `getContest(contestId)` and returns the ordered problem
@@ -149,13 +156,14 @@ Every client follows the same rules:
 
 A non-2xx problem response is reported with a status-carrying error class:
 
-| Platform   | Error                           | Extra fields     |
-| ---------- | ------------------------------- | ---------------- |
-| AtCoder    | `AtCoderProblemRequestError`    | `status`         |
-| yukicoder  | `YukicoderProblemRequestError`  | `status`         |
-| AOJ        | `AojProblemRequestError`        | `status`         |
-| Codeforces | `CodeforcesProblemRequestError` | `status`         |
-| ShareOJ    | `ShareOjApiError`               | `status`, `code` |
+| Platform   | Error                           | Extra fields                                    |
+| ---------- | ------------------------------- | ----------------------------------------------- |
+| AtCoder    | `AtCoderProblemRequestError`    | `status`                                        |
+| yukicoder  | `YukicoderProblemRequestError`  | `status`                                        |
+| AOJ        | `AojProblemRequestError`        | `status`                                        |
+| Codeforces | `CodeforcesProblemRequestError` | `status`                                        |
+| MOFE       | `MofeApiError`                  | `status`, `code`, `detail`, `retryAfterSeconds` |
+| ShareOJ    | `ShareOjApiError`               | `status`, `code`                                |
 
 `isTimeoutError(error)` recognizes both `AbortSignal.timeout()`'s `TimeoutError`
 and transports that report `ETIMEDOUT`.
@@ -341,6 +349,74 @@ should be treated like a password; the package accepts either as the
 | `fetchYukicoderContestUrl(value)`     | Resolves the contest page through the public API; fails for standalone problems. |
 | `parseYukicoderAuthUser(value)`       | Reads `{ id, name }` from an `/v1/authUser` body, dropping malformed fields.     |
 
+## MOFE
+
+`MofeClient` uses the MOFE API at `https://api.mofecoder.com/api` for problems,
+contests, authentication, languages, and submissions. Auth headers are passed to
+each call as `MofeAuthHeaders` (`accessToken`, `client`, `uid`) and never stored.
+
+| Member                                   | Returns                   | Description                                                                               |
+| ---------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------- |
+| `getProblem(url, auth?)`                 | `Promise<MofeProblem>`    | Fetches a task's samples and derives its `<contestSlug>_<taskSlug>` key.                  |
+| `getContest(contestSlug, auth?)`         | `Promise<ContestInfo>`    | Fetches the contest's tasks with their displayed positions and titles.                    |
+| `login(name, password)`                  | `Promise<MofeTokens>`     | Signs in through `/api/auth/sign_in` and returns the session headers, including `expiry`. |
+| `validateToken(auth)`                    | `Promise<boolean>`        | Checks `/api/auth/validate_token`; `false` means HTTP 401.                                |
+| `getLanguages()`                         | `Promise<MofeLanguage[]>` | Lists every language from `/api/languages`, including inactive and legacy entries.        |
+| `submit(url, auth, languageKey, source)` | `Promise<MofeSubmission>` | Posts `source` as `text/plain` with `?lang=<key>` and returns the submission page URL.    |
+
+```ts
+import { MofeClient } from "@neoj/api/mofe";
+
+const client = new MofeClient();
+const tokens = await client.login(name, password);
+const auth = {
+    accessToken: tokens.accessToken,
+    client: tokens.client,
+    uid: tokens.uid,
+};
+if (!(await client.validateToken(auth))) {
+    throw new Error("The MOFE session is not valid.");
+}
+
+const problem = await client.getProblem(problemUrl, auth);
+const result = await client.submit(problem.url, auth, "cpp23", source);
+console.log(result.submissionUrl);
+```
+
+`getProblem()` and `getContest()` attach the auth headers only when provided, so
+callers can decide whether to send a saved session or continue anonymously.
+`login()` reads `access-token`, `client`, `uid`, and `expiry` from the response
+headers and throws when any is missing or malformed. `validateToken()` treats
+only HTTP 401 as logged out; other non-2xx responses throw `MofeApiError`.
+
+`submit()` returns `submissionId` only when the response body reports one. Without
+an ID, `submissionUrl` points to `/contests/<contestSlug>/submissions/me`; with
+one, it points to `/contests/<contestSlug>/submissions/<id>`. MOFE may answer a
+successful submission with an empty body.
+
+`MofeApiError` carries `status`, the parsed `body` (or raw text), `code`,
+`detail`, and `retryAfterSeconds` parsed from an integer `Retry-After` header.
+Submission error statuses are interpreted by the CLI: 403 and 422 explain what to
+check on the website, and 425 and 429 report the wait time.
+
+### MOFE helpers
+
+| Function                                       | Description                                                               |
+| ---------------------------------------------- | ------------------------------------------------------------------------- |
+| `parseMofeProblemRoute(value)`                 | Validates `/contests/<contestSlug>/tasks/<taskSlug>`; returns both slugs. |
+| `parseMofeProblemUrl(value)`                   | Validates a problem URL and returns its canonical `URL`.                  |
+| `buildMofeProblemUrl(contestSlug, taskSlug)`   | The canonical problem page URL.                                           |
+| `parseMofeContestUrl(value)`                   | Validates `/contests/<contestSlug>` or `/tasks`; returns `{ id, url }`.   |
+| `buildMofeContestUrl(contestSlug)`             | The contest page.                                                         |
+| `buildMofeSubmissionsUrl(contestSlug)`         | Your submissions for a contest.                                           |
+| `buildMofeSubmissionUrl(contestSlug, id)`      | One submission of a contest.                                              |
+| `deriveMofeProblemSlug(contestSlug, taskSlug)` | The stable problem slug `<contestSlug>_<taskSlug>`.                       |
+| `parseMofeRetryAfterSeconds(response)`         | Reads an integer `Retry-After` header in seconds, or `undefined`.         |
+
+All URL parsers accept `https://mofecoder.com` and `https://www.mofecoder.com`
+and canonicalize to the non-`www` origin. Slugs must match
+`^[A-Za-z0-9][A-Za-z0-9._-]*$`. Standalone MOFE problem pages are rejected.
+
 ## ShareOJ
 
 `ShareOjClient` uses the official ShareOJ API for problems, authentication,
@@ -512,6 +588,7 @@ URL without network access.
 | yukicoder  | `no<number>` or `id<number>`          |
 | AOJ        | Problem ID, such as `ALDS1_1_A`       |
 | Codeforces | Contest ID and index, such as `1234B` |
+| MOFE       | `<contestSlug>_<taskSlug>`            |
 | ShareOJ    | 22-character short ID                 |
 
 AOJ's v1 and v2 URLs share one slug, as do Codeforces' contest and problemset
@@ -531,11 +608,13 @@ from your own storage:
   with or without its `name=` prefix.
 - `normalizeYukicoderCredential()` accepts a token or API key with or without
   the `Bearer ` prefix.
+- MOFE takes the `accessToken`, `client`, and `uid` header values as plain
+  strings; `MofeClient` rejects empty values and control characters.
 - ShareOJ takes an access token or refresh token as a plain string.
 
-Both normalizers reject empty values and characters that cannot be sent in an
-HTTP header. Treat every credential as an account secret and keep it out of
-logs and error output.
+The normalizers and MOFE client reject empty values and characters that cannot
+be sent in an HTTP header. Treat every credential as an account secret and keep
+it out of logs and error output.
 
 ## Related
 

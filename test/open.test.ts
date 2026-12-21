@@ -172,6 +172,20 @@ describe("resolveOpenUrl", () => {
             'ShareOJ does not support "neoj open --contest" for a standalone problem URL.',
         );
     });
+
+    it("normalizes MOFE URLs and opens the contest and submissions pages", async () => {
+        const problemUrl = "https://www.mofecoder.com/contests/abc123/tasks/task_a";
+
+        await expect(resolveOpenUrl("problem", problemUrl)).resolves.toBe(
+            "https://mofecoder.com/contests/abc123/tasks/task_a",
+        );
+        await expect(resolveOpenUrl("contest", problemUrl)).resolves.toBe(
+            "https://mofecoder.com/contests/abc123",
+        );
+        await expect(resolveOpenUrl("submissions", problemUrl)).resolves.toBe(
+            "https://mofecoder.com/contests/abc123/submissions/me",
+        );
+    });
 });
 
 describe("openProblem", () => {

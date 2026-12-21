@@ -61,7 +61,7 @@ describe("buildCompletionModel", () => {
             model.commands
                 .find((command) => command.name === "login")
                 ?.commands.map((command) => command.name),
-        ).toEqual(["atcoder", "codeforces", "shareoj", "yukicoder"]);
+        ).toEqual(["atcoder", "codeforces", "mofe", "shareoj", "yukicoder"]);
         expect(
             model.commands
                 .find((command) => command.name === "stash")
@@ -79,6 +79,7 @@ describe("buildCompletionModel", () => {
         expect(service?.valueCandidates.map((candidate) => candidate.value)).toEqual([
             "atcoder",
             "codeforces",
+            "mofe",
             "shareoj",
             "yukicoder",
         ]);
@@ -157,6 +158,7 @@ describe("buildCompletionModel", () => {
         expect(languages?.args[0]?.candidates.map((candidate) => candidate.value)).toEqual([
             "atcoder",
             "codeforces",
+            "mofe",
             "shareoj",
             "yukicoder",
         ]);
@@ -186,7 +188,7 @@ describe("renderCompletion", () => {
         expect(script).toContain('"login yukicoder"');
         expect(script).toContain("token api-key");
         expect(script).toContain("password");
-        expect(script).toContain("atcoder codeforces shareoj yukicoder");
+        expect(script).toContain("atcoder codeforces mofe shareoj yukicoder");
         expect(script).not.toContain("\u001b");
     });
 

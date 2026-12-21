@@ -12,7 +12,7 @@ neoj s                        # エイリアス
 neoj submits                  # エイリアス
 ```
 
-`neoj submit` は `.neoj/problem.json` に記録されている問題へ解答を提出するため、先に問題をダウンロードしておく必要があります。AtCoder、ShareOJ、yukicoder に対応しています。Codeforces の提出はブラウザ上で行います（[自動提出がブロックされる場合](#自動提出がブロックされる場合)を参照）。
+`neoj submit` は `.neoj/problem.json` に記録されている問題へ解答を提出するため、先に問題をダウンロードしておく必要があります。AtCoder、MOFE、ShareOJ、yukicoder に対応しています。Codeforces の提出はブラウザ上で行います（[自動提出がブロックされる場合](#自動提出がブロックされる場合)を参照）。
 
 ワークスペースに問題 URL が記録されていない場合（`neoj d blank` または `neoj d blank/<id>`）、提出の代わりに手動提出用としてソースコードをクリップボードへコピーします（[blank ワークスペース](#blank-ワークスペース)を参照）。
 
@@ -80,7 +80,7 @@ Submit src/main.cpp to AtCoder? (y/N)
 
 ## ソースコードのサイズ上限
 
-`neoj submit` は（`presubmit` 適用後の）送信テキストの UTF-8 バイトサイズをプラットフォームの公開上限と比較します。上限は AtCoder が 512 KiB、Codeforces が 256 KiB、yukicoder と ShareOJ が 128 KiB です。上限を超えている場合、プレビュー表示やネットワーク通信を行う前に停止し、超過バイト数を報告します。
+`neoj submit` は（`presubmit` 適用後の）送信テキストの UTF-8 バイトサイズをプラットフォームの公開上限と比較します。上限は AtCoder が 512 KiB、Codeforces と MOFE が 256 KiB、yukicoder と ShareOJ が 128 KiB です。上限を超えている場合、プレビュー表示やネットワーク通信を行う前に停止し、超過バイト数を報告します。
 
 ```text
 The source is 140.0 KiB (143,360 bytes), over the yukicoder limit of 128 KiB (131,072 bytes). Shorten it by at least 12.0 KiB, or pass --ignore-limit to submit anyway.
@@ -164,7 +164,7 @@ neoj submit --dry-run
 
 AtCoder はコンテスト開催期間外の提出に Cloudflare/Turnstile を適用するため、自動提出が安定して動作するのはコンテスト期間内のみです。Codeforces は自動化された POST リクエストに対してすべて `/` へリダイレクトを返すため、`neoj submit` が直接 POST することはありません。
 
-こうしたプラットフォームでどう動くかは `submit.fallback` が決めます。yukicoder と ShareOJ は API で提出を受け付けるため、フォールバックは使われません。
+こうしたプラットフォームでどう動くかは `submit.fallback` が決めます。MOFE、yukicoder、ShareOJ は API で提出を受け付けるため、フォールバックは使われません。
 
 ```toml title="neoj.toml"
 [submit]
@@ -203,6 +203,12 @@ Codeforces は自動化された POST をすべて拒否するため、`neoj sub
 `submit.fallback = "userscript"` または `"userscript-clip"`（あるいは 1 回だけ `--browser`）を指定すると、これらの問題をクリップボードへのコピーではなく、自分のブラウザから提出します。`neoj userscript install` でスクリプトを導入し、ブラウザで対象サイトにログインし、Turnstile チャレンジを完了すると、スクリプトがフォームを 1 回だけ POST します。ブラウザへのログインは、`neoj login` で保存した CLI のログインとは別に行います。CLI のログインが保存されていても、提出にはブラウザのログインセッションが必要です。neoj は Turnstile を解読・回避しません。導入手順、提出の仕組み、`submit.browser_timeout`、トラブルシューティングは [ブラウザ連携用ユーザースクリプト](../userscript/) を参照してください。
 
 yukicoder は Web フォームと同じ API で提出を受け付けるため、コンテスト期間の記録や制限はありません。
+
+<Aside type="note">
+
+MOFE への提出には `neoj login mofe` のセッションを用いた公式 API を使用します。提出前に保存済みセッションを検証し、ないか無効な場合は `login.auto_login` に従います。`languages.<key>.submit.mofe` の言語キーを使い、問題の提出エンドポイントへ `text/plain` でソースを POST します。参加登録を自動で行うことはありません。403 や 422 が返った場合は Web サイトで確認すべき事項が表示されます。MOFE のソース上限は 256 KiB で、レート制限時は `Retry-After` の待機時間を表示します。応答に提出 ID が含まれる場合は `/contests/<contestSlug>/submissions/<id>` を、含まれない場合は `/contests/<contestSlug>/submissions/me` を表示します。
+
+</Aside>
 
 <Aside type="note">
 

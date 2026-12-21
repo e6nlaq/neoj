@@ -5,6 +5,7 @@ import {
     parseAtCoderProblemUrl,
 } from "@neoj/api/atcoder";
 import { CodeforcesClient, parseCodeforcesProblemUrl } from "@neoj/api/codeforces";
+import { MofeClient, parseMofeProblemUrl } from "@neoj/api/mofe";
 import type { Problem } from "@neoj/api/problem";
 import {
     parseShareOjContestProblemUrl,
@@ -14,6 +15,7 @@ import {
 import { parseYukicoderProblemUrl, YukicoderClient } from "@neoj/api/yukicoder";
 
 import { getAtCoderSession } from "@/feature/login/atcoder";
+import { resolveMofeAuth, toMofeAuthHeaders } from "@/feature/login/mofe";
 import { readAuth } from "@/lib/auth";
 
 export interface ProblemSource {
@@ -66,6 +68,16 @@ async function fetchShareOjProblem(url: string): Promise<Problem> {
     return new ShareOjClient().getProblem(url);
 }
 
+async function fetchMofeProblem(url: string): Promise<Problem> {
+    const client = new MofeClient();
+    const auth = await readAuth();
+    const savedAuth = await resolveMofeAuth(auth.mofe, client);
+    return client.getProblem(
+        url,
+        savedAuth === undefined ? undefined : toMofeAuthHeaders(savedAuth),
+    );
+}
+
 function matchesAtCoderProblem(url: string): boolean {
     return matchesUrl(parseAtCoderProblemUrl, url);
 }
@@ -80,6 +92,10 @@ function matchesAojProblem(url: string): boolean {
 
 function matchesCodeforcesProblem(url: string): boolean {
     return matchesUrl(parseCodeforcesProblemUrl, url);
+}
+
+function matchesMofeProblem(url: string): boolean {
+    return matchesUrl(parseMofeProblemUrl, url);
 }
 
 function matchesShareOjProblem(url: string): boolean {
@@ -117,6 +133,12 @@ export const problemSources: ProblemSource[] = [
         fetchProblem: fetchCodeforcesProblem,
     },
     {
+        name: "mofe",
+        displayName: "MOFE",
+        matches: matchesMofeProblem,
+        fetchProblem: fetchMofeProblem,
+    },
+    {
         name: "shareoj",
         displayName: "ShareOJ",
         matches: matchesShareOjProblem,
@@ -134,7 +156,7 @@ export function findProblemSource(url: string): ProblemSource {
     const source = problemSources.find((candidate) => candidate.matches(url));
     if (source === undefined) {
         throw new TypeError(
-            "Expected a problem URL from a supported platform (Aizu Online Judge, AtCoder, Codeforces, ShareOJ, yukicoder).",
+            "Expected a problem URL from a supported platform (Aizu Online Judge, AtCoder, Codeforces, MOFE, ShareOJ, yukicoder).",
         );
     }
 

@@ -10,10 +10,11 @@ neoj download <url>
 neoj d <url>          # エイリアス
 ```
 
-Aizu Online Judge、AtCoder、Codeforces、ShareOJ、または yukicoder の問題 URL を受け取り、設定されたテストケースディレクトリをその問題のサンプルで置き換えます。また、`blank` および `blank/<id>` を指定すると、プラットフォームに接続せず空のワークスペースを開始できます。
+Aizu Online Judge、AtCoder、Codeforces、MOFE、ShareOJ、または yukicoder の問題 URL を受け取り、設定されたテストケースディレクトリをその問題のサンプルで置き換えます。また、`blank` および `blank/<id>` を指定すると、プラットフォームに接続せず空のワークスペースを開始できます。
 
 ```console
 neoj d https://atcoder.jp/contests/abc300/tasks/abc300_a
+neoj d https://mofecoder.com/contests/abc123/tasks/task_a
 neoj d https://yukicoder.me/problems/no/480
 neoj d https://onlinejudge.u-aizu.ac.jp/courses/lesson/1/ALDS1/1/ALDS1_1_A
 neoj d https://codeforces.com/contest/1900/problem/B
@@ -27,6 +28,8 @@ AOJ では、v1 URL（`https://judge.u-aizu.ac.jp/onlinejudge/description.jsp?id
 
 Codeforces では、`/contest/<contest-id>/problem/<index>` と `/problemset/problem/<contest-id>/<index>` の URL を受け付けます。どちらも同じ問題として識別され、同じスタッシュキーを共有します。問題文は公開されているためダウンロードにセッションは不要です。`neoj` は通常のコンテストのみを対象とするため、Gym、グループ、acmsguru の URL は拒否されます。
 
+MOFE では `https://mofecoder.com/contests/<contestSlug>/tasks/<taskSlug>`（または `www.mofecoder.com` ホスト）を受け付けます。問題キーは URL から通信なしで導出される `<contestSlug>_<taskSlug>` なので、どちらのホスト表記でも同じスタッシュを共有します。単独ページは拒否されます。サンプルは公式のタスク API から取得します。保存済みの MOFE セッションが有効な場合はそれを付与し、そうでない場合はログインを求めず匿名でダウンロードします。
+
 ShareOJ では、アドレスバーに表示される 22 文字の ID を使った `https://www.share-oj.net/problems/<id>` と、コンテスト内の問題順ラベル（`A`, `B`, ..., `Z`, `AA`, ...）を使ったコンテスト問題 URL `https://www.share-oj.net/contests/<contest-id>/<label>`（例：`.../6hxOlRWKFEHO8PdlMXxVPN/A`）を受け付けます。どちらも同じ問題に解決されるため、同じスタッシュキーを共有します。ログインは不要です。
 
 公開済みの問題は公式の公開 API から読み取ります。インラインテキストではなくファイルとして公開されている大きなサンプルはダウンロードされ、SHA-256 ハッシュで検証されます。コンテスト開催中は問題が公開されていないため公開サンプルエンドポイントが 404 を返しますが、その場合 `neoj` はコンテストの問題文からサンプルを読み取ります。これにより、テストフォルダには問題文に表示されているサンプルがそのまま入ります。サンプルチェック機能にのみ存在し問題文に記載されていないサンプルは、サンプルファイルなしでダウンロードされます。コンテスト開始前は API が未ログイン閲覧者に対して問題 ID を隠すため、コンテスト問題を解決できません。
@@ -36,6 +39,7 @@ ShareOJ では、アドレスバーに表示される 22 文字の ID を使っ�
 ```console
 neoj contest https://atcoder.jp/contests/abc300
 neoj c https://codeforces.com/contest/1900
+neoj c https://mofecoder.com/contests/abc123
 neoj c https://yukicoder.me/contests/500
 neoj c https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN
 neoj c https://kenkoooo.com/atcoder/#/contest/show/d3b87410-248e-417a-83f8-788a45609b6e
@@ -45,13 +49,15 @@ neoj c --problem B         # プロンプトを省略して B を選択
 
 `neoj contest`（エイリアス `neoj c`）はコンテストの問題一覧を取得し、対話的なセレクターに表示します。各選択肢は `A - N-choice question` のように `<label> - <title>` 形式で表示され、現在の問題がそのコンテストに属している場合は `(current)` マークが付いて初期選択されます。問題を選ぶと、テストケースフォルダの置き換えやテンプレートの再適用を含め、`neoj download` と同じ手順でダウンロードが行われます。
 
-対応しているコンテストは、AtCoder、AtCoder Problems バーチャルコンテスト、Codeforces（通常コンテストのみ）、ShareOJ、yukicoder です。コンテスト URL でも問題 URL でも渡すことができ、問題 URL を渡した場合はその問題が初期選択されます。URL を省略した場合、`neoj` は前回の `neoj contest` で記録されたコンテストを使用し、なければ記録された問題 URL からコンテストを推測します。`--problem <label>`（大文字・小文字を区別しない。例：`b`）を指定するとプロンプトをスキップしてダウンロードできます（標準入力がターミナルでない場合は必須です）。Ctrl-C または Esc を押すとダウンロードせずにキャンセルされます。
+対応しているコンテストは、AtCoder、AtCoder Problems バーチャルコンテスト、Codeforces（通常コンテストのみ）、MOFE、ShareOJ、yukicoder です。コンテスト URL でも問題 URL でも渡すことができ、問題 URL を渡した場合はその問題が初期選択されます。URL を省略した場合、`neoj` は前回の `neoj contest` で記録されたコンテストを使用し、なければ記録された問題 URL からコンテストを推測します。`--problem <label>`（大文字・小文字を区別しない。例：`b`）を指定するとプロンプトをスキップしてダウンロードできます（標準入力がターミナルでない場合は必須です）。Ctrl-C または Esc を押すとダウンロードせずにキャンセルされます。
 
 AtCoder Problems のバーチャルコンテストは、アドレスバーに表示されるページ URL（`#/contest/show/<id>`）で一覧表示できます。サイト上では選択された問題に `1` から `N` の番号が振られるため、`neoj` はその番号をラベルとして使い、元の問題ラベルはタイトル内に残します（例：`1 - A. N-choice question`）。一覧表示できるのは公開バーチャルコンテストのみです。開始前のコンテストは一覧の代わりに開始時刻を表示します。共有の問題カタログは一度ダウンロードされると OS のキャッシュディレクトリに 24 時間キャッシュされ、更新に失敗した場合は警告を出して古いコピーを使います。コンテスト自体は毎回取得されます。
 
 コンテストからのダウンロードに成功すると、コンテスト URL が `.neoj/problem.json` に記録されます。これにより次回の `neoj c` で同じコンテストが開き、`neoj open --contest` でそのコンテストページを開けるようになります。`neoj download <problem-url>` を直接実行すると、記録されていたコンテスト URL はクリアされます。
 
 開始前・非公開・問題が公開されていないコンテストでは、一覧の代わりにエラーを報告します。Codeforces の Gym やグループコンテスト、AOJ、ShareOJ の単独問題は対象外です。単独の問題は `neoj download <url>` で直接ダウンロードしてください。
+
+MOFE のコンテスト URL は `/contests/<contestSlug>` と `/contests/<contestSlug>/tasks` を受け付けます。問題一覧は公式のコンテスト API から取得し、保存済みセッションが有効なら付与し、無効なら匿名で取得します。
 
 ## 問題なしで開始する
 
