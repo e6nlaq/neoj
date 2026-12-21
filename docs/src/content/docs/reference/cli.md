@@ -53,15 +53,23 @@ tell it apart from a project that never ran `neoj download`. See
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `[url]`  | A contest URL or a problem URL from AtCoder, AtCoder Problems, Codeforces, MOFE, ShareOJ, or yukicoder. When omitted, the recorded contest URL is used, or the contest is derived from the recorded problem URL. |
 
-| Option                    | Description                                             |
-| ------------------------- | ------------------------------------------------------- |
-| `-p`, `--problem <label>` | Download this problem label without showing the prompt. |
+| Option                    | Description                                                      |
+| ------------------------- | ---------------------------------------------------------------- |
+| `-p`, `--problem <label>` | Download this problem label without showing the prompt.          |
+| `--refresh`               | Fetch the contest problem list again and update the cached copy. |
 
 Requires an initialized project. The command fetches the contest's problem list
 and shows it in a selector. Each choice is `<label> - <title>`; the current
 problem is marked `(current)` and starts selected when it belongs to the
 contest. Use `--problem` with a label such as `A`, `b`, or `3` to skip the
 prompt; it is required when standard input is not a terminal.
+
+The contest problem list is cached in the OS cache directory for 24 hours,
+keyed by platform and contest ID, so repeated selections reuse it without a
+request. `--refresh` fetches the list again and updates the cache. A failed
+refresh falls back to the cached list with a warning, and an empty list is
+never cached, so a contest that has just started or had a task added is visible
+on the next run. Problem statements and samples are always fetched.
 
 The selected problem is downloaded exactly like `neoj download`, including
 reapplying the template. Downloading the current problem again overwrites the

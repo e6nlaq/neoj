@@ -98,6 +98,13 @@ derives the contest from the recorded problem URL. Pass `--problem <label>`
 required when standard input is not a terminal. Pressing Ctrl-C or Esc cancels
 without downloading.
 
+The contest's problem list is cached in the OS cache directory for 24 hours, so
+repeated runs reuse it without a request. Pass `--refresh` to fetch the list
+again and update the cache. Empty lists are not cached, so a contest that has
+just started or had a task added is visible on the next run; a failed refresh
+falls back to the cached list with a warning. Problem statements and samples
+are not cached: `neoj download` always fetches them.
+
 AtCoder Problems virtual contests are listed by the page URL shown in the
 address bar (`#/contest/show/<id>`). The site numbers the selected problems
 `1` through `N`, so `neoj` uses those numbers as labels and keeps the original
@@ -105,7 +112,7 @@ label in the title, for example `1 - A. N-choice question`. Only public virtual
 contests can be listed. A contest that has not started reports its start time
 instead of a list. The shared problem catalog is downloaded once and cached
 under the OS cache directory for 24 hours; if a refresh fails, the old copy is
-used with a warning. The contest itself is still fetched every time.
+used with a warning.
 
 A successful contest download records the contest URL in
 `.neoj/problem.json`, so the next `neoj c` opens the same contest and
