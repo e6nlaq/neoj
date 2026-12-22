@@ -107,13 +107,18 @@ stored in `.neoj/problem.json` only after a successful download.
   `N`; the original label stays in the title. Only public virtual contests can
   be listed, and one that has not started reports its start time.
 
-Contest lists are not cached: `neoj contest` asks again so that a contest that
-has just started, or a task that was added, is visible immediately. A contest
-that is unavailable or not public produces an actionable error instead of an
-empty selector.
+Contest problem lists are cached in the OS cache directory for 24 hours, keyed
+by platform and contest ID, because a contest's problems rarely change. A
+fresh copy is reused without a request; `neoj contest --refresh` fetches the
+list again and updates the cache. A failed refresh falls back to the cached
+list with a warning, so a network problem does not block a contest that is
+already known. An empty list (a contest that has not started or exposes no
+problems) is never cached, so a newly started contest or an added task is
+visible on the next run. A contest that is unavailable or not public produces
+an actionable error instead of an empty selector.
 
-The shared AtCoder Problems problem catalog (`problems.json`) is the exception.
-It is not a contest list: it maps task IDs to titles and owning contests.
+The shared AtCoder Problems problem catalog (`problems.json`) is another
+entry. It is not a contest list: it maps task IDs to titles and owning contests.
 Because it is large and changes about once a day, the CLI caches it in the OS
 cache directory for 24 hours. A stale copy is used with a warning when the
 refresh fails, so a network problem does not block a virtual contest that is

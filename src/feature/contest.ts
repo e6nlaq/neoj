@@ -9,6 +9,7 @@ import { contestSources } from "@/feature/contest-sources";
 import { downloadProblem, type DownloadProblemOptions } from "@/feature/download";
 import { resolveOpenUrl } from "@/feature/open";
 import { findProblemSource, type ProblemSource } from "@/feature/problem-sources";
+import { loadContestProblems, type ContestCacheOptions } from "@/lib/cache/contest";
 import {
     describeNoProblemUrl,
     readProblemMetadata,
@@ -286,6 +287,13 @@ export interface ContestRunOptions {
     ) => Promise<string | undefined>;
     /** Replaces the platform request, mainly for tests. */
     fetchContest?: (route: ContestRoute) => Promise<ContestInfo>;
+    /** Fetch the contest problem list again even when a fresh cache exists. */
+    refresh?: boolean;
+    /**
+     * Overrides the contest-list cache location and clock, mainly for tests.
+     * A test that replaces `fetchContest` bypasses the cache unless this is set.
+     */
+    cache?: Omit<ContestCacheOptions, "refresh" | "onWarning">;
     /** Replaces the download, mainly for tests. */
     download?: (url: string, options?: DownloadProblemOptions) => Promise<void>;
     /** Replaces the yukicoder API call used to resolve a problem's contest. */
@@ -312,12 +320,24 @@ export async function runContest(options: ContestRunOptions = {}): Promise<void>
     }
 
     const source = contestSources[resolution.route.platform];
+    const fetchContest = options.fetchContest ?? source.fetchContest;
     const contest = await withSpinner(
         {
             text: `Fetching contest problems from ${source.displayName}…`,
             stream: options.stderr ?? process.stderr,
         },
-        () => (options.fetchContest ?? source.fetchContest)(resolution.route),
+        () => {
+            // A test that replaces the request stays deterministic, so the
+            // shared cache only wraps the request when the test opts in.
+            if (options.fetchContest !== undefined && options.cache === undefined) {
+                return options.fetchContest(resolution.route);
+            }
+
+            return loadContestProblems(resolution.route, fetchContest, {
+                ...options.cache,
+                ...(options.refresh === undefined ? {} : { refresh: options.refresh }),
+            });
+        },
     );
 
     if (contest.problems.length === 0) {
@@ -366,9 +386,14 @@ export function createContestCommand(): Command<[string | undefined]> {
         .description("Download a problem chosen from a contest's problem list")
         .argument("[url]", "contest or problem URL")
         .option("-p, --problem <label>", "download this problem label without prompting")
+        .option("--refresh", "fetch the contest problem list again and update the cache")
         .action(async (url, options) => {
             try {
-                await runContest({ url, problem: options.problem });
+                await runContest({
+                    url,
+                    problem: options.problem,
+                    refresh: options.refresh,
+                });
             } catch (error) {
                 consola.error(error instanceof Error ? error.message : String(error));
                 process.exitCode = 1;
