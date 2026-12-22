@@ -254,6 +254,12 @@
         if (downloadInProgress) {
             return;
         }
+        if (!isProblemPage()) {
+            const panel = createPanel();
+            panel.hideCancel();
+            panel.set("neoj: Open a supported problem page first.");
+            return;
+        }
         downloadInProgress = true;
         setDownloadButtonBusy(currentDownloadButton(), true);
         const panel = createPanel();
@@ -381,17 +387,20 @@
         }
     }
 
-    function registerDownloadButtonMenu() {
+    function registerDownloadMenu() {
         const gm = gmApi();
         if (gm === undefined || typeof gm.registerMenuCommand !== "function") {
             return;
         }
         try {
+            gm.registerMenuCommand("neoj: Download this problem", () => {
+                void downloadCurrentProblem();
+            });
             gm.registerMenuCommand("neoj: Show/hide download button", () => {
                 void toggleDownloadButton();
             });
         } catch {
-            // Some managers do not expose a menu command.
+            // Some managers do not expose menu commands.
         }
     }
 
@@ -1008,7 +1017,7 @@
             return;
         }
 
-        registerDownloadButtonMenu();
+        registerDownloadMenu();
         watchNavigation(() => {
             setupDownloadButton();
             void refreshDownloadButtonSetting();

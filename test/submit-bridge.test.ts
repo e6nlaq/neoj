@@ -621,6 +621,7 @@ describe("bundled userscript", () => {
         expect(userscriptSource).toContain("GM.getValue");
         expect(userscriptSource).toContain("GM.setValue");
         expect(userscriptSource).toContain("GM.registerMenuCommand");
+        expect(userscriptSource).toContain("neoj: Download this problem");
         expect(userscriptSource).toContain("neoj: Show/hide download button");
         expect(userscriptSource).toContain("unsafeWindow");
         // The Codeforces form has a control named `action`, which shadows the

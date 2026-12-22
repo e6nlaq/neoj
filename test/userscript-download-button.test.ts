@@ -62,11 +62,25 @@ interface MenuCommand {
     callback: () => void;
 }
 
-function createHarness(options: { storage?: Map<string, unknown>; stored?: unknown } = {}) {
+interface HarnessOptions {
+    storage?: Map<string, unknown>;
+    stored?: unknown;
+    pathname?: string;
+}
+
+function collectText(node: FakeElement): string[] {
+    return [
+        ...(node.textContent === "" ? [] : [node.textContent]),
+        ...node.children.flatMap((child) => collectText(child)),
+    ];
+}
+
+function createHarness(options: HarnessOptions = {}) {
     const storage = options.storage ?? new Map<string, unknown>();
     if (options.stored !== undefined) {
         storage.set(settingKey, options.stored);
     }
+    const pathname = options.pathname ?? "/contests/abc300/tasks/abc300_a";
 
     const body = new FakeElement("body");
     const documentListeners = new Map<string, Array<(event: unknown) => void>>();
@@ -102,8 +116,8 @@ function createHarness(options: { storage?: Map<string, unknown>; stored?: unkno
 
     const location = {
         hostname: "atcoder.jp",
-        pathname: "/contests/abc300/tasks/abc300_a",
-        href: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+        pathname,
+        href: `https://atcoder.jp${pathname}`,
         origin: "https://atcoder.jp",
         search: "",
         hash: "",
@@ -127,7 +141,7 @@ function createHarness(options: { storage?: Map<string, unknown>; stored?: unkno
         },
     };
 
-    let menuCommand: MenuCommand | undefined;
+    const menuCommands: MenuCommand[] = [];
     const GM = {
         getValue: async (key: string, defaultValue: unknown) =>
             storage.has(key) ? storage.get(key) : defaultValue,
@@ -135,7 +149,7 @@ function createHarness(options: { storage?: Map<string, unknown>; stored?: unkno
             storage.set(key, value);
         },
         registerMenuCommand: (label: string, callback: () => void) => {
-            menuCommand = { label, callback };
+            menuCommands.push({ label, callback });
         },
     };
 
@@ -173,9 +187,11 @@ function createHarness(options: { storage?: Map<string, unknown>; stored?: unkno
     });
 
     return {
+        body,
         document,
         fetchCalls,
-        menuCommand: () => menuCommand,
+        menuCommand: (label: string) => menuCommands.find((command) => command.label === label),
+        menuCommands,
         pageWindow,
         storage,
     };
@@ -188,12 +204,15 @@ async function flushPromises(): Promise<void> {
 }
 
 describe("userscript download button setting", () => {
-    it("shows the button by default", async () => {
+    it("shows the button and registers download and toggle menu commands", async () => {
         const harness = createHarness();
         await flushPromises();
 
         expect(harness.document.getElementById("neoj-download-button")).not.toBeNull();
-        expect(harness.menuCommand()?.label).toBe("neoj: Show/hide download button");
+        expect(harness.menuCommands.map((command) => command.label)).toEqual([
+            "neoj: Download this problem",
+            "neoj: Show/hide download button",
+        ]);
     });
 
     it("hides the button when disabled", async () => {
@@ -201,6 +220,32 @@ describe("userscript download button setting", () => {
         await flushPromises();
 
         expect(harness.document.getElementById("neoj-download-button")).toBeNull();
+    });
+
+    it("downloads from the menu even when the button is hidden", async () => {
+        const harness = createHarness({ stored: false });
+        await flushPromises();
+
+        harness.menuCommand("neoj: Download this problem")?.callback();
+        await flushPromises();
+
+        expect(harness.fetchCalls).toHaveLength(1);
+        expect(harness.fetchCalls[0]?.url).toBe("http://127.0.0.1:38421/v1/download");
+        expect(harness.fetchCalls[0]?.body).toEqual({
+            url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            html: "<html><body>problem</body></html>",
+        });
+    });
+
+    it("reports when the download menu is used outside a problem page", async () => {
+        const harness = createHarness({ pathname: "/" });
+        await flushPromises();
+
+        harness.menuCommand("neoj: Download this problem")?.callback();
+        await flushPromises();
+
+        expect(harness.fetchCalls).toHaveLength(0);
+        expect(collectText(harness.body)).toContain("Open a supported problem page first.");
     });
 
     it("toggles immediately and is picked up by other tabs on load or navigation", async () => {
@@ -212,7 +257,7 @@ describe("userscript download button setting", () => {
         expect(current.document.getElementById("neoj-download-button")).not.toBeNull();
         expect(other.document.getElementById("neoj-download-button")).not.toBeNull();
 
-        current.menuCommand()?.callback();
+        current.menuCommand("neoj: Show/hide download button")?.callback();
         expect(current.document.getElementById("neoj-download-button")).toBeNull();
         await flushPromises();
         expect(storage.get(settingKey)).toBe(false);
@@ -221,7 +266,7 @@ describe("userscript download button setting", () => {
         await flushPromises();
         expect(other.document.getElementById("neoj-download-button")).toBeNull();
 
-        current.menuCommand()?.callback();
+        current.menuCommand("neoj: Show/hide download button")?.callback();
         await flushPromises();
         expect(current.document.getElementById("neoj-download-button")).not.toBeNull();
         expect(storage.get(settingKey)).toBe(true);
