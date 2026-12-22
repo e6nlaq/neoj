@@ -451,7 +451,8 @@ function parseSamples(document: HTMLElement): ProblemSample[] {
     });
 }
 
-function parseProblem(html: string, url: string): YukicoderProblem {
+/** Parse a problem page into a title and its samples. */
+export function parseYukicoderProblem(html: string, url: string): YukicoderProblem {
     const document = parse(html);
     if (!document.querySelector("#content[data-problem-id]")) {
         throw new Error("yukicoder problem was not found in the response.");
@@ -497,7 +498,7 @@ export class YukicoderClient {
             throw new YukicoderProblemRequestError(response.status);
         }
 
-        return parseProblem(await response.text(), problemUrl.href);
+        return parseYukicoderProblem(await response.text(), problemUrl.href);
     }
 
     /** Start the device flow with the client name shown to the user. */

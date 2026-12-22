@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
 
+import { getServeToken } from "@/lib/serve/token";
+
 import {
     bridgeOrigins,
     bridgeProtocolVersion,
@@ -8,7 +10,7 @@ import {
     type BridgeResult,
 } from "./protocol";
 import { createBridgeServer, type BridgeServer } from "./server";
-import { userscriptServeGraceMs, userscriptSource } from "./userscript";
+import { renderUserscriptSource, userscriptServeGraceMs } from "./userscript";
 import { captureSubmissionBaseline, waitForNewSubmission } from "./verify";
 
 /** How long to wait for the userscript to fetch the job before warning. */
@@ -141,7 +143,7 @@ export async function runBridgeSubmission(
 ): Promise<BridgeSubmission> {
     const sleep = options.dependencies?.sleep ?? defaultSleep;
     const createServer = options.dependencies?.createServer ?? createBridgeServer;
-    const script = options.dependencies?.script ?? userscriptSource;
+    const script = options.dependencies?.script ?? renderUserscriptSource(await getServeToken());
     const job = createJob(options, randomBytes(16).toString("hex"));
 
     let interactionPending = false;

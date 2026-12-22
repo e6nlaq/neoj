@@ -965,9 +965,9 @@ async function readConfigFile(path: string): Promise<ConfigTable> {
     return parsed;
 }
 
-export async function loadConfig(): Promise<Config> {
+export async function loadConfig(cwd: string = process.cwd()): Promise<Config> {
     const globalConfigPath = join(getHomeDirectory(), ".neoj.toml");
-    const projectConfigPath = await findProjectConfig(process.cwd());
+    const projectConfigPath = await findProjectConfig(cwd);
     const globalConfig = await readConfigFile(globalConfigPath);
     const projectConfig = projectConfigPath ? await readConfigFile(projectConfigPath) : {};
     const projectOnlyKeys = ["source", "template"].filter((key) => key in globalConfig);
@@ -1010,7 +1010,7 @@ export async function loadConfig(): Promise<Config> {
         }
 
         const projectRoot =
-            projectConfigPath === undefined ? process.cwd() : dirname(projectConfigPath);
+            projectConfigPath === undefined ? resolve(cwd) : dirname(projectConfigPath);
         const folder = resolve(projectRoot, result.output.source.folder);
         const defaultSource = resolve(projectRoot, result.output.source.default);
         if (folder === defaultSource || !isWithin(folder, defaultSource)) {

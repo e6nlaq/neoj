@@ -66,8 +66,13 @@ Submission automation can go through the bundled browser userscript instead of
 the clipboard: run `neoj userscript install`, then set
 `submit.fallback = "userscript-clip"`. The script fills the real submission form
 on AtCoder and Codeforces and waits for the Turnstile challenge you complete in
-the browser; neoj never solves or bypasses it. See
-[Browser userscript](https://e6nlaq.github.io/neoj/workflow/userscript/).
+the browser; neoj never solves or bypasses it.
+
+The same userscript downloads the problem open in your browser. Run `neoj serve`
+in a project, then click **Download with neoj** (or press `Alt+Shift+D`, or
+`Option+Shift+D` on macOS) on a supported problem page. The page HTML is sent to
+the loopback server and processed like `neoj download`, including stashes and
+templates. See [Browser userscript](https://e6nlaq.github.io/neoj/workflow/userscript/).
 
 ## API client
 

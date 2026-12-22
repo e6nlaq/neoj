@@ -2,6 +2,8 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 
 import * as v from "valibot";
 
+import { isAllowedLoopbackHost } from "@/lib/util/loopback";
+
 import {
     appendBridgeFragment,
     bridgeJobPath,
@@ -23,15 +25,9 @@ const resultSchema = v.object({
     message: v.optional(v.string()),
 });
 
-/**
- * Whether the `Host` header names the loopback server.
- *
- * A page that resolves its own domain to 127.0.0.1 (DNS rebinding) sends its
- * own host here, so refusing every other value keeps the server off the public
- * internet even while it listens on loopback.
- */
+/** Whether the `Host` header names the loopback server. */
 export function isAllowedBridgeHost(host: string | null, port: number): boolean {
-    return host === `127.0.0.1:${port}` || host === `localhost:${port}`;
+    return isAllowedLoopbackHost(host, port);
 }
 
 function createToken(): string {
@@ -160,7 +156,7 @@ export function createBridgeServer(options: CreateBridgeServerOptions): BridgeSe
             return response;
         }
 
-        if (!isAllowedBridgeHost(request.headers.get("host"), boundPort)) {
+        if (!isAllowedLoopbackHost(request.headers.get("host"), boundPort)) {
             return json({ error: "Unexpected Host header." }, 403, origin);
         }
         if (origin !== null && origin !== allowedOrigin) {

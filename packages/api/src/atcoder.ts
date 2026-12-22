@@ -102,6 +102,33 @@ function parseContestTime(value: string): Temporal.Instant {
 }
 
 /**
+ * Read the exact contest window from the page's inline script.
+ *
+ * AtCoder's browser script rewrites the visible `<time>` labels into the
+ * visitor's local timezone without an offset, so the original ISO values in
+ * `startTime` and `endTime` are the only reliable source once the page has
+ * rendered.
+ */
+function parseAtCoderScriptContestTime(
+    html: string,
+    variable: string,
+): Temporal.Instant | undefined {
+    const pattern = new RegExp(
+        `\\b(?:var|let|const)\\s+${variable}\\s*=\\s*moment\\(\\s*["']([^"']+)["']\\s*\\)`,
+        "u",
+    );
+    const value = pattern.exec(html)?.[1]?.trim();
+    if (value === undefined || value === "") {
+        return undefined;
+    }
+    try {
+        return parseContestTime(value);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
  * Read the account name from an AtCoder page.
  *
  * Signed-out pages (and a page rendered before the session is applied) leave
@@ -411,7 +438,8 @@ async function request(url: URL | string, init: RequestInit): Promise<Response> 
     }
 }
 
-function parseProblem(html: string, url: string): AtCoderProblem {
+/** Parse a problem page into a title, samples, and contest window. */
+export function parseAtCoderProblem(html: string, url: string): AtCoderProblem {
     const document = parse(html);
     if (!document.querySelector("#task-statement")) {
         throw new Error("AtCoder problem statement was not found in the response.");
@@ -422,15 +450,23 @@ function parseProblem(html: string, url: string): AtCoderProblem {
         throw new Error("AtCoder problem title was not found in the response.");
     }
 
-    const contestTimes = document.querySelectorAll(".contest-duration time");
-    const startTimeText = contestTimes[0]?.textContent.trim();
-    const endTimeText = contestTimes[contestTimes.length - 1]?.textContent.trim();
-    if (!startTimeText || !endTimeText) {
-        throw new Error("AtCoder contest start and end times were not found in the response.");
-    }
+    let startTime = parseAtCoderScriptContestTime(html, "startTime");
+    let endTime = parseAtCoderScriptContestTime(html, "endTime");
+    if (startTime === undefined || endTime === undefined) {
+        const contestTimes = document.querySelectorAll(".contest-duration time");
+        const startElement = contestTimes[0];
+        const endElement = contestTimes[contestTimes.length - 1];
+        const startTimeText =
+            startElement?.getAttribute("datetime")?.trim() || startElement?.textContent.trim();
+        const endTimeText =
+            endElement?.getAttribute("datetime")?.trim() || endElement?.textContent.trim();
+        if (!startTimeText || !endTimeText) {
+            throw new Error("AtCoder contest start and end times were not found in the response.");
+        }
 
-    const startTime = parseContestTime(startTimeText);
-    const endTime = parseContestTime(endTimeText);
+        startTime = parseContestTime(startTimeText);
+        endTime = parseContestTime(endTimeText);
+    }
 
     const samples = new Map<number, Partial<AtCoderSample>>();
     for (const heading of document.querySelectorAll("h3")) {
@@ -629,7 +665,7 @@ export class AtCoderClient {
         }
 
         const html = await response.text();
-        return parseProblem(html, problemUrl.href);
+        return parseAtCoderProblem(html, problemUrl.href);
     }
 
     /** Fetch the submission form once and reuse it for the POST. */

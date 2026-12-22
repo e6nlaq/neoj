@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { AtCoderTurnstileError } from "@neoj/api/atcoder";
 
 import { installUserscript } from "@/feature/userscript";
+import { servePort } from "@/lib/serve/protocol";
 import { runBridgeSubmission } from "@/lib/submit-bridge/bridge";
 import {
     appendBridgeFragment,
@@ -19,11 +20,14 @@ import {
 } from "@/lib/submit-bridge/protocol";
 import { createBridgeServer, isAllowedBridgeHost } from "@/lib/submit-bridge/server";
 import {
+    renderUserscriptSource,
     userscriptServeGraceMs,
     userscriptSource,
+    userscriptTokenPlaceholder,
     userscriptVersion,
 } from "@/lib/submit-bridge/userscript";
 
+import "./helpers/mock-auth-paths";
 import cliPackage from "../package.json";
 
 const submitUrl = "https://atcoder.jp/contests/abc001/submit?taskScreenName=abc001_1";
@@ -513,6 +517,7 @@ describe("installUserscript", () => {
     it("prints the served URL and the configuration snippet", async () => {
         const messages: string[] = [];
         const delays: number[] = [];
+        const token = "b".repeat(32);
         const completed = await installUserscript({
             open: true,
             info: (message) => messages.push(message),
@@ -520,6 +525,7 @@ describe("installUserscript", () => {
             sleep: async (milliseconds) => {
                 delays.push(milliseconds);
             },
+            getToken: async () => token,
             createServer: (options) => {
                 const server = createBridgeServer({ script: options.script });
                 servers.push(server);
@@ -534,6 +540,7 @@ describe("installUserscript", () => {
         expect(completed).toBe(true);
         expect(messages.join("\n")).toContain("/v1/userscript.user.js");
         expect(messages.join("\n")).toContain('fallback = "userscript-clip"');
+        expect(messages.join("\n")).toContain("neoj serve");
         // The timeout race and the grace period both use the injected sleep.
         expect(delays).toContain(3000);
     });
@@ -541,16 +548,19 @@ describe("installUserscript", () => {
     it("keeps serving the script during the grace period", async () => {
         let url = "";
         let servedDuringGrace = false;
+        const token = "b".repeat(32);
         const completed = await installUserscript({
             open: true,
             info: () => {},
             timeoutMs: 1000,
+            getToken: async () => token,
             sleep: async (milliseconds) => {
                 if (milliseconds !== 3000 || url === "") {
                     return;
                 }
                 const response = await fetch(url);
-                servedDuringGrace = response.ok && (await response.text()) === userscriptSource;
+                servedDuringGrace =
+                    response.ok && (await response.text()) === renderUserscriptSource(token);
             },
             createServer: (options) => {
                 const server = createBridgeServer({ script: options.script });
@@ -576,6 +586,33 @@ describe("bundled userscript", () => {
         expect(userscriptSource).toContain("@grant        none");
         expect(userscriptSource).toContain("@match        https://atcoder.jp/contests/*/submit*");
         expect(userscriptSource).toContain("@match        https://codeforces.com/contest/*/submit");
+        // Problem pages host the one-click download button.
+        expect(userscriptSource).toContain("@match        https://atcoder.jp/contests/*/tasks/*");
+        expect(userscriptSource).toContain(
+            "@match        https://codeforces.com/contest/*/problem/*",
+        );
+        expect(userscriptSource).toContain(
+            "@match        https://codeforces.com/problemset/problem/*/*",
+        );
+        expect(userscriptSource).toContain("@match        https://yukicoder.me/problems/*");
+        expect(userscriptSource).toContain(
+            "@match        https://judge.u-aizu.ac.jp/onlinejudge/description.jsp*",
+        );
+        expect(userscriptSource).toContain(
+            "@match        https://onlinejudge.u-aizu.ac.jp/problems/*",
+        );
+        expect(userscriptSource).toContain(
+            "@match        https://mofecoder.com/contests/*/tasks/*",
+        );
+        expect(userscriptSource).toContain("@match        https://www.share-oj.net/problems/*");
+        expect(userscriptSource).toContain("@match        https://www.share-oj.net/contests/*/*");
+        expect(userscriptSource).toContain(`const SERVE_PORT = ${servePort};`);
+        expect(userscriptSource).toContain(`"${userscriptTokenPlaceholder}"`);
+        expect(userscriptSource).toContain('const DOWNLOAD_SHORTCUT = "Alt+Shift+D";');
+        expect(userscriptSource).toContain('const DOWNLOAD_SHORTCUT_MAC = "Option+Shift+D";');
+        expect(userscriptSource).toContain("Download with neoj");
+        expect(userscriptSource).toContain("isEditableTarget");
+        expect(userscriptSource).toContain("setupDownloadButton");
         // The Codeforces form has a control named `action`, which shadows the
         // form's `action` property, so the script reads the attribute instead.
         expect(userscriptSource).not.toContain("fetch(form.action");
@@ -610,6 +647,14 @@ describe("bundled userscript", () => {
         expect(expectedUserscriptVersion).toBe(cliPackage.version);
         expect(userscriptSource).toContain(`// @version      ${cliPackage.version}`);
         expect(userscriptSource).toContain(`const VERSION = "${cliPackage.version}";`);
+    });
+
+    it("renders the serve token into every served copy", () => {
+        const token = "0123456789abcdef0123456789abcdef";
+        const rendered = renderUserscriptSource(token);
+        expect(rendered).toContain(`const SERVE_TOKEN = "${token}";`);
+        expect(rendered).not.toContain(userscriptTokenPlaceholder);
+        expect(() => renderUserscriptSource("short")).toThrow("32 lowercase hexadecimal");
     });
 
     it("inlines the wordmark shown in the page panel", async () => {

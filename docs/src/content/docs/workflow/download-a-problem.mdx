@@ -69,6 +69,31 @@ sample-check feature, not in the statement, is downloaded without sample files.
 A contest problem cannot be resolved before the contest starts, because the API
 hides its ID from anonymous viewers.
 
+## Download from the browser
+
+With the [browser userscript](../userscript/) installed, you can download the
+problem page already open in your browser:
+
+```console
+neoj serve
+```
+
+Run `neoj serve` in a project and leave it running. On a supported problem
+page, click **Download with neoj** or press `Alt+Shift+D` (`Option+Shift+D` on
+macOS). The script sends the page URL and HTML to the loopback-only server, and
+`neoj` runs the same download workflow described below, including stashes,
+templates, and rollback on failure. This is useful for platforms whose pages
+require a browser session or Cloudflare checks.
+
+One server serves one project on `127.0.0.1:38421`. Starting `neoj serve` while
+another instance is running fails and names the active project. Press Ctrl-C to
+stop the server. AtCoder, Codeforces, yukicoder, and AOJ problem pages are
+parsed from the posted HTML (AOJ v2 pages still read samples from the v1
+statement); MOFE and ShareOJ continue to fetch samples from their official APIs
+using any saved CLI sessions. See
+[Browser userscript](../userscript/#download-a-problem-from-the-browser) for
+installation and troubleshooting.
+
 ## Choose a problem from a contest
 
 ```console

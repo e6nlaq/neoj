@@ -290,6 +290,22 @@ describe("AtCoderClient", () => {
             expect(problem.endTime).toEqual(Temporal.Instant.from("3000-01-01T00:00:00Z"));
         });
 
+        it("reads the contest window from the script after the browser rewrites visible times", async () => {
+            const html = createProblemHtml(
+                "2026-10-30(Fri) 09:00",
+                "2026-10-30(Fri) 10:00",
+            ).replace(
+                "<body>",
+                '<body><script>var startTime = moment("2026-10-30T09:00:00+09:00"); var endTime = moment("2026-10-30T10:00:00+09:00");</script>',
+            );
+            setFetch(async () => new Response(html, { status: 200 }));
+
+            const problem = await new AtCoderClient().getProblem(problemUrl);
+
+            expect(problem.startTime).toEqual(Temporal.Instant.from("2026-10-30T00:00:00Z"));
+            expect(problem.endTime).toEqual(Temporal.Instant.from("2026-10-30T01:00:00Z"));
+        });
+
         it("normalizes CRLF line endings in sample input and output", async () => {
             const html = problemHtml
                 .replace("15 &amp; 10", "15\r\n&amp; 10")

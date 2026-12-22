@@ -9,6 +9,17 @@
 // @match        https://codeforces.com/contest/*/submit*
 // @match        https://codeforces.com/contest/*/my*
 // @match        https://codeforces.com/contest/*/submissions*
+// @match        https://atcoder.jp/contests/*/tasks/*
+// @match        https://codeforces.com/contest/*/problem/*
+// @match        https://codeforces.com/problemset/problem/*/*
+// @match        https://yukicoder.me/problems/*
+// @match        https://judge.u-aizu.ac.jp/onlinejudge/description.jsp*
+// @match        https://onlinejudge.u-aizu.ac.jp/problems/*
+// @match        https://onlinejudge.u-aizu.ac.jp/courses/lesson/*
+// @match        https://mofecoder.com/contests/*/tasks/*
+// @match        https://www.mofecoder.com/contests/*/tasks/*
+// @match        https://www.share-oj.net/problems/*
+// @match        https://www.share-oj.net/contests/*/*
 // @run-at       document-start
 // @grant        none
 // @noframes
@@ -37,6 +48,11 @@
     const TURNSTILE_FIRST_WAIT_MS = 60_000;
     const TURNSTILE_SECOND_WAIT_MS = 50_000;
     const USERSCRIPT_PATH = "/v1/userscript.user.js";
+    const SERVE_PORT = 38421;
+    const SERVE_TOKEN = "__NEOJ_SERVE_TOKEN__";
+    const SERVE_DOWNLOAD_PATH = "/v1/download";
+    const DOWNLOAD_SHORTCUT = "Alt+Shift+D";
+    const DOWNLOAD_SHORTCUT_MAC = "Option+Shift+D";
     /** How long the panel stays after its status last changed. */
     const PANEL_LIFETIME_MS = 20_000;
 
@@ -78,6 +94,21 @@
     const SUBMISSIONS_PATH = {
         atcoder: /^\/contests\/([^/]+)\/submissions(?:\/|$)/,
         codeforces: /^\/contest\/(\d+)\/(?:my|submissions)\/?$/,
+    };
+
+    const MOFE_PROBLEM_PATH =
+        /^\/contests\/[A-Za-z0-9][A-Za-z0-9._-]*\/tasks\/[A-Za-z0-9][A-Za-z0-9._-]*\/?$/u;
+    const PROBLEM_PATH_BY_HOST = {
+        "atcoder.jp": /^\/contests\/[^/]+\/tasks\/[^/]+\/?$/u,
+        "codeforces.com":
+            /^\/(?:contest\/\d+\/problem\/[A-Za-z][A-Za-z0-9]*|problemset\/problem\/\d+\/[A-Za-z][A-Za-z0-9]*)\/?$/u,
+        "yukicoder.me": /^\/problems\/(?:no\/\d+|\d+)\/?$/u,
+        "judge.u-aizu.ac.jp": /^\/onlinejudge\/description\.jsp$/u,
+        "onlinejudge.u-aizu.ac.jp":
+            /^\/(?:problems\/[A-Za-z0-9][A-Za-z0-9_.-]*|courses\/lesson\/.+)$/u,
+        "mofecoder.com": MOFE_PROBLEM_PATH,
+        "www.mofecoder.com": MOFE_PROBLEM_PATH,
+        "www.share-oj.net": /^\/(?:problems\/[^/]+|contests\/[^/]+\/[A-Z]{1,3})\/?$/u,
     };
 
     const sleep = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -176,6 +207,163 @@
                 panel.remove();
             },
         };
+    }
+
+    function isEditableTarget(target) {
+        if (!(target instanceof Element)) {
+            return false;
+        }
+        if (target.isContentEditable) {
+            return true;
+        }
+        return (
+            target.closest('input, textarea, select, [contenteditable], [role="textbox"]') !== null
+        );
+    }
+
+    function downloadShortcutLabel() {
+        return /Mac|iPhone|iPad|iPod/u.test(navigator.platform ?? "")
+            ? DOWNLOAD_SHORTCUT_MAC
+            : DOWNLOAD_SHORTCUT;
+    }
+
+    function createDownloadButton() {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.id = "neoj-download-button";
+        button.textContent = "Download with neoj";
+        button.title = `Download with neoj (${downloadShortcutLabel()})`;
+        button.style.cssText = [
+            "position:fixed",
+            "left:16px",
+            "bottom:16px",
+            "z-index:2147483646",
+            "padding:8px 12px",
+            "border-radius:6px",
+            "border:1px solid #777",
+            "background:#222",
+            "color:#fff",
+            "font:13px/1.2 system-ui,-apple-system,sans-serif",
+            "cursor:pointer",
+            "box-shadow:0 4px 16px rgba(0,0,0,.3)",
+        ].join(";");
+        document.body.append(button);
+        return button;
+    }
+
+    let downloadInProgress = false;
+
+    async function downloadCurrentProblem(button) {
+        if (downloadInProgress) {
+            return;
+        }
+        downloadInProgress = true;
+        button.disabled = true;
+        button.textContent = "Downloading...";
+        const panel = createPanel();
+        panel.hideCancel();
+        panel.set("neoj: Sending the problem to neoj serve...", { sticky: true });
+
+        try {
+            let response;
+            try {
+                response = await fetch(`http://127.0.0.1:${SERVE_PORT}${SERVE_DOWNLOAD_PATH}`, {
+                    method: "POST",
+                    headers: { ...headers(SERVE_TOKEN), "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        url: location.href,
+                        html: document.documentElement.outerHTML,
+                    }),
+                    cache: "no-store",
+                });
+            } catch {
+                throw new Error(
+                    'neoj: Could not connect to "neoj serve". Run "neoj serve" in your project and try again.',
+                );
+            }
+            if (response.status === 426) {
+                throw new OutdatedUserscriptError(SERVE_PORT);
+            }
+            let payload;
+            try {
+                payload = await response.json();
+            } catch {
+                payload = undefined;
+            }
+            if (response.status === 401) {
+                throw new Error(
+                    'neoj: The neoj userscript token does not match. Run "neoj userscript install" again.',
+                );
+            }
+            if (!response.ok) {
+                const message =
+                    payload !== null &&
+                    typeof payload === "object" &&
+                    typeof payload.error === "string"
+                        ? payload.error
+                        : `HTTP ${response.status}`;
+                throw new Error(`neoj: ${message}`);
+            }
+            const title =
+                payload !== null && typeof payload === "object" && typeof payload.title === "string"
+                    ? payload.title
+                    : "";
+            const sampleCount =
+                payload !== null &&
+                typeof payload === "object" &&
+                typeof payload.sampleCount === "number"
+                    ? payload.sampleCount
+                    : 0;
+            const label = title === "" ? "" : `: ${title}`;
+            panel.set(`neoj: Downloaded ${sampleCount} sample(s)${label}`);
+        } catch (error) {
+            if (error instanceof OutdatedUserscriptError) {
+                panel.set(error.message);
+                location.assign(error.installUrl);
+                return;
+            }
+            const message = error instanceof Error ? error.message : String(error);
+            panel.set(message);
+        } finally {
+            downloadInProgress = false;
+            button.disabled = false;
+            button.textContent = "Download with neoj";
+        }
+    }
+
+    function setupDownloadButton() {
+        const pattern = PROBLEM_PATH_BY_HOST[location.hostname];
+        if (pattern === undefined || !pattern.test(location.pathname)) {
+            return;
+        }
+        if (document.getElementById("neoj-download-button") !== null) {
+            return;
+        }
+
+        const button = createDownloadButton();
+        button.addEventListener("click", () => {
+            void downloadCurrentProblem(button);
+        });
+        document.addEventListener(
+            "keydown",
+            (event) => {
+                if (event.defaultPrevented || event.isComposing || event.repeat) {
+                    return;
+                }
+                if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) {
+                    return;
+                }
+                if (event.code !== "KeyD") {
+                    return;
+                }
+                if (isEditableTarget(event.target)) {
+                    return;
+                }
+                event.preventDefault();
+                void downloadCurrentProblem(button);
+            },
+            true,
+        );
     }
 
     function describePage() {
@@ -742,12 +930,13 @@
             return;
         }
 
-        const pending = readPending();
-        if (pending !== undefined) {
-            whenDomReady(() => {
+        whenDomReady(() => {
+            const pending = readPending();
+            if (pending !== undefined) {
                 void reportSubmission(pending);
-            });
-        }
+            }
+            setupDownloadButton();
+        });
     }
 
     main();
