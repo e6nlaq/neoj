@@ -660,6 +660,6 @@ describe("writeUserscript", () => {
 
         const output = chunks.join("");
         expect(output).toContain(`const SERVE_TOKEN = "${token}";`);
-        expect(output).toContain("@match        https://yukicoder.me/problems/*");
+        expect(output).toContain("@match        https://yukicoder.me/*");
     });
 });

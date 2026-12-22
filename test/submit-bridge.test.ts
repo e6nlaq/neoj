@@ -583,36 +583,46 @@ describe("bundled userscript", () => {
     it("matches the checked-in userscript", async () => {
         const file = join(process.cwd(), "src", "assets", "userscript", "neoj.user.js");
         expect(userscriptSource).toBe(await Bun.file(file).text());
-        expect(userscriptSource).toContain("@grant        none");
-        expect(userscriptSource).toContain("@match        https://atcoder.jp/contests/*/submit*");
-        expect(userscriptSource).toContain("@match        https://codeforces.com/contest/*/submit");
-        // Problem pages host the one-click download button.
-        expect(userscriptSource).toContain("@match        https://atcoder.jp/contests/*/tasks/*");
-        expect(userscriptSource).toContain(
-            "@match        https://codeforces.com/contest/*/problem/*",
-        );
-        expect(userscriptSource).toContain(
-            "@match        https://codeforces.com/problemset/problem/*/*",
-        );
-        expect(userscriptSource).toContain("@match        https://yukicoder.me/problems/*");
-        expect(userscriptSource).toContain(
-            "@match        https://judge.u-aizu.ac.jp/onlinejudge/description.jsp*",
-        );
-        expect(userscriptSource).toContain(
-            "@match        https://onlinejudge.u-aizu.ac.jp/problems/*",
-        );
-        expect(userscriptSource).toContain(
-            "@match        https://mofecoder.com/contests/*/tasks/*",
-        );
-        expect(userscriptSource).toContain("@match        https://www.share-oj.net/problems/*");
-        expect(userscriptSource).toContain("@match        https://www.share-oj.net/contests/*/*");
+        for (const grant of [
+            "GM.getValue",
+            "GM.setValue",
+            "GM.registerMenuCommand",
+            "unsafeWindow",
+        ]) {
+            expect(userscriptSource).toContain(`@grant        ${grant}`);
+        }
+        expect(userscriptSource).not.toContain("@grant        none");
+        // Single-page sites need the script on their whole origin so in-page
+        // navigation can add the button without a reload.
+        for (const origin of [
+            "https://atcoder.jp",
+            "https://codeforces.com",
+            "https://yukicoder.me",
+            "https://judge.u-aizu.ac.jp",
+            "https://onlinejudge.u-aizu.ac.jp",
+            "https://mofecoder.com",
+            "https://www.mofecoder.com",
+            "https://www.share-oj.net",
+        ]) {
+            expect(userscriptSource).toContain(`@match        ${origin}/*`);
+        }
         expect(userscriptSource).toContain(`const SERVE_PORT = ${servePort};`);
         expect(userscriptSource).toContain(`"${userscriptTokenPlaceholder}"`);
-        expect(userscriptSource).toContain('const DOWNLOAD_SHORTCUT = "Alt+Shift+D";');
-        expect(userscriptSource).toContain('const DOWNLOAD_SHORTCUT_MAC = "Option+Shift+D";');
         expect(userscriptSource).toContain("Download with neoj");
-        expect(userscriptSource).toContain("isEditableTarget");
         expect(userscriptSource).toContain("setupDownloadButton");
+        expect(userscriptSource).not.toContain("Alt+Shift+D");
+        expect(userscriptSource).not.toContain("Option+Shift+D");
+        expect(userscriptSource).toContain("watchNavigation");
+        expect(userscriptSource).toContain('["pushState", "replaceState"]');
+        expect(userscriptSource).toContain('pageWindow.addEventListener("popstate"');
+        expect(userscriptSource).toContain('pageWindow.addEventListener("hashchange"');
+        expect(userscriptSource).toContain('pageWindow.addEventListener("pageshow"');
+        expect(userscriptSource).toContain("DOWNLOAD_BUTTON_SETTING_KEY");
+        expect(userscriptSource).toContain("GM.getValue");
+        expect(userscriptSource).toContain("GM.setValue");
+        expect(userscriptSource).toContain("GM.registerMenuCommand");
+        expect(userscriptSource).toContain("neoj: Show/hide download button");
+        expect(userscriptSource).toContain("unsafeWindow");
         // The Codeforces form has a control named `action`, which shadows the
         // form's `action` property, so the script reads the attribute instead.
         expect(userscriptSource).not.toContain("fetch(form.action");

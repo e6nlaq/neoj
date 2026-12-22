@@ -4,24 +4,22 @@
 // @version      0.7.0
 // @description  It connects the neoj CLI with the browser to support automation.
 // @description:ja neoj CLIとブラウザを連携し、自動化を支援します。
-// @match        https://atcoder.jp/contests/*/submit*
-// @match        https://atcoder.jp/contests/*/submissions*
-// @match        https://codeforces.com/contest/*/submit*
-// @match        https://codeforces.com/contest/*/my*
-// @match        https://codeforces.com/contest/*/submissions*
-// @match        https://atcoder.jp/contests/*/tasks/*
-// @match        https://codeforces.com/contest/*/problem/*
-// @match        https://codeforces.com/problemset/problem/*/*
-// @match        https://yukicoder.me/problems/*
-// @match        https://judge.u-aizu.ac.jp/onlinejudge/description.jsp*
-// @match        https://onlinejudge.u-aizu.ac.jp/problems/*
-// @match        https://onlinejudge.u-aizu.ac.jp/courses/lesson/*
-// @match        https://mofecoder.com/contests/*/tasks/*
-// @match        https://www.mofecoder.com/contests/*/tasks/*
-// @match        https://www.share-oj.net/problems/*
-// @match        https://www.share-oj.net/contests/*/*
+// The supported sites include single-page apps such as MOFE, ShareOJ, and
+// AOJ v2, so inject on the whole origin and follow in-page navigation instead
+// of relying on a full reload to match a problem URL.
+// @match        https://atcoder.jp/*
+// @match        https://codeforces.com/*
+// @match        https://yukicoder.me/*
+// @match        https://judge.u-aizu.ac.jp/*
+// @match        https://onlinejudge.u-aizu.ac.jp/*
+// @match        https://mofecoder.com/*
+// @match        https://www.mofecoder.com/*
+// @match        https://www.share-oj.net/*
 // @run-at       document-start
-// @grant        none
+// @grant        GM.getValue
+// @grant        GM.setValue
+// @grant        GM.registerMenuCommand
+// @grant        unsafeWindow
 // @noframes
 // ==/UserScript==
 
@@ -51,10 +49,14 @@
     const SERVE_PORT = 38421;
     const SERVE_TOKEN = "__NEOJ_SERVE_TOKEN__";
     const SERVE_DOWNLOAD_PATH = "/v1/download";
-    const DOWNLOAD_SHORTCUT = "Alt+Shift+D";
-    const DOWNLOAD_SHORTCUT_MAC = "Option+Shift+D";
+    const DOWNLOAD_BUTTON_SETTING_KEY = "neoj.downloadButtonVisible";
+    const DOWNLOAD_BUTTON_DEFAULT = true;
     /** How long the panel stays after its status last changed. */
     const PANEL_LIFETIME_MS = 20_000;
+
+    // With userscript-manager grants, `window` is a sandbox wrapper. Page
+    // globals such as `ace` and the real History object live on unsafeWindow.
+    const pageWindow = typeof unsafeWindow === "undefined" ? window : unsafeWindow;
 
     /**
      * The neoj wordmark from `docs/src/assets/logo.svg`.
@@ -105,7 +107,7 @@
         "yukicoder.me": /^\/problems\/(?:no\/\d+|\d+)\/?$/u,
         "judge.u-aizu.ac.jp": /^\/onlinejudge\/description\.jsp$/u,
         "onlinejudge.u-aizu.ac.jp":
-            /^\/(?:problems\/[A-Za-z0-9][A-Za-z0-9_.-]*|courses\/lesson\/.+)$/u,
+            /^\/(?:problems\/[A-Za-z0-9][A-Za-z0-9_.-]*|courses\/lesson\/.+)\/?$/u,
         "mofecoder.com": MOFE_PROBLEM_PATH,
         "www.mofecoder.com": MOFE_PROBLEM_PATH,
         "www.share-oj.net": /^\/(?:problems\/[^/]+|contests\/[^/]+\/[A-Z]{1,3})\/?$/u,
@@ -209,30 +211,12 @@
         };
     }
 
-    function isEditableTarget(target) {
-        if (!(target instanceof Element)) {
-            return false;
-        }
-        if (target.isContentEditable) {
-            return true;
-        }
-        return (
-            target.closest('input, textarea, select, [contenteditable], [role="textbox"]') !== null
-        );
-    }
-
-    function downloadShortcutLabel() {
-        return /Mac|iPhone|iPad|iPod/u.test(navigator.platform ?? "")
-            ? DOWNLOAD_SHORTCUT_MAC
-            : DOWNLOAD_SHORTCUT;
-    }
-
     function createDownloadButton() {
         const button = document.createElement("button");
         button.type = "button";
         button.id = "neoj-download-button";
         button.textContent = "Download with neoj";
-        button.title = `Download with neoj (${downloadShortcutLabel()})`;
+        button.title = "Download with neoj";
         button.style.cssText = [
             "position:fixed",
             "left:16px",
@@ -253,13 +237,25 @@
 
     let downloadInProgress = false;
 
-    async function downloadCurrentProblem(button) {
+    function currentDownloadButton() {
+        const button = document.getElementById("neoj-download-button");
+        return button instanceof HTMLButtonElement ? button : undefined;
+    }
+
+    function setDownloadButtonBusy(button, busy) {
+        if (!(button instanceof HTMLButtonElement)) {
+            return;
+        }
+        button.disabled = busy;
+        button.textContent = busy ? "Downloading..." : "Download with neoj";
+    }
+
+    async function downloadCurrentProblem() {
         if (downloadInProgress) {
             return;
         }
         downloadInProgress = true;
-        button.disabled = true;
-        button.textContent = "Downloading...";
+        setDownloadButtonBusy(currentDownloadButton(), true);
         const panel = createPanel();
         panel.hideCancel();
         panel.set("neoj: Sending the problem to neoj serve...", { sticky: true });
@@ -326,44 +322,126 @@
             panel.set(message);
         } finally {
             downloadInProgress = false;
-            button.disabled = false;
-            button.textContent = "Download with neoj";
+            setDownloadButtonBusy(currentDownloadButton(), false);
+        }
+    }
+
+    function isProblemPage() {
+        const pattern = PROBLEM_PATH_BY_HOST[location.hostname];
+        return pattern !== undefined && pattern.test(location.pathname);
+    }
+
+    let downloadButtonVisible = DOWNLOAD_BUTTON_DEFAULT;
+    let downloadButtonSettingLoaded = false;
+    let downloadButtonSettingRequest = 0;
+
+    function gmApi() {
+        return typeof GM === "object" && GM !== null ? GM : undefined;
+    }
+
+    async function readDownloadButtonSetting() {
+        const gm = gmApi();
+        if (gm === undefined || typeof gm.getValue !== "function") {
+            return DOWNLOAD_BUTTON_DEFAULT;
+        }
+        try {
+            const stored = await gm.getValue(DOWNLOAD_BUTTON_SETTING_KEY, DOWNLOAD_BUTTON_DEFAULT);
+            return typeof stored === "boolean" ? stored : DOWNLOAD_BUTTON_DEFAULT;
+        } catch {
+            return DOWNLOAD_BUTTON_DEFAULT;
+        }
+    }
+
+    async function refreshDownloadButtonSetting() {
+        const request = ++downloadButtonSettingRequest;
+        const visible = await readDownloadButtonSetting();
+        if (request !== downloadButtonSettingRequest) {
+            return;
+        }
+        downloadButtonVisible = visible;
+        downloadButtonSettingLoaded = true;
+        setupDownloadButton();
+    }
+
+    async function toggleDownloadButton() {
+        const next = !downloadButtonVisible;
+        downloadButtonSettingRequest++;
+        downloadButtonVisible = next;
+        downloadButtonSettingLoaded = true;
+        setupDownloadButton();
+
+        const gm = gmApi();
+        if (gm === undefined || typeof gm.setValue !== "function") {
+            return;
+        }
+        try {
+            await gm.setValue(DOWNLOAD_BUTTON_SETTING_KEY, next);
+        } catch {
+            // Keep the current-tab state; the next load reads storage again.
+        }
+    }
+
+    function registerDownloadButtonMenu() {
+        const gm = gmApi();
+        if (gm === undefined || typeof gm.registerMenuCommand !== "function") {
+            return;
+        }
+        try {
+            gm.registerMenuCommand("neoj: Show/hide download button", () => {
+                void toggleDownloadButton();
+            });
+        } catch {
+            // Some managers do not expose a menu command.
         }
     }
 
     function setupDownloadButton() {
-        const pattern = PROBLEM_PATH_BY_HOST[location.hostname];
-        if (pattern === undefined || !pattern.test(location.pathname)) {
+        const existing = document.getElementById("neoj-download-button");
+        if (!isProblemPage()) {
+            existing?.remove();
             return;
         }
-        if (document.getElementById("neoj-download-button") !== null) {
+        if (!downloadButtonSettingLoaded || !downloadButtonVisible) {
+            existing?.remove();
+            return;
+        }
+        if (existing !== null || document.body === null) {
             return;
         }
 
         const button = createDownloadButton();
         button.addEventListener("click", () => {
-            void downloadCurrentProblem(button);
+            void downloadCurrentProblem();
         });
-        document.addEventListener(
-            "keydown",
-            (event) => {
-                if (event.defaultPrevented || event.isComposing || event.repeat) {
-                    return;
-                }
-                if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey) {
-                    return;
-                }
-                if (event.code !== "KeyD") {
-                    return;
-                }
-                if (isEditableTarget(event.target)) {
-                    return;
-                }
-                event.preventDefault();
-                void downloadCurrentProblem(button);
-            },
-            true,
-        );
+    }
+
+    /**
+     * Run `onNavigate` after in-page navigations.
+     *
+     * Single-page sites update the URL through the History API without a
+     * reload, so the download button has to be synced on both `pushState` /
+     * `replaceState` and browser back/forward events.
+     */
+    function watchNavigation(onNavigate) {
+        const historyObject = pageWindow.history;
+        for (const method of ["pushState", "replaceState"]) {
+            const original = historyObject[method];
+            if (typeof original !== "function") {
+                continue;
+            }
+            try {
+                historyObject[method] = function (...args) {
+                    const result = original.apply(this, args);
+                    onNavigate();
+                    return result;
+                };
+            } catch {
+                // Some sandboxed frames expose a read-only History object.
+            }
+        }
+        pageWindow.addEventListener("popstate", onNavigate);
+        pageWindow.addEventListener("hashchange", onNavigate);
+        pageWindow.addEventListener("pageshow", onNavigate);
     }
 
     function describePage() {
@@ -464,7 +542,7 @@
     function writeAtCoderSource(source) {
         const editorElement = document.getElementById("editor");
         const textarea = document.getElementById("plain-textarea");
-        const ace = window.ace;
+        const ace = pageWindow.ace;
 
         if (
             editorElement !== null &&
@@ -900,7 +978,7 @@
         // Strip the one-time token before the page's own scripts run: at
         // document-start no same-origin script has seen the fragment yet.
         try {
-            history.replaceState(null, "", location.pathname + location.search);
+            pageWindow.history.replaceState(null, "", location.pathname + location.search);
         } catch {
             // Sandboxed frames may forbid replaceState; there is no token left
             // to remove in that case.
@@ -930,12 +1008,18 @@
             return;
         }
 
+        registerDownloadButtonMenu();
+        watchNavigation(() => {
+            setupDownloadButton();
+            void refreshDownloadButtonSetting();
+        });
         whenDomReady(() => {
             const pending = readPending();
             if (pending !== undefined) {
                 void reportSubmission(pending);
             }
             setupDownloadButton();
+            void refreshDownloadButtonSetting();
         });
     }
 

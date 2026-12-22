@@ -57,13 +57,19 @@ neoj serve
 ```
 
 Run `neoj serve` in a project and leave it running. On an AtCoder, Codeforces,
-yukicoder, AOJ, MOFE, or ShareOJ problem page, click **Download with neoj** or
-press `Alt+Shift+D` (`Option+Shift+D` on macOS). The button is not added inside
-text inputs or editable regions, and the shortcut is ignored while you are
-typing in one. The script sends the current URL and page HTML to
+yukicoder, AOJ, MOFE, or ShareOJ problem page, click **Download with neoj**. The
+button is not added inside text inputs or editable regions. On single-page sites
+such as MOFE, ShareOJ, and AOJ v2, the script follows in-page navigation, so the
+button also appears when you open a problem without a reload. The script sends the current URL and page HTML to
 `http://127.0.0.1:38421/v1/download` and shows progress, the downloaded title
 and sample count, or the error in its panel. The `neoj serve` terminal also
 logs each request.
+
+To hide or show the button, open your userscript manager's menu and choose
+**neoj: Show/hide download button**. The setting is shared by every supported
+site and is stored by the userscript manager. The change applies immediately to
+the current tab; other open tabs pick it up on their next page load or in-page
+navigation.
 
 The server runs the same workflow as `neoj download` — automatic stash,
 template, sample files, `.neoj/problem.json`, and rollback on failure — into the

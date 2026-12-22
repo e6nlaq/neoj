@@ -306,6 +306,30 @@ describe("AtCoderClient", () => {
             expect(problem.endTime).toEqual(Temporal.Instant.from("2026-10-30T01:00:00Z"));
         });
 
+        it("ignores copy controls added to sample headings in browser-rendered HTML", async () => {
+            const html = problemHtml
+                .replace(
+                    /<h3>([^<]+)<\/h3>/gu,
+                    '<h3>$1<span class="btn btn-default btn-sm btn-copy ml-1" tabindex="0" data-toggle="tooltip" data-trigger="manual" title="Copied!">Copy</span></h3>',
+                )
+                .replaceAll(
+                    "<section><pre>",
+                    '<div class="div-btn-copy"><span class="btn-copy btn-pre">Copy</span></div><section><pre>',
+                )
+                .replaceAll(
+                    "</pre></section>",
+                    '</pre><pre class="source-code-for-copy">copied sample</pre></section>',
+                );
+            setFetch(async () => new Response(html, { status: 200 }));
+
+            const problem = await new AtCoderClient().getProblem(problemUrl);
+
+            expect(problem.samples).toEqual([
+                { input: "foo", output: "bar" },
+                { input: "15 & 10", output: "5 < 6" },
+            ]);
+        });
+
         it("normalizes CRLF line endings in sample input and output", async () => {
             const html = problemHtml
                 .replace("15 &amp; 10", "15\r\n&amp; 10")

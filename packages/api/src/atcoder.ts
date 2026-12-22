@@ -1,4 +1,4 @@
-import { parse } from "node-html-parser";
+import { parse, type HTMLElement } from "node-html-parser";
 
 import type { ContestInfo, ContestProblem } from "./contest.js";
 import { isTimeoutError } from "./errors.js";
@@ -470,7 +470,16 @@ export function parseAtCoderProblem(html: string, url: string): AtCoderProblem {
 
     const samples = new Map<number, Partial<AtCoderSample>>();
     for (const heading of document.querySelectorAll("h3")) {
-        const match = heading.textContent
+        // AtCoder's browser script appends a "Copy" button inside the sample
+        // heading, and may insert copy buttons and clone `<pre>` blocks around
+        // each sample. Ignore those controls when reading the statement.
+        const cleanedHeading = heading.clone() as HTMLElement;
+        for (const control of cleanedHeading.querySelectorAll(
+            ".btn, .btn-copy, .div-btn-copy, button",
+        )) {
+            control.remove();
+        }
+        const match = cleanedHeading.textContent
             .trim()
             .match(/^(入力例|出力例|Sample Input|Sample Output)\s*(\d+)$/i);
         if (!match) {
@@ -478,7 +487,15 @@ export function parseAtCoderProblem(html: string, url: string): AtCoderProblem {
         }
 
         const sampleNumber = Number(match[2]);
-        const pre = heading.closest(".part")?.querySelector("pre");
+        const pre = heading
+            .closest(".part")
+            ?.querySelectorAll("pre")
+            .find(
+                (candidate) =>
+                    !/(?:^|\s)source-code-for-copy(?:\s|$)/u.test(
+                        candidate.getAttribute("class") ?? "",
+                    ),
+            );
         if (!pre) {
             throw new Error(`AtCoder sample ${sampleNumber} content was not found.`);
         }

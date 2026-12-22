@@ -51,7 +51,9 @@ CLI とユーザースクリプトは同時にリリースされ、同じバー�
 neoj serve
 ```
 
-プロジェクト内で `neoj serve` を実行したままにします。AtCoder、Codeforces、yukicoder、AOJ、MOFE、ShareOJ の問題ページで **Download with neoj** をクリックするか、`Alt+Shift+D`（macOS では `Option+Shift+D`）を押します。テキスト入力欄や編集可能な領域の内側にはボタンを追加せず、そこで文字を入力している間はショートカットを無視します。スクリプトは現在の URL とページの HTML を `http://127.0.0.1:38421/v1/download` へ送信し、パネルに進捗、ダウンロードしたタイトルとサンプル数、またはエラーを表示します。`neoj serve` のターミナルにも各リクエストが記録されます。
+プロジェクト内で `neoj serve` を実行したままにします。AtCoder、Codeforces、yukicoder、AOJ、MOFE、ShareOJ の問題ページで **Download with neoj** をクリックします。テキスト入力欄や編集可能な領域の内側にはボタンを追加しません。MOFE、ShareOJ、AOJ v2 のようなシングルページアプリではページ内遷移を監視するため、リロードなしで問題を開いた場合もボタンが表示されます。スクリプトは現在の URL とページの HTML を `http://127.0.0.1:38421/v1/download` へ送信し、パネルに進捗、ダウンロードしたタイトルとサンプル数、またはエラーを表示します。`neoj serve` のターミナルにも各リクエストが記録されます。
+
+ダウンロードボタンを表示または非表示にするには、ユーザースクリプトマネージャーのメニューから **neoj: Show/hide download button** を選びます。設定は対応するすべてのサイトで共有され、ユーザースクリプトマネージャーに保存されます。変更は現在のタブにはすぐに反映され、他の開いているタブには次回のページ読込またはページ内遷移時に反映されます。
 
 サーバーは `neoj download` と同じ手順（自動スタッシュ、テンプレート、サンプルファイル、`.neoj/problem.json`、失敗時のロールバック）を、`neoj serve` を起動したプロジェクトに対して実行します。AtCoder、Codeforces、yukicoder、AOJ は送信された HTML から解析します（AOJ の v2 ページはサンプル取得のため v1 の問題文を取得します）。MOFE と ShareOJ は保存済みの CLI セッションを使って公式 API から取得します。
 

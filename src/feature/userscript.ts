@@ -69,7 +69,7 @@ export async function installUserscript(options: InstallUserscriptOptions = {}):
                 "Install the script in your userscript manager, then enable the browser bridge:",
                 "  [submit]",
                 '  fallback = "userscript-clip"',
-                'Run "neoj serve" in your project to download problem pages with the "Download with neoj" button (Alt+Shift+D, or Option+Shift+D on macOS).',
+                'Run "neoj serve" in your project to download problem pages with the "Download with neoj" button.',
             ].join("\n"),
         );
         return true;

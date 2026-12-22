@@ -135,7 +135,7 @@ export async function runServe(options: RunServeOptions = {}): Promise<void> {
     try {
         info(`Serving browser downloads for "${projectRoot}" at ${server.url}.`);
         info(
-            'Install or update the userscript with "neoj userscript install", then click "Download with neoj" (Alt+Shift+D, or Option+Shift+D on macOS) on a problem page.',
+            'Install or update the userscript with "neoj userscript install", then click "Download with neoj" on a problem page.',
         );
         info("Press Ctrl-C to stop.");
         options.onListening?.(server);

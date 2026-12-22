@@ -602,8 +602,8 @@ versioning, and troubleshooting.
 Starts a loopback-only HTTP server on `127.0.0.1:38421`, bound to the nearest
 initialized project, and keeps running until Ctrl-C. The installed userscript
 posts the URL and HTML of the open problem page when you click **Download with
-neoj** or press `Alt+Shift+D` (`Option+Shift+D` on macOS) on a supported
-problem page. The server validates the `Host` header, the platform origin, the
+neoj** on a supported problem page. The server validates the `Host` header, the
+platform origin, the
 shared bearer token stored in the neoj data directory, the userscript version,
 and the request size before running the same download workflow as
 `neoj download`.
