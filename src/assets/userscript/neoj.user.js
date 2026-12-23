@@ -121,16 +121,16 @@
     --border: 214.3 31.8% 91.4%;
     --ring: 222.2 84% 4.9%;
     --success: 142.1 76.2% 36.3%;
-    --radius: 8px;
+    --radius: 6px;
     font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    font-size: 14px;
-    line-height: 20px;
+    font-size: 13px;
+    line-height: 18px;
     -webkit-font-smoothing: antialiased;
 }
 @media (prefers-color-scheme: dark) {
     :host {
         color-scheme: dark;
-        --background: 222.2 84% 4.9%;
+        --background: 222.2 34% 8.9%;
         --foreground: 210 40% 98%;
         --card: 222.2 84% 4.9%;
         --card-foreground: 210 40% 98%;
@@ -163,18 +163,18 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    height: 40px;
-    padding: 0 16px;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px;
     border: 1px solid transparent;
     border-radius: calc(var(--radius) - 2px);
     background-color: hsl(var(--primary));
     color: hsl(var(--primary-foreground));
     box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
     font-family: inherit;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
-    line-height: 20px;
+    line-height: 18px;
     white-space: nowrap;
     cursor: pointer;
     transition: background-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
@@ -192,14 +192,14 @@
 }
 .neoj-button-icon {
     display: inline-flex;
-    width: 18px;
-    height: 18px;
+    width: 14px;
+    height: 14px;
     align-items: center;
     justify-content: center;
 }
 .neoj-button-icon svg {
-    width: 18px;
-    height: 18px;
+    width: 14px;
+    height: 14px;
 }
 .neoj-button[data-loading="true"] .neoj-icon-download,
 .neoj-button:not([data-loading="true"]) .neoj-spinner {
@@ -215,8 +215,8 @@
     z-index: 2;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    width: min(380px, calc(100vw - 32px));
+    gap: 8px;
+    width: min(374px, calc(100vw - 32px));
     max-height: 100vh;
     padding: 16px;
     margin: 0;
@@ -228,18 +228,18 @@
     position: relative;
     display: flex;
     align-items: flex-start;
-    gap: 12px;
+    gap: 8px;
     width: 100%;
-    padding: 16px;
-    padding-right: 40px;
+    padding: 12px;
+    padding-right: 34px;
     border: 1px solid hsl(var(--border));
     border-radius: var(--radius);
     background-color: hsl(var(--background));
     color: hsl(var(--foreground));
     box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
     font-family: inherit;
-    font-size: 14px;
-    line-height: 20px;
+    font-size: 13px;
+    line-height: 18px;
     overflow-wrap: anywhere;
 }
 .neoj-toast[data-variant="destructive"] {
@@ -259,8 +259,8 @@
 .neoj-toast-icon {
     display: flex;
     flex: none;
-    width: 18px;
-    height: 18px;
+    width: 14px;
+    height: 14px;
     align-items: center;
     justify-content: center;
     margin-top: 2px;
@@ -273,8 +273,8 @@
     color: hsl(var(--destructive-foreground));
 }
 .neoj-toast-icon svg {
-    width: 18px;
-    height: 18px;
+    width: 14px;
+    height: 14px;
 }
 .neoj-toast-content {
     display: grid;
@@ -286,36 +286,36 @@
 .neoj-toast-logo {
     display: flex;
     align-items: center;
-    min-height: 20px;
+    min-height: 18px;
     line-height: 0;
     color: inherit;
 }
 .neoj-toast-logo svg {
     display: block;
     width: auto;
-    height: 16px;
+    height: 14px;
 }
 .neoj-toast-description {
-    font-size: 14px;
-    line-height: 20px;
+    font-size: 13px;
+    line-height: 18px;
     color: hsl(var(--muted-foreground));
     white-space: pre-wrap;
 }
 .neoj-toast-action {
     display: inline-flex;
     flex: none;
-    height: 36px;
+    height: 30px;
     align-items: center;
     justify-content: center;
-    padding: 0 12px;
+    padding: 0 8px;
     border: 1px solid hsl(var(--border));
     border-radius: calc(var(--radius) - 2px);
     background-color: transparent;
     color: hsl(var(--foreground));
     font-family: inherit;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 500;
-    line-height: 20px;
+    line-height: 18px;
     cursor: pointer;
     transition: background-color 150ms ease;
 }
@@ -338,11 +338,11 @@
 }
 .neoj-toast-close {
     position: absolute;
-    top: 8px;
-    right: 8px;
+    top: 6px;
+    right: 6px;
     display: inline-flex;
-    width: 28px;
-    height: 28px;
+    width: 22px;
+    height: 22px;
     align-items: center;
     justify-content: center;
     padding: 0;
@@ -372,8 +372,8 @@
     opacity: 1;
 }
 .neoj-toast-close svg {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
 }
 @media (hover: none) {
     .neoj-toast-close {
