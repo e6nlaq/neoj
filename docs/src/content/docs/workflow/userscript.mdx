@@ -63,7 +63,7 @@ button is not added inside text inputs or editable regions. On single-page sites
 such as MOFE, ShareOJ, and AOJ v2, the script follows in-page navigation, so the
 button also appears when you open a problem without a reload. The script sends the current URL and page HTML to
 `http://127.0.0.1:38421/v1/download` and shows progress, the downloaded title
-and sample count, or the error in its panel. The `neoj serve` terminal also
+and sample count, or the error in its toast. The `neoj serve` terminal also
 logs each request.
 
 To hide or show the button, open your userscript manager's menu and choose
@@ -96,9 +96,9 @@ printed script private; treat it like a credential.
 
 </Aside>
 
-If the panel says it could not connect, start `neoj serve` in the project and
+If the toast says it could not connect, start `neoj serve` in the project and
 try again. If it says the token does not match, run `neoj userscript install`
-again. When an outdated script is rejected, the panel opens the install page
+again. When an outdated script is rejected, the toast opens the install page
 served by `neoj serve`; approve the update and try again.
 
 ## Enable the bridge
@@ -154,7 +154,7 @@ The browser must be logged in to the target platform. This browser login is a se
   `neoj userscript install` yourself.
 - **AtCoder rejects the submission.** AtCoder shows the submission form again
   with the reason, for example when submissions follow each other too closely.
-  The script prints that reason in the panel and in the command's error. Wait a
+  The script prints that reason in the toast and in the command's error. Wait a
   moment and run `neoj submit` again. A bare "an error occurred" means the
   Turnstile token was missing or no longer valid, which usually clears on the
   next run.
@@ -170,9 +170,9 @@ The browser must be logged in to the target platform. This browser login is a se
   copies the source and exits with `1`. With `"userscript"` it exits with `1`
   without copying.
 - **The download button cannot connect.** Start `neoj serve` in the project, or
-  check that it is still running. If the panel reports a token mismatch, run
+  check that it is still running. If the toast reports a token mismatch, run
   `neoj userscript install` again. Problem page parsing errors appear in the
-  panel and in the `neoj serve` terminal; the existing test cases are left
+  toast and in the `neoj serve` terminal; the existing test cases are left
   untouched.
 
 ## Print or host the script yourself

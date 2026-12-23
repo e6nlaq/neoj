@@ -644,12 +644,19 @@ describe("bundled userscript", () => {
         expect(userscriptSource).toContain("TURNSTILE_WIDGET_SELECTOR");
         expect(userscriptSource).toContain('".cf-turnstile"');
         expect(userscriptSource).toContain("hasTurnstileWidget");
-        // The panel keeps a fixed width and a minimum height, and removes
-        // itself once its status has been unchanged for a while.
-        expect(userscriptSource).toContain('"width:340px"');
-        expect(userscriptSource).toContain('"min-height:76px"');
-        expect(userscriptSource).toContain("PANEL_LIFETIME_MS");
-        expect(userscriptSource).toContain("scheduleHide()");
+        // The UI lives in a shadow root using shadcn-style tokens and toasts,
+        // so host page CSS cannot affect it and it cannot affect the page.
+        expect(userscriptSource).toContain("attachShadow");
+        expect(userscriptSource).toContain("UI_HOST_ID");
+        expect(userscriptSource).toContain("--background");
+        expect(userscriptSource).toContain("--destructive");
+        expect(userscriptSource).toContain("neoj-toast");
+        expect(userscriptSource).toContain('data-variant="destructive"');
+        expect(userscriptSource).toContain("prefers-color-scheme: dark");
+        expect(userscriptSource).toContain("prefers-reduced-motion: reduce");
+        expect(userscriptSource).toContain("TOAST_LIFETIME_MS");
+        expect(userscriptSource).toContain("scheduleHide(kind)");
+        expect(userscriptSource).toContain("neoj-toast-logo");
     });
 
     it("keeps the metadata and runtime version in sync with the CLI", () => {
@@ -660,16 +667,8 @@ describe("bundled userscript", () => {
         expect(userscriptSource).toContain(`const VERSION = "${cliPackage.version}";`);
     });
 
-    it("renders the serve token into every served copy", () => {
-        const token = "0123456789abcdef0123456789abcdef";
-        const rendered = renderUserscriptSource(token);
-        expect(rendered).toContain(`const SERVE_TOKEN = "${token}";`);
-        expect(rendered).not.toContain(userscriptTokenPlaceholder);
-        expect(() => renderUserscriptSource("short")).toThrow("32 lowercase hexadecimal");
-    });
-
-    it("inlines the wordmark shown in the page panel", async () => {
-        // The panel cannot load a local file, so the wordmark is copied into the
+    it("inlines the wordmark shown in the toast", async () => {
+        // The toast cannot load a local file, so the wordmark is copied into the
         // script; keep the copy in step with the documentation asset.
         const logo = await Bun.file(
             join(process.cwd(), "docs", "src", "assets", "logo.svg"),
@@ -679,6 +678,14 @@ describe("bundled userscript", () => {
         for (const path of paths) {
             expect(userscriptSource).toContain(`d="${path}"`);
         }
+    });
+
+    it("renders the serve token into every served copy", () => {
+        const token = "0123456789abcdef0123456789abcdef";
+        const rendered = renderUserscriptSource(token);
+        expect(rendered).toContain(`const SERVE_TOKEN = "${token}";`);
+        expect(rendered).not.toContain(userscriptTokenPlaceholder);
+        expect(() => renderUserscriptSource("short")).toThrow("32 lowercase hexadecimal");
     });
 });
 

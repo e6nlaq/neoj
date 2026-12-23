@@ -51,8 +51,11 @@
     const SERVE_DOWNLOAD_PATH = "/v1/download";
     const DOWNLOAD_BUTTON_SETTING_KEY = "neoj.downloadButtonVisible";
     const DOWNLOAD_BUTTON_DEFAULT = true;
-    /** How long the panel stays after its status last changed. */
-    const PANEL_LIFETIME_MS = 20_000;
+    const UI_HOST_ID = "neoj-userscript-root";
+    /** How long a toast stays after its status last changed. */
+    const TOAST_LIFETIME_MS = 6_000;
+    const TOAST_ERROR_LIFETIME_MS = 10_000;
+    const TOAST_EXIT_MS = 160;
 
     // With userscript-manager grants, `window` is a sandbox wrapper. Page
     // globals such as `ace` and the real History object live on unsafeWindow.
@@ -61,12 +64,12 @@
     /**
      * The neoj wordmark from `docs/src/assets/logo.svg`.
      *
-     * The panel runs on a contest page, so it cannot load a local file without a
-     * userscript grant; the tiles are inlined instead.
+     * The toast runs on a contest page, so it cannot load a local file without
+     * a userscript grant; the tiles are inlined instead.
      */
     const LOGO_SVG = [
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 484 120" width="56" height="14" role="img" aria-label="neoj">',
-        '<g fill="#fff">',
+        '<g fill="currentColor">',
         '<path transform="translate(10 10)" d="M0 0H100V100H68V30H32V100H0Z"/>',
         '<path transform="translate(134 10)" d="M0 0H100V18H32V41H86V59H32V82H100V100H0Z"/>',
         '<path transform="translate(256 10)" d="M30 0H100V70L70 100H0V30Z"/>',
@@ -75,6 +78,343 @@
         "</g>",
         "</svg>",
     ].join("");
+
+    const ICONS = {
+        download:
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>',
+        loading:
+            '<svg class="neoj-spinner" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>',
+        success:
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>',
+        info: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
+        error: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg>',
+        close: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+    };
+
+    // shadcn/ui default design tokens, isolated inside a shadow root so host
+    // page styles cannot leak in and Tailwind-style resets never touch the page.
+    // Sizes use px, not rem: rem follows the host page's root font-size, which
+    // would make the same UI render at different sizes on different sites.
+    const UI_CSS = `
+:host {
+    all: initial;
+    position: fixed;
+    inset: 0;
+    z-index: 2147483646;
+    display: block;
+    pointer-events: none;
+    color-scheme: light;
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --primary: 222.2 47.4% 11.2%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96.1%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96.1%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96.1%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214.3 31.8% 91.4%;
+    --ring: 222.2 84% 4.9%;
+    --success: 142.1 76.2% 36.3%;
+    --radius: 8px;
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 14px;
+    line-height: 20px;
+    -webkit-font-smoothing: antialiased;
+}
+@media (prefers-color-scheme: dark) {
+    :host {
+        color-scheme: dark;
+        --background: 222.2 84% 4.9%;
+        --foreground: 210 40% 98%;
+        --card: 222.2 84% 4.9%;
+        --card-foreground: 210 40% 98%;
+        --primary: 210 40% 98%;
+        --primary-foreground: 222.2 47.4% 11.2%;
+        --secondary: 217.2 32.6% 17.5%;
+        --secondary-foreground: 210 40% 98%;
+        --muted: 217.2 32.6% 17.5%;
+        --muted-foreground: 215 20.2% 65.1%;
+        --accent: 217.2 32.6% 17.5%;
+        --accent-foreground: 210 40% 98%;
+        --destructive: 0 62.8% 30.6%;
+        --destructive-foreground: 210 40% 98%;
+        --border: 217.2 32.6% 17.5%;
+        --ring: 212.7 26.8% 83.9%;
+        --success: 142.1 70.6% 45.3%;
+    }
+}
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+.neoj-button {
+    pointer-events: auto;
+    position: fixed;
+    left: 16px;
+    bottom: 16px;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 16px;
+    border: 1px solid transparent;
+    border-radius: calc(var(--radius) - 2px);
+    background-color: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 150ms ease, box-shadow 150ms ease, color 150ms ease;
+}
+.neoj-button:hover {
+    background-color: hsl(var(--primary) / 0.9);
+}
+.neoj-button:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+}
+.neoj-button:disabled {
+    pointer-events: none;
+    opacity: 0.5;
+}
+.neoj-button-icon {
+    display: inline-flex;
+    width: 18px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+}
+.neoj-button-icon svg {
+    width: 18px;
+    height: 18px;
+}
+.neoj-button[data-loading="true"] .neoj-icon-download,
+.neoj-button:not([data-loading="true"]) .neoj-spinner {
+    display: none;
+}
+.neoj-spinner {
+    animation: neoj-spin 0.8s linear infinite;
+}
+.neoj-toast-viewport {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: min(380px, calc(100vw - 32px));
+    max-height: 100vh;
+    padding: 16px;
+    margin: 0;
+    list-style: none;
+    pointer-events: none;
+}
+.neoj-toast {
+    pointer-events: auto;
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    width: 100%;
+    padding: 16px;
+    padding-right: 40px;
+    border: 1px solid hsl(var(--border));
+    border-radius: var(--radius);
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+    font-family: inherit;
+    font-size: 14px;
+    line-height: 20px;
+    overflow-wrap: anywhere;
+}
+.neoj-toast[data-variant="destructive"] {
+    border-color: hsl(var(--destructive));
+    background-color: hsl(var(--destructive));
+    color: hsl(var(--destructive-foreground));
+}
+.neoj-toast[data-variant="destructive"] .neoj-toast-description {
+    color: hsl(var(--destructive-foreground) / 0.9);
+}
+.neoj-toast[data-state="open"] {
+    animation: neoj-toast-in 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.neoj-toast[data-state="closed"] {
+    animation: neoj-toast-out 150ms ease-in forwards;
+}
+.neoj-toast-icon {
+    display: flex;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    align-items: center;
+    justify-content: center;
+    margin-top: 2px;
+    color: hsl(var(--foreground));
+}
+.neoj-toast[data-kind="success"] .neoj-toast-icon {
+    color: hsl(var(--success));
+}
+.neoj-toast[data-variant="destructive"] .neoj-toast-icon {
+    color: hsl(var(--destructive-foreground));
+}
+.neoj-toast-icon svg {
+    width: 18px;
+    height: 18px;
+}
+.neoj-toast-content {
+    display: grid;
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 4px;
+    padding-right: 4px;
+}
+.neoj-toast-logo {
+    display: flex;
+    align-items: center;
+    min-height: 20px;
+    line-height: 0;
+    color: inherit;
+}
+.neoj-toast-logo svg {
+    display: block;
+    width: auto;
+    height: 16px;
+}
+.neoj-toast-description {
+    font-size: 14px;
+    line-height: 20px;
+    color: hsl(var(--muted-foreground));
+    white-space: pre-wrap;
+}
+.neoj-toast-action {
+    display: inline-flex;
+    flex: none;
+    height: 36px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 12px;
+    border: 1px solid hsl(var(--border));
+    border-radius: calc(var(--radius) - 2px);
+    background-color: transparent;
+    color: hsl(var(--foreground));
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    cursor: pointer;
+    transition: background-color 150ms ease;
+}
+.neoj-toast-action[hidden] {
+    display: none;
+}
+.neoj-toast-action:hover {
+    background-color: hsl(var(--secondary));
+}
+.neoj-toast-action:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+}
+.neoj-toast[data-variant="destructive"] .neoj-toast-action {
+    border-color: hsl(var(--destructive-foreground) / 0.35);
+    color: hsl(var(--destructive-foreground));
+}
+.neoj-toast[data-variant="destructive"] .neoj-toast-action:hover {
+    background-color: hsl(var(--destructive-foreground) / 0.1);
+}
+.neoj-toast-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--radius) - 2px);
+    background-color: transparent;
+    color: inherit;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 150ms ease, background-color 150ms ease;
+}
+.neoj-toast:hover .neoj-toast-close,
+.neoj-toast:focus-within .neoj-toast-close,
+.neoj-toast-close:focus-visible {
+    opacity: 0.8;
+}
+.neoj-toast-close:hover {
+    opacity: 1;
+    background-color: hsl(var(--accent));
+}
+.neoj-toast[data-variant="destructive"] .neoj-toast-close:hover {
+    background-color: hsl(var(--destructive-foreground) / 0.15);
+}
+.neoj-toast-close:focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 2px;
+    opacity: 1;
+}
+.neoj-toast-close svg {
+    width: 16px;
+    height: 16px;
+}
+@media (hover: none) {
+    .neoj-toast-close {
+        opacity: 0.7;
+    }
+}
+@keyframes neoj-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+@keyframes neoj-toast-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+@keyframes neoj-toast-out {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateX(16px);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .neoj-button,
+    .neoj-toast,
+    .neoj-toast-action,
+    .neoj-toast-close {
+        transition: none;
+        animation: none;
+    }
+}
+`;
 
     // One script serves every platform with a bridge; the host selects the
     // platform-scoped job and result endpoints and the page adapter below.
@@ -143,111 +483,197 @@
         };
     }
 
-    function createPanel() {
-        const panel = document.createElement("div");
-        panel.style.cssText = [
-            "position:fixed",
-            "right:16px",
-            "bottom:16px",
-            "z-index:2147483647",
-            "width:340px",
-            "min-height:76px",
-            "box-sizing:border-box",
-            "padding:10px 12px",
-            "border-radius:6px",
-            "background:#222",
-            "color:#fff",
-            "font:13px/1.5 system-ui,-apple-system,sans-serif",
-            "box-shadow:0 4px 16px rgba(0,0,0,.4)",
-            "white-space:pre-wrap",
-            "overflow-wrap:anywhere",
-        ].join(";");
+    let uiShadow;
+    let toastViewport;
+    let downloadButton;
+    let downloadButtonLabel;
 
+    function ensureUi() {
+        if (uiShadow !== undefined) {
+            return uiShadow;
+        }
+        if (document.body === null || typeof document.body.append !== "function") {
+            return undefined;
+        }
+        const host = document.createElement("div");
+        host.id = UI_HOST_ID;
+        document.body.append(host);
+        const shadow =
+            typeof host.attachShadow === "function" ? host.attachShadow({ mode: "open" }) : host;
+        let styled = false;
+        if (typeof CSSStyleSheet === "function") {
+            try {
+                const sheet = new CSSStyleSheet();
+                sheet.replaceSync(UI_CSS);
+                shadow.adoptedStyleSheets = [sheet];
+                styled = true;
+            } catch {
+                // Fall back to a <style> element where constructable sheets are unavailable.
+            }
+        }
+        if (!styled) {
+            const style = document.createElement("style");
+            style.textContent = UI_CSS;
+            shadow.append(style);
+        }
+        uiShadow = shadow;
+        return shadow;
+    }
+
+    function ensureToastViewport() {
+        if (toastViewport !== undefined) {
+            return toastViewport;
+        }
+        const shadow = ensureUi();
+        if (shadow === undefined) {
+            return undefined;
+        }
+        const viewport = document.createElement("div");
+        viewport.className = "neoj-toast-viewport";
+        viewport.setAttribute("role", "region");
+        viewport.setAttribute("aria-label", "neoj notifications");
+        shadow.append(viewport);
+        toastViewport = viewport;
+        return viewport;
+    }
+
+    function createToast() {
+        const viewport = ensureToastViewport();
+        const toast = document.createElement("div");
+        toast.className = "neoj-toast";
+        toast.setAttribute("data-state", "open");
+        toast.setAttribute("data-variant", "default");
+        toast.setAttribute("data-kind", "info");
+        toast.setAttribute("role", "status");
+        toast.setAttribute("aria-atomic", "true");
+
+        const icon = document.createElement("div");
+        icon.className = "neoj-toast-icon";
+        icon.innerHTML = ICONS.info;
+
+        const content = document.createElement("div");
+        content.className = "neoj-toast-content";
         const logo = document.createElement("div");
-        logo.style.cssText = "line-height:0;margin-bottom:6px";
+        logo.className = "neoj-toast-logo";
         logo.innerHTML = LOGO_SVG;
+        const description = document.createElement("div");
+        description.className = "neoj-toast-description";
+        content.append(logo, description);
 
-        const status = document.createElement("div");
-        const cancel = document.createElement("button");
-        cancel.type = "button";
-        cancel.textContent = "Cancel";
-        cancel.style.cssText =
-            "margin-top:8px;padding:2px 10px;font:inherit;color:#fff;background:#555;border:1px solid #777;border-radius:4px;cursor:pointer";
-        panel.append(logo, status, cancel);
-        document.body.append(panel);
+        const action = document.createElement("button");
+        action.type = "button";
+        action.className = "neoj-toast-action";
+        action.textContent = "Cancel";
+        action.hidden = true;
+
+        const close = document.createElement("button");
+        close.type = "button";
+        close.className = "neoj-toast-close";
+        close.setAttribute("aria-label", "Close");
+        close.innerHTML = ICONS.close;
+
+        toast.append(icon, content, action, close);
+        viewport?.append(toast);
 
         let hideTimer = 0;
-        const scheduleHide = () => {
+        let removeTimer = 0;
+
+        const clearTimers = () => {
             clearTimeout(hideTimer);
-            hideTimer = setTimeout(() => panel.remove(), PANEL_LIFETIME_MS);
+            clearTimeout(removeTimer);
         };
-        scheduleHide();
+
+        const dismiss = () => {
+            clearTimers();
+            toast.setAttribute("data-state", "closed");
+            removeTimer = setTimeout(() => toast.remove(), TOAST_EXIT_MS);
+        };
+
+        const scheduleHide = (kind) => {
+            clearTimeout(hideTimer);
+            const lifetime = kind === "error" ? TOAST_ERROR_LIFETIME_MS : TOAST_LIFETIME_MS;
+            hideTimer = setTimeout(dismiss, lifetime);
+        };
+
+        close.addEventListener("click", dismiss);
 
         return {
             /**
-             * Update the status. In-progress statuses pass `{ sticky: true }` so
-             * the panel (and its Cancel button) stays while waiting on Turnstile;
-             * only terminal states schedule the automatic removal.
+             * Update the toast status. In-progress statuses pass
+             * `{ sticky: true, kind: "loading" }` so the toast (and its Cancel
+             * action) stays while waiting on Turnstile; only terminal states
+             * schedule the automatic dismissal.
              */
             set(text, options = {}) {
-                // The logo labels the panel; the shared messages keep the
-                // `neoj: ` prefix for terminal output.
-                status.textContent = text.replace(/^neoj: /u, "");
-                clearTimeout(hideTimer);
+                const kind = options.kind ?? "info";
+                const variant = kind === "error" ? "destructive" : "default";
+                // Shared messages keep the `neoj: ` prefix for terminal output;
+                // the toast title already identifies neoj.
+                description.textContent = text.replace(/^neoj: /u, "");
+                icon.innerHTML = ICONS[kind] ?? ICONS.info;
+                toast.setAttribute("data-kind", kind);
+                toast.setAttribute("data-variant", variant);
+                toast.setAttribute("role", kind === "error" ? "alert" : "status");
+                toast.setAttribute("data-state", "open");
+                clearTimers();
                 if (options.sticky !== true) {
-                    scheduleHide();
+                    scheduleHide(kind);
                 }
             },
             hideCancel() {
-                cancel.remove();
+                action.hidden = true;
             },
             onCancel(handler) {
-                cancel.addEventListener("click", handler);
+                action.hidden = false;
+                action.addEventListener("click", handler);
             },
             remove() {
-                clearTimeout(hideTimer);
-                panel.remove();
+                clearTimers();
+                toast.remove();
             },
         };
     }
 
     function createDownloadButton() {
+        const shadow = ensureUi();
+        if (shadow === undefined) {
+            return undefined;
+        }
         const button = document.createElement("button");
         button.type = "button";
         button.id = "neoj-download-button";
-        button.textContent = "Download with neoj";
+        button.className = "neoj-button";
         button.title = "Download with neoj";
-        button.style.cssText = [
-            "position:fixed",
-            "left:16px",
-            "bottom:16px",
-            "z-index:2147483646",
-            "padding:8px 12px",
-            "border-radius:6px",
-            "border:1px solid #777",
-            "background:#222",
-            "color:#fff",
-            "font:13px/1.2 system-ui,-apple-system,sans-serif",
-            "cursor:pointer",
-            "box-shadow:0 4px 16px rgba(0,0,0,.3)",
-        ].join(";");
-        document.body.append(button);
+        button.setAttribute("data-loading", "false");
+
+        const icon = document.createElement("span");
+        icon.className = "neoj-button-icon";
+        icon.innerHTML = `${ICONS.download}${ICONS.loading}`;
+        const label = document.createElement("span");
+        label.className = "neoj-button-label";
+        label.textContent = "Download with neoj";
+
+        button.append(icon, label);
+        shadow.append(button);
+        downloadButtonLabel = label;
         return button;
     }
 
     let downloadInProgress = false;
 
     function currentDownloadButton() {
-        const button = document.getElementById("neoj-download-button");
-        return button instanceof HTMLButtonElement ? button : undefined;
+        return downloadButton;
     }
 
     function setDownloadButtonBusy(button, busy) {
-        if (!(button instanceof HTMLButtonElement)) {
+        if (button === undefined) {
             return;
         }
         button.disabled = busy;
-        button.textContent = busy ? "Downloading..." : "Download with neoj";
+        button.setAttribute("data-loading", busy ? "true" : "false");
+        if (downloadButtonLabel !== undefined) {
+            downloadButtonLabel.textContent = busy ? "Downloading..." : "Download with neoj";
+        }
     }
 
     async function downloadCurrentProblem() {
@@ -255,16 +681,19 @@
             return;
         }
         if (!isProblemPage()) {
-            const panel = createPanel();
+            const panel = createToast();
             panel.hideCancel();
             panel.set("neoj: Open a supported problem page first.");
             return;
         }
         downloadInProgress = true;
         setDownloadButtonBusy(currentDownloadButton(), true);
-        const panel = createPanel();
+        const panel = createToast();
         panel.hideCancel();
-        panel.set("neoj: Sending the problem to neoj serve...", { sticky: true });
+        panel.set("neoj: Sending the problem to neoj serve...", {
+            sticky: true,
+            kind: "loading",
+        });
 
         try {
             let response;
@@ -317,15 +746,15 @@
                     ? payload.sampleCount
                     : 0;
             const label = title === "" ? "" : `: ${title}`;
-            panel.set(`neoj: Downloaded ${sampleCount} sample(s)${label}`);
+            panel.set(`neoj: Downloaded ${sampleCount} sample(s)${label}`, { kind: "success" });
         } catch (error) {
             if (error instanceof OutdatedUserscriptError) {
-                panel.set(error.message);
+                panel.set(error.message, { kind: "error" });
                 location.assign(error.installUrl);
                 return;
             }
             const message = error instanceof Error ? error.message : String(error);
-            panel.set(message);
+            panel.set(message, { kind: "error" });
         } finally {
             downloadInProgress = false;
             setDownloadButtonBusy(currentDownloadButton(), false);
@@ -405,20 +834,27 @@
     }
 
     function setupDownloadButton() {
-        const existing = document.getElementById("neoj-download-button");
         if (!isProblemPage()) {
-            existing?.remove();
+            downloadButton?.remove();
+            downloadButton = undefined;
+            downloadButtonLabel = undefined;
             return;
         }
         if (!downloadButtonSettingLoaded || !downloadButtonVisible) {
-            existing?.remove();
+            downloadButton?.remove();
+            downloadButton = undefined;
+            downloadButtonLabel = undefined;
             return;
         }
-        if (existing !== null || document.body === null) {
+        if (downloadButton !== undefined || document.body === null) {
             return;
         }
 
         const button = createDownloadButton();
+        if (button === undefined) {
+            return;
+        }
+        downloadButton = button;
         button.addEventListener("click", () => {
             void downloadCurrentProblem();
         });
@@ -781,7 +1217,7 @@
             return;
         }
 
-        const panel = createPanel();
+        const panel = createToast();
         let cancelled = false;
         let nonce = "";
         let cancelReported = false;
@@ -799,10 +1235,10 @@
             });
         };
 
-        panel.set("neoj: Reading the submission job...", { sticky: true });
+        panel.set("neoj: Reading the submission job...", { sticky: true, kind: "loading" });
         panel.onCancel(() => {
             cancelled = true;
-            panel.set("neoj: Cancelled.");
+            panel.set("neoj: Cancelled.", { kind: "info" });
             panel.hideCancel();
             // Before the job arrives there is no nonce to report yet; the
             // check after requestJob sends the cancellation instead.
@@ -830,19 +1266,25 @@
                 );
             }
 
-            panel.set("neoj: Setting the language and source...", { sticky: true });
+            panel.set("neoj: Setting the language and source...", {
+                sticky: true,
+                kind: "loading",
+            });
             if (platform === "codeforces") {
                 selectProblemIndex(job.problemIndex);
             }
             selectLanguage(platform, job.languageId);
             writeSource(platform, job.source);
 
-            panel.set("neoj: Waiting for the Turnstile challenge...", { sticky: true });
+            panel.set("neoj: Waiting for the Turnstile challenge...", {
+                sticky: true,
+                kind: "loading",
+            });
             let state = await waitForTurnstile(TURNSTILE_FIRST_WAIT_MS, () => cancelled);
             if (state === "timeout") {
                 panel.set(
                     "neoj: Complete the Turnstile challenge in the browser. The form is submitted automatically when it finishes.",
-                    { sticky: true },
+                    { sticky: true, kind: "loading" },
                 );
                 void report(port, platform, token, {
                     nonce,
@@ -870,7 +1312,7 @@
                 reportCancelled();
                 return;
             }
-            panel.set("neoj: Submitting...", { sticky: true });
+            panel.set("neoj: Submitting...", { sticky: true, kind: "loading" });
             // Once the POST is sent the browser cannot know whether it created a
             // submission, so hide Cancel instead of reporting a failed attempt
             // that could lead the user to submit twice.
@@ -901,7 +1343,7 @@
                 throw new Error(await rejectionMessage(platform, response));
             }
 
-            panel.set("neoj: Submitted.");
+            panel.set("neoj: Submitted.", { kind: "success" });
             panel.hideCancel();
             await report(port, platform, token, {
                 nonce,
@@ -915,13 +1357,13 @@
                 // Tampermonkey shows its install/update screen for a `.user.js`
                 // URL, which is exactly what `neoj userscript install` opens.
                 panel.hideCancel();
-                panel.set(error.message);
+                panel.set(error.message, { kind: "error" });
                 location.assign(error.installUrl);
                 return;
             }
             panel.hideCancel();
             const message = error instanceof Error ? error.message : String(error);
-            panel.set(message);
+            panel.set(message, { kind: "error" });
             if (nonce !== "" && !cancelReported) {
                 cancelReported = true;
                 void report(port, platform, token, { nonce, status: "failed", message });
