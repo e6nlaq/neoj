@@ -30,5 +30,27 @@ export function parseUserscriptVersion(source: string): string {
  */
 export const userscriptVersion = parseUserscriptVersion(userscriptSource);
 
-/** The userscript source served by `neoj userscript install`. */
+/** Placeholder replaced with the saved token before serving the script. */
+export const userscriptTokenPlaceholder = "__NEOJ_SERVE_TOKEN__";
+const serveTokenPattern = /^[0-9a-f]{32}$/u;
+
+/**
+ * Fill the persistent-server token into the userscript source.
+ *
+ * The checked-in script keeps a placeholder so the token stays out of the
+ * repository; every served copy carries the user's saved token.
+ */
+export function renderUserscriptSource(token: string): string {
+    if (!serveTokenPattern.test(token)) {
+        throw new Error("The neoj serve token must be 32 lowercase hexadecimal characters.");
+    }
+    const quotedPlaceholder = `"${userscriptTokenPlaceholder}"`;
+    if (!userscriptSource.includes(quotedPlaceholder)) {
+        throw new Error("The userscript does not declare the neoj serve token placeholder.");
+    }
+
+    return userscriptSource.replaceAll(quotedPlaceholder, `"${token}"`);
+}
+
+/** The checked-in userscript source, with the token placeholder left in place. */
 export { userscriptSource };

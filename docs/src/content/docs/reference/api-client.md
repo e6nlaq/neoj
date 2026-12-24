@@ -225,19 +225,20 @@ caller can poll to confirm a browser submission.
 
 ### AtCoder helpers
 
-| Function                                        | Description                                                                  |
-| ----------------------------------------------- | ---------------------------------------------------------------------------- |
-| `parseAtCoderContestUrl(value)`                 | Validates `/contests/<id>` or `/contests/<id>/tasks`; returns `{ id, url }`. |
-| `parseAtCoderContestPage(html, contestId)`      | Parses a tasks page into `ContestInfo`.                                      |
-| `parseAtCoderProblemUrl(value)`                 | Validates `/contests/<contestId>/tasks/<taskId>` and returns the URL.        |
-| `parseAtCoderTask(value)`                       | Returns `{ contestId, taskId }` for a task URL.                              |
-| `normalizeRevelSession(value)`                  | Removes an optional `REVEL_SESSION=` prefix and validates the value.         |
-| `parseAtCoderUsername(html)`                    | Reads the account name from a page; `undefined` when unreadable.             |
-| `buildAtCoderContestUrl(value)`                 | The contest page of a task URL.                                              |
-| `buildAtCoderSubmissionsUrl(value)`             | Your submissions for the task.                                               |
-| `buildAtCoderSubmitUrl(value)`                  | The submission form with `taskScreenName` preselected.                       |
-| `parseAtCoderSubmitPage(html, submitUrl, task)` | Parses a submission form into `AtCoderSubmitPage`.                           |
-| `parseAtCoderLatestSubmission(html, contestId)` | Reads the newest submission ID from a submissions page.                      |
+| Function                                        | Description                                                                   |
+| ----------------------------------------------- | ----------------------------------------------------------------------------- |
+| `parseAtCoderContestUrl(value)`                 | Validates `/contests/<id>` or `/contests/<id>/tasks`; returns `{ id, url }`.  |
+| `parseAtCoderContestPage(html, contestId)`      | Parses a tasks page into `ContestInfo`.                                       |
+| `parseAtCoderProblemUrl(value)`                 | Validates `/contests/<contestId>/tasks/<taskId>` and returns the URL.         |
+| `parseAtCoderProblem(html, url)`                | Parses a problem page into `AtCoderProblem` (title, samples, contest window). |
+| `parseAtCoderTask(value)`                       | Returns `{ contestId, taskId }` for a task URL.                               |
+| `normalizeRevelSession(value)`                  | Removes an optional `REVEL_SESSION=` prefix and validates the value.          |
+| `parseAtCoderUsername(html)`                    | Reads the account name from a page; `undefined` when unreadable.              |
+| `buildAtCoderContestUrl(value)`                 | The contest page of a task URL.                                               |
+| `buildAtCoderSubmissionsUrl(value)`             | Your submissions for the task.                                                |
+| `buildAtCoderSubmitUrl(value)`                  | The submission form with `taskScreenName` preselected.                        |
+| `parseAtCoderSubmitPage(html, submitUrl, task)` | Parses a submission form into `AtCoderSubmitPage`.                            |
+| `parseAtCoderLatestSubmission(html, contestId)` | Reads the newest submission ID from a submissions page.                       |
 
 `login()` uses a redirect from `/settings` to `/login` as the signed-out signal.
 A page that renders a sign-in form with HTTP 200 would not be detected; the
@@ -343,6 +344,7 @@ should be treated like a password; the package accepts either as the
 | `parseYukicoderContestUrl(value)`     | Validates `/contests/<numericId>`; returns `{ id, url }`.                        |
 | `parseYukicoderContestPage(html, id)` | Parses a contest page into `ContestInfo`.                                        |
 | `parseYukicoderProblemUrl(value)`     | Validates a `/problems/no/<n>` or `/problems/<id>` URL.                          |
+| `parseYukicoderProblem(html, url)`    | Parses a problem page into `YukicoderProblem` (title and samples).               |
 | `parseYukicoderProblemRoute(value)`   | Returns `{ kind: "no" \| "id", number }`.                                        |
 | `normalizeYukicoderCredential(value)` | Removes an optional `Bearer ` prefix and rejects header-unsafe values.           |
 | `buildYukicoderSubmissionsUrl(value)` | Your submissions for the problem.                                                |

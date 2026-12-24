@@ -184,19 +184,20 @@ AtCoder はコンテスト期間外に Turnstile ウィジェットを表示す�
 
 ### AtCoder ヘルパー関数
 
-| 関数                                            | 説明                                                                           |
-| ----------------------------------------------- | ------------------------------------------------------------------------------ |
-| `parseAtCoderContestUrl(value)`                 | `/contests/<id>` または `/contests/<id>/tasks` を検証し `{ id, url }` を返す。 |
-| `parseAtCoderContestPage(html, contestId)`      | 問題一覧ページを `ContestInfo` にパース。                                      |
-| `parseAtCoderProblemUrl(value)`                 | `/contests/<contestId>/tasks/<taskId>` を検証し URL を返す。                   |
-| `parseAtCoderTask(value)`                       | 問題 URL から `{ contestId, taskId }` を返す。                                 |
-| `normalizeRevelSession(value)`                  | 任意の `REVEL_SESSION=` 接頭辞を取り除き値を検証。                             |
-| `parseAtCoderUsername(html)`                    | ページからアカウント名を読み取る（読めない場合は `undefined`）。               |
-| `buildAtCoderContestUrl(value)`                 | 問題 URL に対応するコンテストページ URL。                                      |
-| `buildAtCoderSubmissionsUrl(value)`             | その問題に対する自分の提出一覧 URL。                                           |
-| `buildAtCoderSubmitUrl(value)`                  | `taskScreenName` 選択済みの提出フォーム URL。                                  |
-| `parseAtCoderSubmitPage(html, submitUrl, task)` | 提出フォーム HTML を `AtCoderSubmitPage` にパース。                            |
-| `parseAtCoderLatestSubmission(html, contestId)` | 提出一覧ページから最新の提出 ID を読み取る。                                   |
+| 関数                                            | 説明                                                                                |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `parseAtCoderContestUrl(value)`                 | `/contests/<id>` または `/contests/<id>/tasks` を検証し `{ id, url }` を返す。      |
+| `parseAtCoderContestPage(html, contestId)`      | 問題一覧ページを `ContestInfo` にパース。                                           |
+| `parseAtCoderProblemUrl(value)`                 | `/contests/<contestId>/tasks/<taskId>` を検証し URL を返す。                        |
+| `parseAtCoderProblem(html, url)`                | 問題ページ HTML を `AtCoderProblem`（タイトル、サンプル、コンテスト期間）にパース。 |
+| `parseAtCoderTask(value)`                       | 問題 URL から `{ contestId, taskId }` を返す。                                      |
+| `normalizeRevelSession(value)`                  | 任意の `REVEL_SESSION=` 接頭辞を取り除き値を検証。                                  |
+| `parseAtCoderUsername(html)`                    | ページからアカウント名を読み取る（読めない場合は `undefined`）。                    |
+| `buildAtCoderContestUrl(value)`                 | 問題 URL に対応するコンテストページ URL。                                           |
+| `buildAtCoderSubmissionsUrl(value)`             | その問題に対する自分の提出一覧 URL。                                                |
+| `buildAtCoderSubmitUrl(value)`                  | `taskScreenName` 選択済みの提出フォーム URL。                                       |
+| `parseAtCoderSubmitPage(html, submitUrl, task)` | 提出フォーム HTML を `AtCoderSubmitPage` にパース。                                 |
+| `parseAtCoderLatestSubmission(html, contestId)` | 提出一覧ページから最新の提出 ID を読み取る。                                        |
 
 `login()` は `/settings` から `/login` へのリダイレクトを未ログイン判定のシグナルとして使用します。HTTP 200 でサインインフォームを描画するページは検出されず、その場合 `username` は `undefined` のままになります。
 
@@ -280,6 +281,7 @@ const result = await client.submit(problemUrl, token.accessToken, "1", source);
 | `parseYukicoderContestUrl(value)`     | `/contests/<numericId>` を検証し `{ id, url }` を返す。                         |
 | `parseYukicoderContestPage(html, id)` | コンテストページを `ContestInfo` にパース。                                     |
 | `parseYukicoderProblemUrl(value)`     | `/problems/no/<n>` または `/problems/<id>` URL を検証。                         |
+| `parseYukicoderProblem(html, url)`    | 問題ページ HTML を `YukicoderProblem`（タイトルとサンプル）にパース。           |
 | `parseYukicoderProblemRoute(value)`   | `{ kind: "no" \| "id", number }` を返す。                                       |
 | `normalizeYukicoderCredential(value)` | 任意の `Bearer ` 接頭辞を取り除き、ヘッダーに不正な値を拒否。                   |
 | `buildYukicoderSubmissionsUrl(value)` | その問題に対する自分の提出一覧 URL。                                            |

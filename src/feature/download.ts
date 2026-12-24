@@ -147,12 +147,28 @@ export interface DownloadProblemOptions {
     contestUrl?: string;
     /** The contest name recorded with `contestUrl`; omitted when unknown. */
     contestName?: string;
+    /**
+     * Problem page HTML already loaded in a browser. HTML-based platforms
+     * parse it instead of making another HTTP request; API-based platforms
+     * still fetch from their API.
+     */
+    problemHtml?: string;
+    /** Project directory to modify; defaults to the current initialized project. */
+    projectRoot?: string;
+}
+
+/** The problem written by `downloadProblem`, for callers that display it. */
+export interface DownloadProblemResult {
+    key: ProblemKey;
+    title: string;
+    count: number;
+    directory: string;
 }
 
 export async function downloadProblem(
     url: string,
     options: DownloadProblemOptions = {},
-): Promise<void> {
+): Promise<DownloadProblemResult | undefined> {
     if (url === blankProblemArgument) {
         await createBlankWorkspace(
             parseBlankWorkspaceArgument(`${blankPlatformName}/${blankWorkspaceDefaultId}`),
@@ -166,23 +182,35 @@ export async function downloadProblem(
 
     const stderr = options.stderr ?? process.stderr;
     const source = findProblemSource(url);
-    const projectRoot = await requireInitializedProject(process.cwd());
-    const config = await loadConfig();
+    const projectRoot = options.projectRoot ?? (await requireInitializedProject(process.cwd()));
+    const config = await loadConfig(projectRoot);
 
     // Reject unsafe or overlapping destinations before the network request or
     // any file replacement.
     const projectDirectories = await resolveConfiguredDirectories(projectRoot, config);
 
     const previous = await readProblemMetadata(projectRoot);
+    const problemHtml = options.problemHtml;
     const fetched = await withSpinner(
-        { text: `Downloading the problem from ${source.displayName}…`, stream: stderr },
+        {
+            text:
+                problemHtml === undefined
+                    ? `Downloading the problem from ${source.displayName}…`
+                    : `Importing the problem from ${source.displayName}…`,
+            stream: stderr,
+        },
         () =>
             fetchSamples(
                 url,
                 projectRoot,
                 config.testcase,
                 {
-                    getProblem: (problemUrl) => source.fetchProblem(problemUrl),
+                    getProblem: async (problemUrl) => {
+                        if (problemHtml !== undefined && source.parseProblemHtml !== undefined) {
+                            return source.parseProblemHtml(problemUrl, problemHtml);
+                        }
+                        return source.fetchProblem(problemUrl);
+                    },
                 },
                 config.source.folder,
             ),
@@ -272,9 +300,15 @@ export async function downloadProblem(
         await snapshot.dispose();
     }
 
+    const summary: DownloadProblemResult = {
+        key: currentKey,
+        title: result.problem.title,
+        count: result.count,
+        directory: result.directory,
+    };
     if (result.count === 0) {
         consola.info(`No samples found. Recreated "${result.directory}" as an empty directory.`);
-        return;
+        return summary;
     }
 
     if (config.download.show_sample) {
@@ -288,6 +322,7 @@ export async function downloadProblem(
     }
 
     consola.success(`Downloaded ${result.count} sample(s) to "${result.directory}".`);
+    return summary;
 }
 
 /**

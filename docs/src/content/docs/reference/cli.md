@@ -23,7 +23,8 @@ description: "Every command, alias, option, and argument in the neoj CLI."
 | `neoj run [source] [args...]` (alias: `neoj r`)            | Build the solution and run it without tests, forwarding `args`.                                                                                 |
 | `neoj submit [source]` (aliases: `neoj s`, `neoj submits`) | Submit the solution, or copy it to the clipboard in a blank workspace.                                                                          |
 | `neoj languages [platform]` (alias: `neoj langs`)          | List the language IDs a platform accepts.                                                                                                       |
-| `neoj userscript [install\|print]`                         | Install the browser userscript that submits through neoj, or print it.                                                                          |
+| `neoj userscript [install\|print]`                         | Install the browser userscript that submits and downloads through neoj, or print it.                                                            |
+| `neoj serve`                                               | Serve browser problem downloads from the installed userscript into the current project.                                                         |
 | `neoj prune [--dry-run]`                                   | Remove every cached build under `.neoj/build/`.                                                                                                 |
 | `neoj completions <shell>` (alias: `neoj completion`)      | Print a completion script for bash, zsh, fish, or PowerShell.                                                                                   |
 
@@ -591,9 +592,28 @@ See [Submit a solution](../../workflow/submit-a-solution/) for how the IDs are u
 `neoj userscript install` starts a loopback-only HTTP server, opens the served
 `.user.js` URL in your browser, and prints the `[submit]` snippet that enables
 the bridge without editing `neoj.toml`; `--no-open` prints the URL instead.
-`neoj userscript print` writes the script to standard output. See
-[Browser userscript](../../workflow/userscript/) for installation,
+`neoj userscript print` writes the script to standard output. Both embed the
+saved `neoj serve` token, so reinstall or print again after that token changes.
+See [Browser userscript](../../workflow/userscript/) for installation,
 versioning, and troubleshooting.
+
+### `serve`
+
+Starts a loopback-only HTTP server on `127.0.0.1:38421`, bound to the nearest
+initialized project, and keeps running until Ctrl-C. The installed userscript
+posts the URL and HTML of the open problem page when you click **Download with
+neoj** on a supported problem page. The server validates the `Host` header, the
+platform origin, the
+shared bearer token stored in the neoj data directory, the userscript version,
+and the request size before running the same download workflow as
+`neoj download`.
+
+Only one server can use the port. Starting `neoj serve` while another instance
+is running fails with a message naming the active project. The served script is
+also available at `/v1/userscript.user.js`, which an outdated userscript opens
+when it needs an update. See
+[Download from the browser](../../workflow/download-a-problem/#download-from-the-browser)
+and [Browser userscript](../../workflow/userscript/#download-a-problem-from-the-browser).
 
 ### `prune`
 
@@ -629,14 +649,15 @@ examples. PowerShell completion requires `pwsh` 7.2 or later.
 
 ## Files
 
-| Path                 | Description                                                                                                                                                                                                                                                                                                                                                                         |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `<testcase.folder>/` | Sample and handmade inputs and outputs; `test/` by default.                                                                                                                                                                                                                                                                                                                         |
-| `.neoj/build/`       | Compiled programs, one directory per cache key when `test.cache` is enabled; shared by `test` and `run`. Delete with `neoj prune`.                                                                                                                                                                                                                                                  |
-| `.neoj/problem.json` | URL and title of the last successful download. AtCoder also stores its contest window; yukicoder stores no contest window. A download made with `neoj contest` records the contest URL and name, and `neoj pwd` fills in a missing title or contest name. `neoj d blank` records `blank/default` without a URL, while `neoj d blank/<id>` stores the given blank key without a URL. |
-| `.neoj/stash/`       | Per-problem snapshots of the files matched by `stash.include`.                                                                                                                                                                                                                                                                                                                      |
-| `neoj.toml`          | Project configuration.                                                                                                                                                                                                                                                                                                                                                              |
-| `~/.neoj.toml`       | Global configuration.                                                                                                                                                                                                                                                                                                                                                               |
+| Path                        | Description                                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `<testcase.folder>/`        | Sample and handmade inputs and outputs; `test/` by default.                                                                                                                                                                                                                                                                                                                         |
+| `.neoj/build/`              | Compiled programs, one directory per cache key when `test.cache` is enabled; shared by `test` and `run`. Delete with `neoj prune`.                                                                                                                                                                                                                                                  |
+| `.neoj/problem.json`        | URL and title of the last successful download. AtCoder also stores its contest window; yukicoder stores no contest window. A download made with `neoj contest` records the contest URL and name, and `neoj pwd` fills in a missing title or contest name. `neoj d blank` records `blank/default` without a URL, while `neoj d blank/<id>` stores the given blank key without a URL. |
+| `.neoj/stash/`              | Per-problem snapshots of the files matched by `stash.include`.                                                                                                                                                                                                                                                                                                                      |
+| `neoj.toml`                 | Project configuration.                                                                                                                                                                                                                                                                                                                                                              |
+| `~/.neoj.toml`              | Global configuration.                                                                                                                                                                                                                                                                                                                                                               |
+| OS data dir (`serve-token`) | Shared bearer token for `neoj serve`, stored with owner-only permissions. Delete it to rotate the token, then run `neoj userscript install` again.                                                                                                                                                                                                                                  |
 
 `neoj` does not download or update `neoj.toml`; it only reads it. See the
 [configuration reference](../configuration/) for keys and defaults.

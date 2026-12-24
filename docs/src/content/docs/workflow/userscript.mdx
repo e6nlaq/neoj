@@ -1,14 +1,15 @@
 ---
 title: "Browser userscript"
-description: "Submit source code through a userscript when the CLI cannot use the browser form."
+description: "Submit source code and download problem pages from the browser through a userscript."
 ---
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
 The browser userscript connects your browser to the neoj CLI. It hands the
 prepared submission to the browser form, waits for the browser to finish sign-in
-or verification, and then submits the form. The script communicates with neoj
-only through the loopback server.
+or verification, and then submits the form. It can also send the problem page
+open in your browser to `neoj serve` for one-click downloading. The script
+communicates with neoj only through loopback servers.
 
 AtCoder keeps its submission form behind Cloudflare Turnstile outside a contest
 window, and Codeforces redirects every automated POST to `/`. With the
@@ -16,8 +17,9 @@ userscript, you complete the Turnstile challenge once in your browser, and the
 script submits the normal form once. neoj never solves, reuses, or bypasses
 Turnstile.
 
-One script serves both AtCoder and Codeforces. It selects its endpoints and the
-form fields from the page's host.
+One script serves both AtCoder and Codeforces for submission, selects its
+endpoints and form fields from the page's host, and adds the download button to
+problem pages on every supported platform.
 
 ## Install the userscript
 
@@ -47,6 +49,57 @@ run `neoj userscript install` again. If you forget, the older script is rejected
 submission starts: it opens the same install page in the browser, and the command stops.
 
 </Aside>
+
+## Download a problem from the browser
+
+```console
+neoj serve
+```
+
+Run `neoj serve` in a project and leave it running. On an AtCoder, Codeforces,
+yukicoder, AOJ, MOFE, or ShareOJ problem page, click **Download with neoj**, or
+choose **neoj: Download this problem** from your userscript manager's menu. The
+button is not added inside text inputs or editable regions. On single-page sites
+such as MOFE, ShareOJ, and AOJ v2, the script follows in-page navigation, so the
+button also appears when you open a problem without a reload. The script sends the current URL and page HTML to
+`http://127.0.0.1:38421/v1/download` and shows progress, the downloaded title
+and sample count, or the error in its toast. The `neoj serve` terminal also
+logs each request.
+
+To hide or show the button, open your userscript manager's menu and choose
+**neoj: Show/hide download button**. Hiding the button does not disable
+**neoj: Download this problem**. The setting is shared by every supported site
+and is stored by the userscript manager. The change applies immediately to the
+current tab; other open tabs pick it up on their next page load or in-page
+navigation.
+
+The server runs the same workflow as `neoj download` — automatic stash,
+template, sample files, `.neoj/problem.json`, and rollback on failure — into the
+project where `neoj serve` was started. AtCoder, Codeforces, yukicoder, and AOJ
+parse the posted HTML (AOJ v2 pages still fetch the v1 statement for samples);
+MOFE and ShareOJ fetch samples from their official APIs with any saved CLI
+session.
+
+One server serves one project on the fixed loopback port. Starting `neoj serve`
+in another project while one is running fails and names the active project.
+Press Ctrl-C to stop the server.
+
+<Aside type="caution">
+
+The loopback server validates the `Host` header, allows only the supported
+platform origins, requires a bearer token, checks the userscript version, and
+limits request size. The token is stored in a private `serve-token` file in the
+neoj data directory with owner-only permissions and is embedded in the script
+when you install or print it. Running `neoj userscript install` again after
+deleting the token file updates the token in the installed script. Keep a
+printed script private; treat it like a credential.
+
+</Aside>
+
+If the toast says it could not connect, start `neoj serve` in the project and
+try again. If it says the token does not match, run `neoj userscript install`
+again. When an outdated script is rejected, the toast opens the install page
+served by `neoj serve`; approve the update and try again.
 
 ## Enable the bridge
 
@@ -101,7 +154,7 @@ The browser must be logged in to the target platform. This browser login is a se
   `neoj userscript install` yourself.
 - **AtCoder rejects the submission.** AtCoder shows the submission form again
   with the reason, for example when submissions follow each other too closely.
-  The script prints that reason in the panel and in the command's error. Wait a
+  The script prints that reason in the toast and in the command's error. Wait a
   moment and run `neoj submit` again. A bare "an error occurred" means the
   Turnstile token was missing or no longer valid, which usually clears on the
   next run.
@@ -116,6 +169,11 @@ The browser must be logged in to the target platform. This browser login is a se
 - **The submission failed.** With `fallback = "userscript-clip"`, the command
   copies the source and exits with `1`. With `"userscript"` it exits with `1`
   without copying.
+- **The download button cannot connect.** Start `neoj serve` in the project, or
+  check that it is still running. If the toast reports a token mismatch, run
+  `neoj userscript install` again. Problem page parsing errors appear in the
+  toast and in the `neoj serve` terminal; the existing test cases are left
+  untouched.
 
 ## Print or host the script yourself
 
@@ -126,5 +184,7 @@ neoj userscript print > neoj.user.js
 ```
 
 You can keep that file, commit it to a dotfiles repository, or serve it from
-your own host and install it from there. The script still talks only to the
-loopback server the CLI starts for each submission.
+your own host and install it from there. The printed script includes the saved
+`neoj serve` token, so generate it again after changing that token. The script
+still talks only to loopback servers: the short-lived one the CLI starts for
+each submission and `neoj serve` for browser downloads.

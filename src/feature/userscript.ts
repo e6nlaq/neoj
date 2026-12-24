@@ -1,8 +1,9 @@
 import { Command } from "@commander-js/extra-typings";
 import { consola } from "consola";
 
+import { getServeToken } from "@/lib/serve/token";
 import { createBridgeServer } from "@/lib/submit-bridge/server";
-import { userscriptServeGraceMs, userscriptSource } from "@/lib/submit-bridge/userscript";
+import { renderUserscriptSource, userscriptServeGraceMs } from "@/lib/submit-bridge/userscript";
 import { openInBrowser } from "@/lib/util/browser";
 
 const installTimeoutMs = 60_000;
@@ -17,6 +18,8 @@ export interface InstallUserscriptOptions {
     warn?: (message: string) => void;
     /** Replace the install server in tests. */
     createServer?: typeof createBridgeServer;
+    /** Replace the token store in tests. */
+    getToken?: () => Promise<string>;
 }
 
 /** Serve the userscript for a browser userscript manager to install. */
@@ -31,7 +34,9 @@ export async function installUserscript(options: InstallUserscriptOptions = {}):
                 timer.unref?.();
             }));
     const createServer = options.createServer ?? createBridgeServer;
-    const server = createServer({ script: userscriptSource });
+    const token = await (options.getToken ?? getServeToken)();
+    const script = renderUserscriptSource(token);
+    const server = createServer({ script });
 
     try {
         info(`Serving the neoj userscript at ${server.userscriptUrl}`);
@@ -64,6 +69,7 @@ export async function installUserscript(options: InstallUserscriptOptions = {}):
                 "Install the script in your userscript manager, then enable the browser bridge:",
                 "  [submit]",
                 '  fallback = "userscript-clip"',
+                'Run "neoj serve" in your project to download problem pages with the "Download with neoj" button.',
             ].join("\n"),
         );
         return true;
@@ -73,8 +79,11 @@ export async function installUserscript(options: InstallUserscriptOptions = {}):
 }
 
 /** Print the userscript so it can be piped into a file. */
-export function writeUserscript(stdout: { write(chunk: string): unknown } = process.stdout): void {
-    stdout.write(userscriptSource);
+export async function writeUserscript(
+    stdout: { write(chunk: string): unknown } = process.stdout,
+    getToken: () => Promise<string> = getServeToken,
+): Promise<void> {
+    stdout.write(renderUserscriptSource(await getToken()));
 }
 
 export function createUserscriptCommand(): Command {
@@ -100,9 +109,16 @@ export function createUserscriptCommand(): Command {
     );
 
     command.addCommand(
-        new Command("print").description("Print the userscript to standard output").action(() => {
-            writeUserscript();
-        }),
+        new Command("print")
+            .description("Print the userscript to standard output")
+            .action(async () => {
+                try {
+                    await writeUserscript();
+                } catch (error) {
+                    consola.error(error instanceof Error ? error.message : String(error));
+                    process.exitCode = 1;
+                }
+            }),
     );
 
     return command;

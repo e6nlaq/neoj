@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { AtCoderTurnstileError } from "@neoj/api/atcoder";
 
 import { installUserscript } from "@/feature/userscript";
+import { servePort } from "@/lib/serve/protocol";
 import { runBridgeSubmission } from "@/lib/submit-bridge/bridge";
 import {
     appendBridgeFragment,
@@ -19,11 +20,14 @@ import {
 } from "@/lib/submit-bridge/protocol";
 import { createBridgeServer, isAllowedBridgeHost } from "@/lib/submit-bridge/server";
 import {
+    renderUserscriptSource,
     userscriptServeGraceMs,
     userscriptSource,
+    userscriptTokenPlaceholder,
     userscriptVersion,
 } from "@/lib/submit-bridge/userscript";
 
+import "./helpers/mock-auth-paths";
 import cliPackage from "../package.json";
 
 const submitUrl = "https://atcoder.jp/contests/abc001/submit?taskScreenName=abc001_1";
@@ -513,6 +517,7 @@ describe("installUserscript", () => {
     it("prints the served URL and the configuration snippet", async () => {
         const messages: string[] = [];
         const delays: number[] = [];
+        const token = "b".repeat(32);
         const completed = await installUserscript({
             open: true,
             info: (message) => messages.push(message),
@@ -520,6 +525,7 @@ describe("installUserscript", () => {
             sleep: async (milliseconds) => {
                 delays.push(milliseconds);
             },
+            getToken: async () => token,
             createServer: (options) => {
                 const server = createBridgeServer({ script: options.script });
                 servers.push(server);
@@ -534,6 +540,7 @@ describe("installUserscript", () => {
         expect(completed).toBe(true);
         expect(messages.join("\n")).toContain("/v1/userscript.user.js");
         expect(messages.join("\n")).toContain('fallback = "userscript-clip"');
+        expect(messages.join("\n")).toContain("neoj serve");
         // The timeout race and the grace period both use the injected sleep.
         expect(delays).toContain(3000);
     });
@@ -541,16 +548,19 @@ describe("installUserscript", () => {
     it("keeps serving the script during the grace period", async () => {
         let url = "";
         let servedDuringGrace = false;
+        const token = "b".repeat(32);
         const completed = await installUserscript({
             open: true,
             info: () => {},
             timeoutMs: 1000,
+            getToken: async () => token,
             sleep: async (milliseconds) => {
                 if (milliseconds !== 3000 || url === "") {
                     return;
                 }
                 const response = await fetch(url);
-                servedDuringGrace = response.ok && (await response.text()) === userscriptSource;
+                servedDuringGrace =
+                    response.ok && (await response.text()) === renderUserscriptSource(token);
             },
             createServer: (options) => {
                 const server = createBridgeServer({ script: options.script });
@@ -573,9 +583,47 @@ describe("bundled userscript", () => {
     it("matches the checked-in userscript", async () => {
         const file = join(process.cwd(), "src", "assets", "userscript", "neoj.user.js");
         expect(userscriptSource).toBe(await Bun.file(file).text());
-        expect(userscriptSource).toContain("@grant        none");
-        expect(userscriptSource).toContain("@match        https://atcoder.jp/contests/*/submit*");
-        expect(userscriptSource).toContain("@match        https://codeforces.com/contest/*/submit");
+        for (const grant of [
+            "GM.getValue",
+            "GM.setValue",
+            "GM.registerMenuCommand",
+            "unsafeWindow",
+        ]) {
+            expect(userscriptSource).toContain(`@grant        ${grant}`);
+        }
+        expect(userscriptSource).not.toContain("@grant        none");
+        // Single-page sites need the script on their whole origin so in-page
+        // navigation can add the button without a reload.
+        for (const origin of [
+            "https://atcoder.jp",
+            "https://codeforces.com",
+            "https://yukicoder.me",
+            "https://judge.u-aizu.ac.jp",
+            "https://onlinejudge.u-aizu.ac.jp",
+            "https://mofecoder.com",
+            "https://www.mofecoder.com",
+            "https://www.share-oj.net",
+        ]) {
+            expect(userscriptSource).toContain(`@match        ${origin}/*`);
+        }
+        expect(userscriptSource).toContain(`const SERVE_PORT = ${servePort};`);
+        expect(userscriptSource).toContain(`"${userscriptTokenPlaceholder}"`);
+        expect(userscriptSource).toContain("Download with neoj");
+        expect(userscriptSource).toContain("setupDownloadButton");
+        expect(userscriptSource).not.toContain("Alt+Shift+D");
+        expect(userscriptSource).not.toContain("Option+Shift+D");
+        expect(userscriptSource).toContain("watchNavigation");
+        expect(userscriptSource).toContain('["pushState", "replaceState"]');
+        expect(userscriptSource).toContain('pageWindow.addEventListener("popstate"');
+        expect(userscriptSource).toContain('pageWindow.addEventListener("hashchange"');
+        expect(userscriptSource).toContain('pageWindow.addEventListener("pageshow"');
+        expect(userscriptSource).toContain("DOWNLOAD_BUTTON_SETTING_KEY");
+        expect(userscriptSource).toContain("GM.getValue");
+        expect(userscriptSource).toContain("GM.setValue");
+        expect(userscriptSource).toContain("GM.registerMenuCommand");
+        expect(userscriptSource).toContain("neoj: Download this problem");
+        expect(userscriptSource).toContain("neoj: Show/hide download button");
+        expect(userscriptSource).toContain("unsafeWindow");
         // The Codeforces form has a control named `action`, which shadows the
         // form's `action` property, so the script reads the attribute instead.
         expect(userscriptSource).not.toContain("fetch(form.action");
@@ -596,12 +644,19 @@ describe("bundled userscript", () => {
         expect(userscriptSource).toContain("TURNSTILE_WIDGET_SELECTOR");
         expect(userscriptSource).toContain('".cf-turnstile"');
         expect(userscriptSource).toContain("hasTurnstileWidget");
-        // The panel keeps a fixed width and a minimum height, and removes
-        // itself once its status has been unchanged for a while.
-        expect(userscriptSource).toContain('"width:340px"');
-        expect(userscriptSource).toContain('"min-height:76px"');
-        expect(userscriptSource).toContain("PANEL_LIFETIME_MS");
-        expect(userscriptSource).toContain("scheduleHide()");
+        // The UI lives in a shadow root using shadcn-style tokens and toasts,
+        // so host page CSS cannot affect it and it cannot affect the page.
+        expect(userscriptSource).toContain("attachShadow");
+        expect(userscriptSource).toContain("UI_HOST_ID");
+        expect(userscriptSource).toContain("--background");
+        expect(userscriptSource).toContain("--destructive");
+        expect(userscriptSource).toContain("neoj-toast");
+        expect(userscriptSource).toContain('data-variant="destructive"');
+        expect(userscriptSource).toContain("prefers-color-scheme: dark");
+        expect(userscriptSource).toContain("prefers-reduced-motion: reduce");
+        expect(userscriptSource).toContain("TOAST_LIFETIME_MS");
+        expect(userscriptSource).toContain("scheduleHide(kind)");
+        expect(userscriptSource).toContain("neoj-toast-logo");
     });
 
     it("keeps the metadata and runtime version in sync with the CLI", () => {
@@ -612,8 +667,8 @@ describe("bundled userscript", () => {
         expect(userscriptSource).toContain(`const VERSION = "${cliPackage.version}";`);
     });
 
-    it("inlines the wordmark shown in the page panel", async () => {
-        // The panel cannot load a local file, so the wordmark is copied into the
+    it("inlines the wordmark shown in the toast", async () => {
+        // The toast cannot load a local file, so the wordmark is copied into the
         // script; keep the copy in step with the documentation asset.
         const logo = await Bun.file(
             join(process.cwd(), "docs", "src", "assets", "logo.svg"),
@@ -623,6 +678,14 @@ describe("bundled userscript", () => {
         for (const path of paths) {
             expect(userscriptSource).toContain(`d="${path}"`);
         }
+    });
+
+    it("renders the serve token into every served copy", () => {
+        const token = "0123456789abcdef0123456789abcdef";
+        const rendered = renderUserscriptSource(token);
+        expect(rendered).toContain(`const SERVE_TOKEN = "${token}";`);
+        expect(rendered).not.toContain(userscriptTokenPlaceholder);
+        expect(() => renderUserscriptSource("short")).toThrow("32 lowercase hexadecimal");
     });
 });
 

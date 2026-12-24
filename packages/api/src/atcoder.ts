@@ -1,4 +1,4 @@
-import { parse } from "node-html-parser";
+import { parse, type HTMLElement } from "node-html-parser";
 
 import type { ContestInfo, ContestProblem } from "./contest.js";
 import { isTimeoutError } from "./errors.js";
@@ -98,6 +98,33 @@ function parseContestTime(value: string): Temporal.Instant {
         return Temporal.Instant.from(isoValue);
     } catch (error) {
         throw new Error("AtCoder contest start or end time is invalid.", { cause: error });
+    }
+}
+
+/**
+ * Read the exact contest window from the page's inline script.
+ *
+ * AtCoder's browser script rewrites the visible `<time>` labels into the
+ * visitor's local timezone without an offset, so the original ISO values in
+ * `startTime` and `endTime` are the only reliable source once the page has
+ * rendered.
+ */
+function parseAtCoderScriptContestTime(
+    html: string,
+    variable: string,
+): Temporal.Instant | undefined {
+    const pattern = new RegExp(
+        `\\b(?:var|let|const)\\s+${variable}\\s*=\\s*moment\\(\\s*["']([^"']+)["']\\s*\\)`,
+        "u",
+    );
+    const value = pattern.exec(html)?.[1]?.trim();
+    if (value === undefined || value === "") {
+        return undefined;
+    }
+    try {
+        return parseContestTime(value);
+    } catch {
+        return undefined;
     }
 }
 
@@ -411,7 +438,8 @@ async function request(url: URL | string, init: RequestInit): Promise<Response> 
     }
 }
 
-function parseProblem(html: string, url: string): AtCoderProblem {
+/** Parse a problem page into a title, samples, and contest window. */
+export function parseAtCoderProblem(html: string, url: string): AtCoderProblem {
     const document = parse(html);
     if (!document.querySelector("#task-statement")) {
         throw new Error("AtCoder problem statement was not found in the response.");
@@ -422,19 +450,36 @@ function parseProblem(html: string, url: string): AtCoderProblem {
         throw new Error("AtCoder problem title was not found in the response.");
     }
 
-    const contestTimes = document.querySelectorAll(".contest-duration time");
-    const startTimeText = contestTimes[0]?.textContent.trim();
-    const endTimeText = contestTimes[contestTimes.length - 1]?.textContent.trim();
-    if (!startTimeText || !endTimeText) {
-        throw new Error("AtCoder contest start and end times were not found in the response.");
-    }
+    let startTime = parseAtCoderScriptContestTime(html, "startTime");
+    let endTime = parseAtCoderScriptContestTime(html, "endTime");
+    if (startTime === undefined || endTime === undefined) {
+        const contestTimes = document.querySelectorAll(".contest-duration time");
+        const startElement = contestTimes[0];
+        const endElement = contestTimes[contestTimes.length - 1];
+        const startTimeText =
+            startElement?.getAttribute("datetime")?.trim() || startElement?.textContent.trim();
+        const endTimeText =
+            endElement?.getAttribute("datetime")?.trim() || endElement?.textContent.trim();
+        if (!startTimeText || !endTimeText) {
+            throw new Error("AtCoder contest start and end times were not found in the response.");
+        }
 
-    const startTime = parseContestTime(startTimeText);
-    const endTime = parseContestTime(endTimeText);
+        startTime = parseContestTime(startTimeText);
+        endTime = parseContestTime(endTimeText);
+    }
 
     const samples = new Map<number, Partial<AtCoderSample>>();
     for (const heading of document.querySelectorAll("h3")) {
-        const match = heading.textContent
+        // AtCoder's browser script appends a "Copy" button inside the sample
+        // heading, and may insert copy buttons and clone `<pre>` blocks around
+        // each sample. Ignore those controls when reading the statement.
+        const cleanedHeading = heading.clone() as HTMLElement;
+        for (const control of cleanedHeading.querySelectorAll(
+            ".btn, .btn-copy, .div-btn-copy, button",
+        )) {
+            control.remove();
+        }
+        const match = cleanedHeading.textContent
             .trim()
             .match(/^(入力例|出力例|Sample Input|Sample Output)\s*(\d+)$/i);
         if (!match) {
@@ -442,7 +487,15 @@ function parseProblem(html: string, url: string): AtCoderProblem {
         }
 
         const sampleNumber = Number(match[2]);
-        const pre = heading.closest(".part")?.querySelector("pre");
+        const pre = heading
+            .closest(".part")
+            ?.querySelectorAll("pre")
+            .find(
+                (candidate) =>
+                    !/(?:^|\s)source-code-for-copy(?:\s|$)/u.test(
+                        candidate.getAttribute("class") ?? "",
+                    ),
+            );
         if (!pre) {
             throw new Error(`AtCoder sample ${sampleNumber} content was not found.`);
         }
@@ -629,7 +682,7 @@ export class AtCoderClient {
         }
 
         const html = await response.text();
-        return parseProblem(html, problemUrl.href);
+        return parseAtCoderProblem(html, problemUrl.href);
     }
 
     /** Fetch the submission form once and reuse it for the POST. */

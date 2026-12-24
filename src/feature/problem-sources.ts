@@ -1,10 +1,15 @@
-import { parseAojProblemUrl, AojClient } from "@neoj/api/aoj";
+import { AojClient, parseAojProblem, parseAojProblemUrl } from "@neoj/api/aoj";
 import {
     AtCoderClient,
     AtCoderProblemRequestError,
+    parseAtCoderProblem,
     parseAtCoderProblemUrl,
 } from "@neoj/api/atcoder";
-import { CodeforcesClient, parseCodeforcesProblemUrl } from "@neoj/api/codeforces";
+import {
+    CodeforcesClient,
+    parseCodeforcesProblem,
+    parseCodeforcesProblemUrl,
+} from "@neoj/api/codeforces";
 import { MofeClient, parseMofeProblemUrl } from "@neoj/api/mofe";
 import type { Problem } from "@neoj/api/problem";
 import {
@@ -12,7 +17,11 @@ import {
     parseShareOjProblemUrl,
     ShareOjClient,
 } from "@neoj/api/shareoj";
-import { parseYukicoderProblemUrl, YukicoderClient } from "@neoj/api/yukicoder";
+import {
+    parseYukicoderProblem,
+    parseYukicoderProblemUrl,
+    YukicoderClient,
+} from "@neoj/api/yukicoder";
 
 import { getAtCoderSession } from "@/feature/login/atcoder";
 import { resolveMofeAuth, toMofeAuthHeaders } from "@/feature/login/mofe";
@@ -23,6 +32,11 @@ export interface ProblemSource {
     displayName: string;
     matches(url: string): boolean;
     fetchProblem(url: string): Promise<Problem>;
+    /**
+     * Parse a problem page the browser already loaded, without another HTTP
+     * request. Platforms whose client uses a JSON API leave this undefined.
+     */
+    parseProblemHtml?(url: string, html: string): Problem | Promise<Problem>;
 }
 
 export async function getProblemWithLoginHint(
@@ -78,6 +92,31 @@ async function fetchMofeProblem(url: string): Promise<Problem> {
     );
 }
 
+function parseAtCoderProblemHtml(url: string, html: string): Problem {
+    const problemUrl = parseAtCoderProblemUrl(url);
+    return parseAtCoderProblem(html, problemUrl.href);
+}
+
+function parseYukicoderProblemHtml(url: string, html: string): Problem {
+    const problemUrl = parseYukicoderProblemUrl(url);
+    return parseYukicoderProblem(html, problemUrl.href);
+}
+
+function parseAojProblemHtml(url: string, html: string): Problem | Promise<Problem> {
+    const problemUrl = parseAojProblemUrl(url);
+    // The v2 pages render the statement on the client, so only the v1 page
+    // carries samples in its HTML. Fall back to fetching the v1 page for v2.
+    if (problemUrl.pathname === "/onlinejudge/description.jsp") {
+        return parseAojProblem(html, problemUrl.href);
+    }
+    return new AojClient().getProblem(problemUrl.href);
+}
+
+function parseCodeforcesProblemHtml(url: string, html: string): Problem {
+    const problemUrl = parseCodeforcesProblemUrl(url);
+    return parseCodeforcesProblem(html, problemUrl.href);
+}
+
 function matchesAtCoderProblem(url: string): boolean {
     return matchesUrl(parseAtCoderProblemUrl, url);
 }
@@ -119,18 +158,21 @@ export const problemSources: ProblemSource[] = [
         displayName: "Aizu Online Judge",
         matches: matchesAojProblem,
         fetchProblem: fetchAojProblem,
+        parseProblemHtml: parseAojProblemHtml,
     },
     {
         name: "atcoder",
         displayName: "AtCoder",
         matches: matchesAtCoderProblem,
         fetchProblem: fetchAtCoderProblem,
+        parseProblemHtml: parseAtCoderProblemHtml,
     },
     {
         name: "codeforces",
         displayName: "Codeforces",
         matches: matchesCodeforcesProblem,
         fetchProblem: fetchCodeforcesProblem,
+        parseProblemHtml: parseCodeforcesProblemHtml,
     },
     {
         name: "mofe",
@@ -149,6 +191,7 @@ export const problemSources: ProblemSource[] = [
         displayName: "yukicoder",
         matches: matchesYukicoderProblem,
         fetchProblem: fetchYukicoderProblem,
+        parseProblemHtml: parseYukicoderProblemHtml,
     },
 ];
 
