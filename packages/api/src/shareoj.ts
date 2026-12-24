@@ -7,6 +7,8 @@ import { USER_AGENT } from "./user-agent.js";
 const API_ORIGIN = "https://api.share-oj.net";
 /** The site origin that serves problem pages with the 22-character IDs. */
 const SITE_ORIGIN = "https://www.share-oj.net";
+/** Origins allowed to serve sample files; redirects are revalidated against this set. */
+const SAMPLE_FILE_ORIGINS = new Set([API_ORIGIN, SITE_ORIGIN]);
 const REQUEST_TIMEOUT_MS = 15_000;
 /** Cap on the sample list accepted for one ShareOJ problem. */
 const MAX_SHARE_OJ_SAMPLES = 200;
@@ -14,6 +16,8 @@ const MAX_SHARE_OJ_SAMPLES = 200;
 const MAX_SHARE_OJ_SAMPLE_SIDE_BYTES = 32 * 1024 * 1024;
 /** Maximum sample file downloads in flight at once. */
 const SAMPLE_DOWNLOAD_CONCURRENCY = 4;
+/** Maximum redirects followed for one sample file download. */
+const MAX_SAMPLE_FILE_REDIRECTS = 5;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/iu;
 
 /** UUIDs as used by the public API. */
@@ -289,8 +293,13 @@ export class ShareOjSampleDownloadError extends Error {
 }
 
 async function request(url: URL, init: RequestInit): Promise<Response> {
+    const timeoutSignal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+    const signal =
+        init.signal === undefined || init.signal === null
+            ? timeoutSignal
+            : AbortSignal.any([init.signal, timeoutSignal]);
     try {
-        return await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        return await fetch(url, { ...init, signal });
     } catch (error) {
         if (isTimeoutError(error)) {
             throw new Error(
@@ -338,11 +347,79 @@ async function requestJson<T>(url: URL, errorMessage: string): Promise<T> {
  * and generator write `""` there), so the file is authoritative. The download
  * is validated against the reported size and SHA-256 hash before it is used.
  */
+function validateSampleFileUrl(fileUrl: URL, label: string, sampleName: string): void {
+    if (fileUrl.protocol !== "https:") {
+        throw new ShareOjSampleDownloadError(
+            `The ${label} of ShareOJ sample "${sampleName}" has a non-HTTPS download URL.`,
+        );
+    }
+    if (fileUrl.username || fileUrl.password) {
+        throw new ShareOjSampleDownloadError(
+            `The ${label} of ShareOJ sample "${sampleName}" has an invalid download URL.`,
+        );
+    }
+    if (!SAMPLE_FILE_ORIGINS.has(fileUrl.origin)) {
+        throw new ShareOjSampleDownloadError(
+            `The ${label} of ShareOJ sample "${sampleName}" has a download URL outside ShareOJ.`,
+        );
+    }
+}
+
+async function discardBody(response: Response): Promise<void> {
+    if (response.body !== null) {
+        await response.body.cancel().catch(() => undefined);
+    }
+}
+
+async function fetchSampleFile(
+    fileUrl: URL,
+    label: string,
+    sampleName: string,
+    signal: AbortSignal,
+): Promise<Response> {
+    let currentUrl = fileUrl;
+    for (let redirects = 0; ; redirects += 1) {
+        const response = await request(currentUrl, {
+            headers: { "User-Agent": USER_AGENT },
+            redirect: "manual",
+            signal,
+        });
+        if (response.status < 300 || response.status >= 400) {
+            return response;
+        }
+
+        const location = response.headers.get("Location")?.trim() ?? "";
+        await discardBody(response);
+        if (redirects >= MAX_SAMPLE_FILE_REDIRECTS) {
+            throw new ShareOjSampleDownloadError(
+                `The ${label} of ShareOJ sample "${sampleName}" redirected too many times.`,
+            );
+        }
+        if (location === "") {
+            throw new ShareOjSampleDownloadError(
+                `The ${label} of ShareOJ sample "${sampleName}" redirected without a location.`,
+            );
+        }
+
+        let nextUrl: URL;
+        try {
+            nextUrl = new URL(location, currentUrl);
+        } catch {
+            throw new ShareOjSampleDownloadError(
+                `The ${label} of ShareOJ sample "${sampleName}" has an invalid download URL.`,
+            );
+        }
+        validateSampleFileUrl(nextUrl, label, sampleName);
+        currentUrl = nextUrl;
+    }
+}
+
 async function resolveSampleText(
     inline: unknown,
     file: unknown,
     label: string,
     sampleName: string,
+    signal: AbortSignal,
 ): Promise<string> {
     if (file === undefined || file === null) {
         if (typeof inline === "string") {
@@ -390,7 +467,8 @@ async function resolveSampleText(
         );
     }
 
-    // The URL comes from the API, but only an HTTPS download is accepted.
+    // The URL comes from the API. Only HTTPS downloads from ShareOJ itself are
+    // accepted, including every redirect hop.
     let fileUrl: URL;
     try {
         fileUrl = new URL(url);
@@ -399,20 +477,9 @@ async function resolveSampleText(
             `The ${label} of ShareOJ sample "${sampleName}" has an invalid download URL.`,
         );
     }
-    if (fileUrl.protocol !== "https:") {
-        throw new ShareOjSampleDownloadError(
-            `The ${label} of ShareOJ sample "${sampleName}" has a non-HTTPS download URL.`,
-        );
-    }
-    if (fileUrl.username || fileUrl.password) {
-        throw new ShareOjSampleDownloadError(
-            `The ${label} of ShareOJ sample "${sampleName}" has an invalid download URL.`,
-        );
-    }
+    validateSampleFileUrl(fileUrl, label, sampleName);
 
-    const response = await request(fileUrl, {
-        headers: { "User-Agent": USER_AGENT },
-    });
+    const response = await fetchSampleFile(fileUrl, label, sampleName, signal);
     if (!response.ok) {
         throw new ShareOjSampleDownloadError(
             `Downloading the ${label} of ShareOJ sample "${sampleName}" failed (${response.status}).`,
@@ -514,21 +581,40 @@ async function readSampleDownload(
 async function mapWithConcurrency<T, R>(
     items: readonly T[],
     limit: number,
-    mapper: (item: T, index: number) => Promise<R>,
+    mapper: (item: T, index: number, signal: AbortSignal) => Promise<R>,
 ): Promise<R[]> {
     const results: R[] = [];
     let nextIndex = 0;
+    let firstError: unknown;
+    let failed = false;
+    const controller = new AbortController();
     const worker = async (): Promise<void> => {
-        for (;;) {
+        while (!failed) {
             const index = nextIndex;
             nextIndex += 1;
             if (index >= items.length) {
                 return;
             }
-            results[index] = await mapper(items[index]!, index);
+            try {
+                results[index] = await mapper(items[index]!, index, controller.signal);
+            } catch (error) {
+                if (!failed) {
+                    failed = true;
+                    firstError = error;
+                    controller.abort(error);
+                }
+                return;
+            }
         }
     };
-    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
+    const workers = Array.from(
+        { length: Math.min(limit, items.length) },
+        async () => await worker(),
+    );
+    await Promise.all(workers);
+    if (failed) {
+        throw firstError;
+    }
     return results;
 }
 
@@ -891,6 +977,7 @@ async function requestAuthJson(
             "Content-Type": "application/json",
             Accept: "application/json",
         },
+        redirect: "manual",
     });
     if (!response.ok) {
         throw await parseErrorResponse(response);
@@ -1029,7 +1116,7 @@ export class ShareOjClient {
             samples = await mapWithConcurrency(
                 rawSamples,
                 SAMPLE_DOWNLOAD_CONCURRENCY,
-                async (raw, index): Promise<ShareOjResolvedSample> => {
+                async (raw, index, signal): Promise<ShareOjResolvedSample> => {
                     if (!isPlainRecord(raw)) {
                         throw new Error("ShareOJ samples response was malformed.");
                     }
@@ -1039,7 +1126,13 @@ export class ShareOjClient {
                             : `#${index + 1}`;
                     return {
                         input: normalizeSampleText(
-                            await resolveSampleText(raw.input, raw.inputFile, "input", sampleName),
+                            await resolveSampleText(
+                                raw.input,
+                                raw.inputFile,
+                                "input",
+                                sampleName,
+                                signal,
+                            ),
                         ),
                         output: normalizeSampleText(
                             await resolveSampleText(
@@ -1047,6 +1140,7 @@ export class ShareOjClient {
                                 raw.outputFile,
                                 "output",
                                 sampleName,
+                                signal,
                             ),
                         ),
                     };
@@ -1086,6 +1180,7 @@ export class ShareOjClient {
                 Accept: "application/json",
             },
             body: JSON.stringify({ username, password }),
+            redirect: "manual",
         });
 
         return await parseAuthResult(response, undefined);
@@ -1110,6 +1205,7 @@ export class ShareOjClient {
                 session: challenge.session,
                 responses,
             }),
+            redirect: "manual",
         });
 
         return await parseAuthResult(response, undefined);
@@ -1125,6 +1221,7 @@ export class ShareOjClient {
                 Accept: "application/json",
             },
             body: JSON.stringify({ refresh_token: refreshToken }),
+            redirect: "manual",
         });
 
         const result = await parseAuthResult(response, refreshToken);

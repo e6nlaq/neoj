@@ -291,7 +291,13 @@ async function parseErrorResponse(response: Response): Promise<MofeApiError> {
 
 async function request(url: URL, init: RequestInit): Promise<Response> {
     try {
-        return await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+        // API requests carry custom authentication headers and POST bodies, so
+        // never let fetch replay them to a redirect target.
+        return await fetch(url, {
+            ...init,
+            redirect: "manual",
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        });
     } catch (error) {
         if (isTimeoutError(error)) {
             throw new Error(

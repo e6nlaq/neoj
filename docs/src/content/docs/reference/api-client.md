@@ -461,9 +461,10 @@ short ID, or a contest problem URL (`/contests/<id>/<label>`). A contest URL is
 resolved through `/contests/<uuid>`, so the returned `key` carries the short ID
 of the underlying problem; the contest URL itself cannot be mapped offline.
 
-Samples are either inline text or file references. A file must use HTTPS, and
-the downloaded bytes are checked against the reported `size` and `sha256`
-before they are decoded. Failures use `ShareOjSampleDownloadError`; API
+Samples are either inline text or file references. A file must use HTTPS on a
+ShareOJ origin, and redirects are followed only when every hop stays on HTTPS
+and a ShareOJ origin. The downloaded bytes are checked against the reported
+`size` and `sha256` before they are decoded. Failures use `ShareOjSampleDownloadError`; API
 responses use `ShareOjApiError`, which exposes the server's error code when the
 body contains one and `retryAfterSeconds` when a rate limit sends
 `Retry-After`. The public sample endpoint only serves published problems.

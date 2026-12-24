@@ -5,7 +5,7 @@ description: "npm、yarn、pnpm、または Bun から CLI をインストール
 
 import { Aside, Tabs, TabItem } from "@astrojs/starlight/components";
 
-`neoj` は npm 上で `@neoj/cli` として公開されています。このパッケージには小さな Node.js ランチャーが含まれており、お使いのプラットフォーム向けのビルド済みバイナリを起動します。そのため Bun をインストールする必要はなく、インストールスクリプトを許可する必要もありません。
+`neoj` は npm 上で `@neoj/cli` として公開されています。お使いの環境に合ったビルド済みバイナリが自動で同梱されるため、Bun をインストールしたり、インストールスクリプトを許可したりする必要はありません。
 
 ## CLI をインストールする
 
@@ -43,13 +43,13 @@ bun add -g @neoj/cli
 
 <Aside type="note">
 
-npm、yarn、pnpm、Bun のいずれも `@neoj/cli` のインストールスクリプトは実行しません（そもそもパッケージにインストールスクリプトが含まれていません）。ランチャーがインストール先のツリーから `@neoj/cli-<platform>` を探してバイナリを実行するため、npm 12 以降、yarn、pnpm、Bun のいずれもデフォルト設定のまま動作します。
+npm、yarn、pnpm、Bun のいずれも `@neoj/cli` のインストールスクリプトは実行しません（そもそもパッケージにインストールスクリプトが含まれていません）。そのため、npm 12 以降、yarn、pnpm、Bun のいずれもデフォルト設定のまま動作します。
 
 </Aside>
 
 ## ビルド済みバイナリ
 
-Node.js の起動コストを省きたい場合は、各 [GitHub Release](https://github.com/e6nlaq/neoj/releases) に添付されているスタンドアロン実行ファイルをダウンロードできます。各リリースではプラットフォームごとに 1 つの zip アーカイブが公開されており、実行バイナリ、`LICENSE` ファイル、`THIRD_PARTY_NOTICES.txt`（埋め込まれた Bun ランタイムおよびバンドルされた npm 依存関係のライセンス表記）が含まれています。
+Node.js の起動コストを省きたい場合は、各 [GitHub Release](https://github.com/e6nlaq/neoj/releases) に添付されているスタンドアロン実行ファイルをダウンロードできます。各リリースではプラットフォームごとに 1 つの zip アーカイブが公開されており、実行バイナリ、`LICENSE` ファイル、`THIRD_PARTY_NOTICES.txt`（サードパーティ製ライブラリのライセンス表記）が含まれています。
 
 - `neoj-<version>-linux-x64.zip`
 - `neoj-<version>-linux-arm64.zip`

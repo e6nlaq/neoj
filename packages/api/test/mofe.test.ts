@@ -506,6 +506,40 @@ describe("MofeClient", () => {
         expect((error as MofeApiError).status).toBe(403);
     });
 
+    it("does not follow redirects on authenticated or submitting requests", async () => {
+        const auth = { accessToken: "tok", client: "client-id", uid: "uid" };
+        const requests: Array<{ url: string; redirect: string | undefined }> = [];
+        setFetch(async (input, init) => {
+            requests.push({ url: String(input), redirect: init?.redirect });
+            return new Response(null, {
+                status: 307,
+                headers: { Location: "https://example.com/redirected" },
+            });
+        });
+        const client = new MofeClient();
+
+        for (const call of [
+            () => client.getProblem(problemUrl, auth),
+            () => client.getContest("abc123", auth),
+            () => client.login("user", "password"),
+            () => client.validateToken(auth),
+            () => client.getLanguages(),
+            () => client.submit(problemUrl, auth, "cpp23", "source"),
+        ]) {
+            await expect(call()).rejects.toMatchObject({ name: "MofeApiError", status: 307 });
+        }
+
+        expect(requests).toHaveLength(6);
+        expect(requests.map((request) => request.redirect)).toEqual([
+            "manual",
+            "manual",
+            "manual",
+            "manual",
+            "manual",
+            "manual",
+        ]);
+    });
+
     it("reports a network failure as a connection error", async () => {
         setFetch(async () => {
             throw new TypeError("fetch failed");

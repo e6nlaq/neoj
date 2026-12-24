@@ -762,4 +762,78 @@ describe("YukicoderClient language and submission requests", () => {
             new YukicoderClient().submit(problemUrl, "ysb_token", "5001", "source"),
         ).rejects.toThrow("yukicoder submission response was invalid.");
     });
+
+    it("does not run diagnostic requests after a rate-limited submission", async () => {
+        const requests: string[] = [];
+        setFetch(async (input) => {
+            requests.push(String(input));
+            return new Response(JSON.stringify({ error: "rate_limited" }), {
+                status: 429,
+                headers: { "Content-Type": "application/json", "Retry-After": "42" },
+            });
+        });
+
+        await expect(
+            new YukicoderClient().submit(problemUrl, "ysb_token", "5001", "source"),
+        ).rejects.toThrow(
+            "yukicoder rate-limited the submission (429). Wait 42 seconds and try again.",
+        );
+        expect(requests).toEqual(["https://yukicoder.me/api/v1/problems/no/480/submit"]);
+
+        setFetch(async () => new Response(null, { status: 429 }));
+        await expect(
+            new YukicoderClient().submit(problemUrl, "ysb_token", "5001", "source"),
+        ).rejects.toThrow("yukicoder rate-limited the submission (429).");
+    });
+
+    it("does not follow redirects on device-flow and submission POST requests", async () => {
+        const requests: Array<{
+            url: string;
+            method: string | undefined;
+            redirect: string | undefined;
+        }> = [];
+        setFetch(async (input, init) => {
+            requests.push({
+                url: String(input),
+                method: init?.method,
+                redirect: init?.redirect,
+            });
+            return new Response(null, {
+                status: 307,
+                headers: { Location: "https://example.com/redirected" },
+            });
+        });
+        const client = new YukicoderClient();
+
+        await expect(client.requestDeviceCode("neoj")).rejects.toThrow(
+            "yukicoder device authorization request failed (307).",
+        );
+        await expect(
+            client.pollDeviceToken(
+                { ...deviceCode, expiresIn: 10, interval: 1 },
+                { now: () => 0, sleep: async () => {} },
+            ),
+        ).rejects.toThrow("yukicoder device token request failed (307).");
+        await expect(client.submit(problemUrl, "ysb_token", "5001", "source")).rejects.toThrow(
+            "yukicoder submission failed (307).",
+        );
+
+        expect(requests).toEqual([
+            {
+                url: "https://yukicoder.me/api/v1/device/code",
+                method: "POST",
+                redirect: "manual",
+            },
+            {
+                url: "https://yukicoder.me/api/v1/device/token",
+                method: "POST",
+                redirect: "manual",
+            },
+            {
+                url: "https://yukicoder.me/api/v1/problems/no/480/submit",
+                method: "POST",
+                redirect: "manual",
+            },
+        ]);
+    });
 });

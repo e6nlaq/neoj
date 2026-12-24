@@ -65,12 +65,11 @@ problem is marked `(current)` and starts selected when it belongs to the
 contest. Use `--problem` with a label such as `A`, `b`, or `3` to skip the
 prompt; it is required when standard input is not a terminal.
 
-The contest problem list is cached in the OS cache directory for 24 hours,
-keyed by platform and contest ID, so repeated selections reuse it without a
-request. `--refresh` fetches the list again and updates the cache. A failed
-refresh falls back to the cached list with a warning, and an empty list is
-never cached, so a contest that has just started or had a task added is visible
-on the next run. Problem statements and samples are always fetched.
+The contest problem list is cached for 24 hours, so repeated selections reuse it
+without a request. `--refresh` fetches the list again and updates the cache. A
+failed refresh falls back to the cached list with a warning, and an empty list is
+never cached, so a contest that has just started or had a task added is
+visible on the next run. Problem statements and samples are always fetched.
 
 The selected problem is downloaded exactly like `neoj download`, including
 reapplying the template. Downloading the current problem again overwrites the
@@ -82,9 +81,7 @@ AtCoder Problems virtual contests use the page URL
 `https://kenkoooo.com/atcoder/#/contest/show/<id>`. Their labels are the site's
 problem numbers (`1`, `2`, ...), and the original label stays in the title.
 Only public virtual contests can be listed; a contest that has not started
-reports its start time instead. The shared AtCoder Problems catalog is cached
-for 24 hours in the OS cache directory, so repeated listings do not download it
-again; a failed refresh falls back to the cached copy with a warning.
+reports its start time instead.
 
 Contests that are unavailable, have not started, or expose no problems report
 an actionable error instead of an empty list. Codeforces gym and group
@@ -524,32 +521,28 @@ the text when the recorded contest window has ended or has not started yet, the
 contest is permanent (ends in 3000), or the contest is a Daily Training contest
 (`adt_...`). Otherwise AtCoder shows warnings outside the contest window recorded
 by `neoj download` and when the submit page contains a Turnstile challenge.
-yukicoder and MOFE submissions use their official APIs and never use the
-fallback. MOFE validates the saved session before posting and honours
-`login.auto_login`; a rejected or missing session does not fall back to
-anonymous submission. Source is posted as `text/plain` with the language key
-from `languages.<key>.submit.mofe`. Registration is never automatic: a 403 or
-422 response lists what to check on the website, and a 425 or 429 response
-reports the wait from `Retry-After`. Codeforces answers every automated POST with
-a redirect to `/` behind a Cloudflare check, so the command always follows
-`submit.fallback` there. See [Submit a solution](../../workflow/submit-a-solution/).
+yukicoder and MOFE submit directly and never use the fallback. MOFE validates
+the saved session before posting and honours `login.auto_login`; a rejected or
+missing session does not fall back to anonymous submission. Registration is
+never automatic: if registration or profile setup is required, the command lists
+what to check on the website, and when rate-limited it reports how long to wait.
+Codeforces does not accept automated CLI submissions, so the command always
+follows `submit.fallback` there. See [Submit a solution](../../workflow/submit-a-solution/).
 
 Set `submit.fallback = "userscript"` or `"userscript-clip"` to submit those
 problems through the neoj userscript instead of copying the source.
-`neoj userscript install` serves the script from a loopback server and opens its
-install page. After installing it in Tampermonkey or another userscript manager,
-`neoj submit` opens the submission page with a one-time token in the fragment.
-The userscript fills the language and source, waits for the Turnstile challenge
-that you complete in the browser, and posts the real form once. neoj never solves
-or bypasses Turnstile. `--browser` forces this path for one run, and
-`--no-browser` copies the source instead. `submit.browser_timeout` (default 120
-seconds) bounds the exchange; the command warns after 10 seconds when the
-userscript has not connected, and on timeout it copies the text when the fallback
-is `"userscript-clip"` and exits with `1`. The browser must be logged in to the
-target platform. This login is separate from the login session saved by
-`neoj login`; even if the CLI is logged in, the browser must also have an active
-login session. On AtCoder the CLI session is only used to read back the submission
-ID. See [Browser userscript](../../workflow/userscript/).
+`neoj userscript install` opens the local install page. After installing it in
+Tampermonkey or another userscript manager, `neoj submit` opens the submission
+page in your browser. The userscript fills the language and source, waits for
+the Turnstile challenge that you complete in the browser, and posts the form
+once. `neoj` never solves or bypasses Turnstile. `--browser` forces this path
+for one run, and `--no-browser` copies the source instead. `submit.browser_timeout`
+(default 120 seconds) bounds the exchange; the command warns after 10 seconds
+when the userscript has not connected, and on timeout it copies the text when
+the fallback is `"userscript-clip"` and exits with `1`. The browser must be
+logged in to the target platform. This login is separate from the login session
+saved by `neoj login`; even if the CLI is logged in, the browser must also have
+an active login session. See [Browser userscript](../../workflow/userscript/).
 
 ### `languages`
 
@@ -589,29 +582,23 @@ See [Submit a solution](../../workflow/submit-a-solution/) for how the IDs are u
 | `install`  | Serve the script, open its URL, and print the configuration snippet. |
 | `print`    | Write the script to standard output.                                 |
 
-`neoj userscript install` starts a loopback-only HTTP server, opens the served
-`.user.js` URL in your browser, and prints the `[submit]` snippet that enables
-the bridge without editing `neoj.toml`; `--no-open` prints the URL instead.
-`neoj userscript print` writes the script to standard output. Both embed the
-saved `neoj serve` token, so reinstall or print again after that token changes.
-See [Browser userscript](../../workflow/userscript/) for installation,
-versioning, and troubleshooting.
+`neoj userscript install` starts a local server, opens the script's install
+page in your browser, and prints the `[submit]` snippet that enables the bridge
+without editing `neoj.toml`; `--no-open` prints the URL instead.
+`neoj userscript print` writes the script to standard output. Both embed your
+local authentication token, so reinstall or print again after rotating it. See
+[Browser userscript](../../workflow/userscript/) for installation, versioning,
+and troubleshooting.
 
 ### `serve`
 
-Starts a loopback-only HTTP server on `127.0.0.1:38421`, bound to the nearest
-initialized project, and keeps running until Ctrl-C. The installed userscript
-posts the URL and HTML of the open problem page when you click **Download with
-neoj** on a supported problem page. The server validates the `Host` header, the
-platform origin, the
-shared bearer token stored in the neoj data directory, the userscript version,
-and the request size before running the same download workflow as
-`neoj download`.
+Starts a local-only server bound to the nearest initialized project and keeps
+running until Ctrl-C. When you click **Download with neoj** on a supported
+problem page, the installed userscript sends the open problem page to `neoj serve`,
+which runs the same download workflow as `neoj download`.
 
-Only one server can use the port. Starting `neoj serve` while another instance
-is running fails with a message naming the active project. The served script is
-also available at `/v1/userscript.user.js`, which an outdated userscript opens
-when it needs an update. See
+Only one `neoj serve` instance can run at a time. Starting another instance
+while one is running fails with a message naming the active project. See
 [Download from the browser](../../workflow/download-a-problem/#download-from-the-browser)
 and [Browser userscript](../../workflow/userscript/#download-a-problem-from-the-browser).
 

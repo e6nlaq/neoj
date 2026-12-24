@@ -12,9 +12,9 @@ neoj s                        # alias
 neoj submits                  # alias
 ```
 
-`neoj submit` sends the solution to the problem recorded by `.neoj/problem.json`,
-so download the problem first. It works with AtCoder, MOFE, ShareOJ, and yukicoder.
-Codeforces submissions stay in the browser: see [When automatic submission is
+`neoj submit` sends the solution to the currently recorded problem, so download
+a problem first. It supports AtCoder, MOFE, ShareOJ, and yukicoder. Codeforces
+submissions stay in the browser: see [When automatic submission is
 blocked](#when-automatic-submission-is-blocked).
 
 When the workspace has no recorded problem URL (`neoj d blank` or `neoj d
@@ -133,7 +133,7 @@ preview_lines = 5
 check_limit = true
 ```
 
-After a successful submission, neoj prints the submission ID and URL and opens
+After a successful submission, `neoj` prints the submission ID and URL and opens
 the page in the browser. A browser that cannot be started only produces a
 warning; pass `--no-open` (or set `submit.open = false`) to stay in the terminal.
 
@@ -144,7 +144,7 @@ automatically. Cancelling the login exits with `0`; a failed login exits with
 `1`. Set `login.auto_login = false` to make the command fail instead and run
 `neoj login <platform>` yourself.
 
-See [Log in, check status, and log out](../../accounts/log-in-and-out/).
+See [Log in and out](../../accounts/log-in-and-out/).
 
 ## Prepare the submitted text
 
@@ -219,12 +219,11 @@ workspace it prints the `Copying` preview and leaves the clipboard unchanged.
 ## When automatic submission is blocked
 
 AtCoder applies Cloudflare/Turnstile to submissions outside a contest window, so
-automation is only reliable inside one. Codeforces answers every automated POST
-with a redirect to `/`, so `neoj submit` never posts to it directly.
+automation is only reliable inside one. Codeforces does not accept automated CLI
+submissions, so `neoj submit` never posts to it directly.
 
 `submit.fallback` decides what happens on those platforms. MOFE, yukicoder, and
-ShareOJ accept submissions through their APIs, so the fallback never applies to
-them.
+ShareOJ accept direct submissions, so the fallback is not used for them.
 
 ```toml title="neoj.toml"
 [submit]
@@ -236,9 +235,9 @@ fallback = "clip"  # default: copy the source for a manual browser submission
 
 `"clip"` and `"userscript-clip"` copy the source to the clipboard and exit with
 `1`, so the text is ready to paste into the browser form. `"userscript"` opens
-the submission page with a one-time token and lets the script post the form; it
-never copies. `"userscript-clip"` copies the source only when the exchange fails,
-so it is the safest default once the script is installed.
+the submission page in your browser and lets the script submit the form without
+copying. `"userscript-clip"` copies the source only when the exchange fails, so
+it is the safest default once the script is installed.
 
 ### AtCoder
 
@@ -266,12 +265,12 @@ it in your browser and submit from there, or use the userscript fallback.
 
 ### Codeforces
 
-Codeforces rejects every automated POST, so `neoj submit` can never post to it
-directly. With `submit.fallback = false` the command prints the submission page
-and exits with `1`; otherwise it follows the fallback above and copies the source
-or submits from your browser. `--dry-run` still shows the preview. Downloads,
-samples, languages, and session checks work as usual. Gym and group problems are
-not supported.
+Codeforces does not accept automated CLI submissions, so `neoj submit` never
+posts to it directly. With `submit.fallback = false` the command prints the
+submission page and exits with `1`; otherwise it follows the fallback above and
+copies the source or submits from your browser. `--dry-run` still shows the
+preview. Downloads, samples, languages, and session checks work as usual. Gym
+and group problems are not supported.
 
 ### Submit through the browser userscript
 
@@ -279,48 +278,20 @@ not supported.
 run) submits these problems from your own browser instead of copying the source.
 Install the script once with `neoj userscript install`, sign in to the target
 platform in the browser, complete any Turnstile challenge, and let the script
-post the form once. Browser sign-in is separate from the login session saved by
+submit the form. Browser sign-in is separate from the login session saved by
 `neoj login`; even if the CLI is logged in, the browser must have its own active
-login session. neoj never solves or bypasses Turnstile. See
-[Browser userscript](../userscript/) for installation, the submission handshake,
-`submit.browser_timeout`, and troubleshooting.
+login session. `neoj` never solves or bypasses Turnstile. See
+[Browser userscript](../userscript/) for installation and troubleshooting.
 
-yukicoder accepts submissions through the same API as its web form, so no contest
-window is recorded or required.
+### Notes for other platforms
 
-<Aside type="note">
-
-MOFE submissions use the official API with the session from `neoj login mofe`.
-The saved session is validated before submitting; when it is missing or rejected,
-`neoj` follows `login.auto_login`. The source is posted as `text/plain` to the
-task's submit endpoint with the language key from
-`languages.<key>.submit.mofe`. Registration is never performed automatically: a
-403 or 422 error lists what to check on the website. MOFE's source limit is
-256 KiB, and the command reports the `Retry-After` wait when MOFE rate-limits a
-submission. When the response includes a submission ID, the command prints
-`/contests/<contestSlug>/submissions/<id>`; otherwise it prints your submissions
-page at `/contests/<contestSlug>/submissions/me`.
-
-</Aside>
-
-<Aside type="note">
-
-ShareOJ submissions use the official API with the login from `neoj login shareoj`. A problem
-downloaded from a contest URL is submitted into that contest. Join the contest on the website
-first; `neoj` stops with a message when ShareOJ reports that participation is required. ShareOJ
-also requires a profile: create one at
-[https://www.share-oj.net/my/settings](https://www.share-oj.net/my/settings) if the command says
-it is missing. Submissions are limited to two per minute, so the command reports how long to
-wait when ShareOJ rate-limits one. If ShareOJ is still preparing the problem's tests, is in
-judge maintenance, or cannot judge right now, the command asks you to try again later. The
-command returns as soon as ShareOJ accepts the submission and prints the submission page URL;
-the URL of a contest submission is contest-specific.
-
-</Aside>
+- **yukicoder**: Submits directly with no contest-window restrictions.
+- **MOFE**: Requires a valid session from `neoj login mofe`. Contest registration is not performed automatically; register on the website if needed. If rate-limited, `neoj` shows how long to wait. Once accepted, it prints the submission URL.
+- **ShareOJ**: Requires a login from `neoj login shareoj`. For contest problems, join the contest on the website beforehand, and make sure you have created a profile at [ShareOJ settings](https://www.share-oj.net/my/settings). Submissions are limited to two per minute; if rate-limited or if the judge is busy or under maintenance, `neoj` reports when to retry.
 
 ## Related
 
 - [Build and run the sample tests](../build-and-run-tests/)
-- [Log in, check status, and log out](../../accounts/log-in-and-out/)
+- [Log in and out](../../accounts/log-in-and-out/)
 - [Configuration reference](../../reference/configuration/)
 - [CLI reference](../../reference/cli/)
