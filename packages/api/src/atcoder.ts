@@ -816,6 +816,9 @@ export class AtCoderClient {
                 `AtCoder does not recognize the language ID "${languageId}". Set a valid ID with "neoj languages atcoder", --platform-language, or languages.<key>.submit.atcoder.`,
             );
         }
+        if (submitPage.hasTurnstile) {
+            throw new AtCoderTurnstileError(submitPage.submitUrl);
+        }
 
         const body = new URLSearchParams({
             csrf_token: submitPage.csrfToken,

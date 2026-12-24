@@ -181,6 +181,16 @@ export function normalizeYukicoderCredential(value: string): string {
     return credential;
 }
 
+function parseRetryAfterSeconds(response: Response): number | undefined {
+    const header = response.headers.get("Retry-After")?.trim();
+    if (header === undefined || !/^\d+$/u.test(header)) {
+        return undefined;
+    }
+    const seconds = Number(header);
+
+    return Number.isSafeInteger(seconds) ? seconds : undefined;
+}
+
 async function request(url: string, init: RequestInit): Promise<Response> {
     try {
         return await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
@@ -510,6 +520,7 @@ export class YukicoderClient {
                 "User-Agent": USER_AGENT,
             },
             body: new URLSearchParams({ client_name: clientName }),
+            redirect: "manual",
         });
         if (!response.ok) {
             throw new Error(`yukicoder device authorization request failed (${response.status}).`);
@@ -561,6 +572,7 @@ export class YukicoderClient {
                     grant_type: "urn:ietf:params:oauth:grant-type:device_code",
                     device_code: deviceCode.deviceCode,
                 }),
+                redirect: "manual",
             });
 
             if (response.ok) {
@@ -657,9 +669,10 @@ export class YukicoderClient {
                 "User-Agent": USER_AGENT,
             },
             body,
+            redirect: "manual",
         });
         if (!response.ok) {
-            throw await this.createSubmissionError(response.status, normalized, languageId);
+            throw await this.createSubmissionError(response, normalized, languageId);
         }
 
         const submission = parseJsonWithSchema(
@@ -680,10 +693,20 @@ export class YukicoderClient {
      * for other reasons, such as an unknown language ID.
      */
     private async createSubmissionError(
-        status: number,
+        response: Response,
         credential: string,
         languageId: string,
     ): Promise<Error> {
+        const status = response.status;
+        if (status === 429) {
+            const retryAfterSeconds = parseRetryAfterSeconds(response);
+            return new Error(
+                retryAfterSeconds === undefined
+                    ? "yukicoder rate-limited the submission (429)."
+                    : `yukicoder rate-limited the submission (429). Wait ${retryAfterSeconds} seconds and try again.`,
+            );
+        }
+
         let credentialValid: boolean | undefined;
         if (status === 401 || status === 403) {
             try {

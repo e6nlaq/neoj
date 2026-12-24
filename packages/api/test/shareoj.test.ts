@@ -395,6 +395,7 @@ describe("ShareOjClient", () => {
         const cases: Array<[unknown, string]> = [
             ["not an object", "has an invalid download reference."],
             [{ url: "http://api.share-oj.net/files/input.bin" }, "has a non-HTTPS download URL."],
+            [{ url: "https://example.com/files/input.bin" }, "has a download URL outside ShareOJ."],
             [{ url: "https://api.share-oj.net/files/input.bin", size: -1 }, "has an invalid size."],
             [
                 { url: "https://api.share-oj.net/files/input.bin", sha256: "bad" },
@@ -455,6 +456,134 @@ describe("ShareOjClient", () => {
         await expect(new ShareOjClient().getProblem(problemUrl)).rejects.toThrow(
             "exceeds the 32 MiB download limit.",
         );
+    });
+
+    it("follows sample file redirects only within ShareOJ and revalidates them", async () => {
+        const expected = "hello";
+        const sha256 = new Bun.CryptoHasher("sha256").update(expected).digest("hex");
+        const downloads: Array<{ url: string; redirect: string | undefined }> = [];
+        setFetch(async (input, init) => {
+            const url = String(input);
+            if (url.endsWith("/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13")) {
+                return jsonResponse({ id: "x", title: "Redirected Sample" });
+            }
+            if (url.endsWith("/samples")) {
+                return jsonResponse({
+                    items: [
+                        {
+                            name: "redirect.txt",
+                            inputFile: {
+                                url: "https://api.share-oj.net/files/old.bin",
+                                size: expected.length,
+                                sha256,
+                            },
+                            output: "3",
+                        },
+                    ],
+                });
+            }
+            downloads.push({ url, redirect: init?.redirect });
+            if (url === "https://api.share-oj.net/files/old.bin") {
+                return new Response(null, {
+                    status: 302,
+                    headers: { Location: "https://www.share-oj.net/files/new.bin" },
+                });
+            }
+            if (url === "https://www.share-oj.net/files/new.bin") {
+                return new Response(expected, { status: 200 });
+            }
+            throw new Error(`Unexpected fetch: ${url}`);
+        });
+
+        const problem = await new ShareOjClient().getProblem(problemUrl);
+        expect(problem.samples).toEqual([{ input: "hello", output: "3" }]);
+        expect(downloads).toEqual([
+            { url: "https://api.share-oj.net/files/old.bin", redirect: "manual" },
+            { url: "https://www.share-oj.net/files/new.bin", redirect: "manual" },
+        ]);
+    });
+
+    it("rejects sample file redirects that leave HTTPS or ShareOJ", async () => {
+        const cases: Array<[string, string]> = [
+            ["https://example.com/files/new.bin", "has a download URL outside ShareOJ."],
+            ["http://api.share-oj.net/files/new.bin", "has a non-HTTPS download URL."],
+        ];
+
+        for (const [location, message] of cases) {
+            let downloads = 0;
+            setFetch(async (input) => {
+                const url = String(input);
+                if (url.endsWith("/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13")) {
+                    return jsonResponse({ id: "x", title: "Bad Redirect" });
+                }
+                if (url.endsWith("/samples")) {
+                    return jsonResponse({
+                        items: [
+                            {
+                                name: "redirect.txt",
+                                inputFile: { url: "https://api.share-oj.net/files/old.bin" },
+                                output: "3",
+                            },
+                        ],
+                    });
+                }
+                downloads += 1;
+                return new Response(null, { status: 302, headers: { Location: location } });
+            });
+
+            await expect(new ShareOjClient().getProblem(problemUrl)).rejects.toThrow(message);
+            expect(downloads).toBe(1);
+        }
+    });
+
+    it("stops downloading sibling samples after one fails", async () => {
+        const started: string[] = [];
+        let aborted = 0;
+        setFetch(async (input, init) => {
+            const url = String(input);
+            if (url.endsWith("/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13")) {
+                return jsonResponse({ id: "x", title: "Cancelled Samples" });
+            }
+            if (url.endsWith("/samples")) {
+                return jsonResponse({
+                    items: [
+                        {
+                            name: "bad.txt",
+                            inputFile: { url: "https://example.com/bad.bin" },
+                            output: "3",
+                        },
+                        ...Array.from({ length: 5 }, (_, index) => ({
+                            name: `slow_${index}.txt`,
+                            inputFile: { url: `https://api.share-oj.net/files/slow-${index}.bin` },
+                            output: "3",
+                        })),
+                    ],
+                });
+            }
+
+            started.push(url);
+            return await new Promise<Response>((_resolve, reject) => {
+                const signal = init?.signal;
+                if (signal?.aborted) {
+                    reject(new DOMException("The operation was aborted.", "AbortError"));
+                    return;
+                }
+                signal?.addEventListener(
+                    "abort",
+                    () => {
+                        aborted += 1;
+                        reject(new DOMException("The operation was aborted.", "AbortError"));
+                    },
+                    { once: true },
+                );
+            });
+        });
+
+        await expect(new ShareOjClient().getProblem(problemUrl)).rejects.toThrow(
+            "has a download URL outside ShareOJ.",
+        );
+        expect(started).toHaveLength(3);
+        expect(aborted).toBe(3);
     });
 
     it("bounds how many sample files are downloaded at once", async () => {
@@ -705,6 +834,44 @@ describe("ShareOjClient authentication and submission", () => {
         await expect(
             new ShareOjClient().submit("tok", { problemId: "p", runtime: "r", source: "s" }),
         ).rejects.toMatchObject({ retryAfterSeconds: undefined });
+    });
+
+    it("does not follow redirects on authenticated POST requests", async () => {
+        const requests: Array<{ url: string; redirect: string | undefined }> = [];
+        setFetch(async (input, init) => {
+            requests.push({ url: String(input), redirect: init?.redirect });
+            return new Response(null, {
+                status: 307,
+                headers: { Location: "https://example.com/redirected" },
+            });
+        });
+        const client = new ShareOjClient();
+
+        await expect(client.login("user", "pw")).rejects.toMatchObject({
+            name: "ShareOjApiError",
+            status: 307,
+        });
+        await expect(
+            client.continueChallenge(
+                "user",
+                { name: "EMAIL_OTP", session: "sess", parameters: {} },
+                { EMAIL_OTP_CODE: "123456" },
+            ),
+        ).rejects.toMatchObject({ name: "ShareOjApiError", status: 307 });
+        await expect(client.refresh("ref")).rejects.toMatchObject({
+            name: "ShareOjApiError",
+            status: 307,
+        });
+        await expect(
+            client.submit("tok", { problemId: "p", runtime: "r", source: "s" }),
+        ).rejects.toMatchObject({ name: "ShareOjApiError", status: 307 });
+
+        expect(requests.map((request) => request.redirect)).toEqual([
+            "manual",
+            "manual",
+            "manual",
+            "manual",
+        ]);
     });
 });
 

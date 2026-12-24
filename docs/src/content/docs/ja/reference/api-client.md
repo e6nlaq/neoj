@@ -380,7 +380,7 @@ if ("name" in auth) {
 
 `getProblem()` は問題ページ URL、裸の UUID、裸の 22 文字ショート ID、またはコンテスト問題 URL（`/contests/<id>/<label>`）を受け付けます。コンテスト URL は `/contests/<uuid>` 経由で解決されるため、返される `key` には元問題のショート ID が入ります（コンテスト URL 単体ではオフライン変換できません）。
 
-サンプルはインラインテキストまたはファイル参照です。ファイルは HTTPS 必須で、ダウンロードしたバイト列をデコード前に `size` と `sha256` で検証します。失敗時は `ShareOjSampleDownloadError`、API エラー時は `ShareOjApiError`（ボディのエラーコードや `Retry-After` による `retryAfterSeconds` を保持）が投げられます。公開サンプルエンドポイントは公開済み問題のみを返すため、コンテスト開催中で未公開（404）の場合は問題文 Markdown からサンプルを読み取ります。サンプル見出しのない問題文では空の `samples` 配列が返ります。
+サンプルはインラインテキストまたはファイル参照です。ファイルは ShareOJ の HTTPS オリジン必須で、リダイレクトは各ホップが HTTPS かつ ShareOJ のオリジンである場合のみ追従します。ダウンロードしたバイト列をデコード前に `size` と `sha256` で検証します。失敗時は `ShareOjSampleDownloadError`、API エラー時は `ShareOjApiError`（ボディのエラーコードや `Retry-After` による `retryAfterSeconds` を保持）が投げられます。公開サンプルエンドポイントは公開済み問題のみを返すため、コンテスト開催中で未公開（404）の場合は問題文 Markdown からサンプルを読み取ります。サンプル見出しのない問題文では空の `samples` 配列が返ります。
 
 ### ShareOJ ヘルパー関数
 

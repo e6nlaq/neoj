@@ -556,7 +556,7 @@ describe("AtCoderClient submission requests", () => {
 
     it("uses a submission ID from the redirect when AtCoder returns one", async () => {
         const page = parseAtCoderSubmitPage(
-            submitHtml,
+            submitHtml.replace('<div class="cf-turnstile" data-sitekey="test"></div>', ""),
             "https://atcoder.jp/contests/abc001/submit",
             {
                 contestId: "abc001",
@@ -614,7 +614,11 @@ describe("AtCoderClient submission requests", () => {
                 taskId: "abc001_1",
             },
         );
-        setFetch(async () => new Response(submitHtml, { status: 200 }));
+        let fetched = false;
+        setFetch(async () => {
+            fetched = true;
+            return new Response(submitHtml, { status: 200 });
+        });
 
         const rejection = new AtCoderClient().submit(problemUrl, "5001", "source", page);
         await expect(rejection).rejects.toThrow(
@@ -624,6 +628,7 @@ describe("AtCoderClient submission requests", () => {
         await expect(rejection).rejects.toMatchObject({
             submitUrl: "https://atcoder.jp/contests/abc001/submit",
         });
+        expect(fetched).toBe(false);
     });
 
     it("reports a non-redirect rejection with an actionable URL", async () => {
