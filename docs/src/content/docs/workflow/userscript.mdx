@@ -5,21 +5,15 @@ description: "Submit source code and download problem pages from the browser thr
 
 import { Aside, Steps } from "@astrojs/starlight/components";
 
-The browser userscript connects your browser to the neoj CLI. It hands the
-prepared submission to the browser form, waits for the browser to finish sign-in
-or verification, and then submits the form. It can also send the problem page
-open in your browser to `neoj serve` for one-click downloading. The script
-communicates with neoj only through loopback servers.
+The browser userscript connects your browser to the `neoj` CLI. It fills the
+submission form in your browser so you can complete any login or verification
+before submitting, and it lets you download open problem pages into `neoj serve`
+with one click. All communication stays local on your machine.
 
-AtCoder keeps its submission form behind Cloudflare Turnstile outside a contest
-window, and Codeforces redirects every automated POST to `/`. With the
-userscript, you complete the Turnstile challenge once in your browser, and the
-script submits the normal form once. neoj never solves, reuses, or bypasses
-Turnstile.
-
-One script serves both AtCoder and Codeforces for submission, selects its
-endpoints and form fields from the page's host, and adds the download button to
-problem pages on every supported platform.
+Because AtCoder uses Cloudflare Turnstile outside contest windows and Codeforces
+does not accept direct CLI submissions, the userscript lets you complete
+verification in your browser and submit smoothly. `neoj` never solves, reuses,
+or bypasses Turnstile.
 
 ## Install the userscript
 
@@ -27,10 +21,8 @@ problem pages on every supported platform.
 neoj userscript install
 ```
 
-The command starts a loopback-only HTTP server, opens the served `.user.js` URL,
-and keeps the server alive for a moment after the download so the userscript
-manager can finish reading it. Approve the install in Tampermonkey or another
-userscript manager. When the download is seen, the command prints the settings
+This command starts a local install page in your browser. Approve the install in
+Tampermonkey or another userscript manager, and the CLI will print the setting
 to enable the bridge:
 
 ```toml title="neoj.toml"
@@ -38,15 +30,15 @@ to enable the bridge:
 fallback = "userscript-clip"
 ```
 
-`neoj userscript install` never edits `neoj.toml`; add the snippet yourself.
+`neoj userscript install` does not edit `neoj.toml`; add the snippet yourself.
 Pass `--no-open` to print the URL instead of opening a browser. If the download
-is not seen within 60 seconds, the command warns and exits with `1`.
+is not detected within 60 seconds, the command warns and exits with `1`.
 
 <Aside type="note">
 
-The CLI and the script are released together and carry the same version. After upgrading neoj,
-run `neoj userscript install` again. If you forget, the older script is rejected when the next
-submission starts: it opens the same install page in the browser, and the command stops.
+The CLI and the userscript share the same version. After upgrading `neoj`, run
+`neoj userscript install` again. If you forget, the next submission opens the
+update page automatically in your browser.
 
 </Aside>
 
@@ -57,53 +49,32 @@ neoj serve
 ```
 
 Run `neoj serve` in a project and leave it running. On an AtCoder, Codeforces,
-yukicoder, AOJ, MOFE, or ShareOJ problem page, click **Download with neoj**, or
-choose **neoj: Download this problem** from your userscript manager's menu. The
-button is not added inside text inputs or editable regions. On single-page sites
-such as MOFE, ShareOJ, and AOJ v2, the script follows in-page navigation, so the
-button also appears when you open a problem without a reload. The script sends the current URL and page HTML to
-`http://127.0.0.1:38421/v1/download` and shows progress, the downloaded title
-and sample count, or the error in its toast. The `neoj serve` terminal also
-logs each request.
+yukicoder, AOJ, MOFE, or ShareOJ problem page, click **Download with neoj** (or
+choose **neoj: Download this problem** from your userscript manager's menu) to
+download the problem into that project. A toast shows the progress, downloaded
+title and sample count, or any error, and `neoj serve` logs each request in the
+terminal.
 
-To hide or show the button, open your userscript manager's menu and choose
-**neoj: Show/hide download button**. Hiding the button does not disable
-**neoj: Download this problem**. The setting is shared by every supported site
-and is stored by the userscript manager. The change applies immediately to the
-current tab; other open tabs pick it up on their next page load or in-page
-navigation.
+To show or hide the download button, choose **neoj: Show/hide download button**
+from your userscript manager's menu. Hiding the button does not disable the menu
+action, and the preference is shared across all supported sites.
 
-The server runs the same workflow as `neoj download` — automatic stash,
-template, sample files, `.neoj/problem.json`, and rollback on failure — into the
-project where `neoj serve` was started. AtCoder, Codeforces, yukicoder, and AOJ
-parse the posted HTML (AOJ v2 pages still fetch the v1 statement for samples);
-MOFE and ShareOJ fetch samples from their official APIs with any saved CLI
-session.
-
-One server serves one project on the fixed loopback port. Starting `neoj serve`
-in another project while one is running fails and names the active project.
-Press Ctrl-C to stop the server.
+`neoj serve` runs the same workflow as `neoj download` (automatic stash,
+template application, sample files, and rollback on failure). Only one
+`neoj serve` instance can run at a time. Press Ctrl-C to stop the server.
 
 <Aside type="caution">
 
-The loopback server validates the `Host` header, allows only the supported
-platform origins, requires a bearer token, checks the userscript version, and
-limits request size. The token is stored in a private `serve-token` file in the
-neoj data directory with owner-only permissions and is embedded in the script
-when you install or print it. Running `neoj userscript install` again after
-deleting the token file updates the token in the installed script. Keep a
-printed script private; treat it like a credential.
+An authentication token generated at install time is saved in your local data
+directory and embedded in the script. Keep any exported script (such as from
+`neoj userscript print`) private and treat it like a credential. If you delete
+the token file, run `neoj userscript install` again.
 
 </Aside>
 
-If the toast says it could not connect, start `neoj serve` in the project and
-try again. If it says the token does not match, run `neoj userscript install`
-again. When an outdated script is rejected, the toast opens the install page
-served by `neoj serve`; approve the update and try again.
-
 ## Enable the bridge
 
-Set the fallback in the global or project `neoj.toml`:
+Configure the fallback in your global or project `neoj.toml`:
 
 ```toml title="neoj.toml" mark={2-3}
 [submit]
@@ -111,69 +82,62 @@ fallback = "userscript-clip"
 browser_timeout = 120
 ```
 
-Use `"userscript"` to fail without copying the source, and `"userscript-clip"`
-to copy it when the browser cannot submit. For one run, `neoj submit --browser`
-forces the userscript and `--no-browser` copies the source instead.
-`browser_timeout` is the number of seconds the command waits for the browser
-(default 120).
+- `"userscript-clip"` (recommended): tries the userscript first and copies the source to the clipboard if the browser submission fails.
+- `"userscript"`: fails without copying to the clipboard.
 
-On AtCoder the bridge replaces the default `"clip"` fallback, which would skip:
-the recorded contest window has ended or has not started, the contest is
-permanent, or the contest ID starts with `adt_`. When AtCoder rejects a normal
-attempt with a Turnstile challenge, `neoj submit` also switches to the bridge
-automatically, and the failed POST does not create a submission. Codeforces
-always uses the fallback, because the CLI never posts to it.
+For a single run, pass `neoj submit --browser` to force the userscript or
+`--no-browser` to fall back to the clipboard. `browser_timeout` sets how many
+seconds to wait for the browser (default `120`).
+
+On AtCoder, the userscript handles submissions outside contest windows, before a
+contest starts, on permanent or `adt_` contests, or whenever a Turnstile
+challenge appears. On Codeforces, it is always used because direct CLI
+submissions are not supported.
 
 ## How a submission runs
 
 <Steps>
 
-1. `neoj submit` prints the preview as usual and starts a short-lived server on `127.0.0.1`. It first honors `submit.wait` with the same countdown bar as a direct submission.
-2. It opens the submission form with a one-time token in the URL fragment.
-3. The script reads the token from the fragment, removes it from the address bar, and asks the loopback server for the job.
-4. The script selects the language and writes the source into the form. On Codeforces it also selects the problem index and sends the source in the `source` field instead of an uploaded file.
-5. Complete the Turnstile challenge in the browser. The script waits until the widget has produced its token before it posts the normal form once, then follows the redirect to the submission list.
-6. The script reports the result to the loopback server, and the command prints the submission URL. On Codeforces the URL comes from the new row in the submission list. On AtCoder, when the CLI session is available, the command also reads the task's submission list to print the new submission ID (a best-effort check that takes up to 30 seconds).
+1. `neoj submit` displays the preview, waits for `submit.wait`, and opens the submission page in your browser.
+2. The userscript selects the language and fills in your source code (and problem index on Codeforces).
+3. Complete any Turnstile verification in the browser. Once verified, the script submits the form once.
+4. The submission URL is printed in your terminal.
 
 </Steps>
 
 <Aside type="caution">
 
-The browser must be logged in to the target platform. This browser login is a separate session from the login saved by `neoj login`. Even if the CLI is logged in, the browser must also have an active login session to submit.
+Your browser must be signed in to the target platform. This browser session is
+separate from `neoj login`; even if the CLI is logged in, the browser also needs
+an active login session to submit.
 
 </Aside>
 
 ## When something goes wrong
 
-- **The script did not connect.** If the command warns after 10 seconds, the
-  script is probably not installed or is disabled for the target platform. Run
+- **The script did not connect.** If a warning appears after 10 seconds, ensure
+  the script is installed and enabled for that site, or run
   `neoj userscript install` again.
-- **The userscript is out of date.** The server rejects a script from another
-  neoj release. The script opens its install page in the browser and the command
-  stops. Approve the update, then run `neoj submit` again. You can also run
-  `neoj userscript install` yourself.
-- **AtCoder rejects the submission.** AtCoder shows the submission form again
-  with the reason, for example when submissions follow each other too closely.
-  The script prints that reason in the toast and in the command's error. Wait a
-  moment and run `neoj submit` again. A bare "an error occurred" means the
-  Turnstile token was missing or no longer valid, which usually clears on the
-  next run.
-- **Turnstile was not completed.** The exchange ends after `browser_timeout`
-  seconds. Complete the challenge in the browser and run `neoj submit` again, or
-  submit from the page by hand.
-- **The language ID is missing.** The script lists the IDs the form offers. Set
-  `languages.<key>.submit.atcoder` or `languages.<key>.submit.codeforces` to one
-  of them, or pass `--platform-language <id>`.
-- **The problem index is missing.** Codeforces lists the indexes the form
-  offers. Check that the problem URL points at the contest you opened.
-- **The submission failed.** With `fallback = "userscript-clip"`, the command
-  copies the source and exits with `1`. With `"userscript"` it exits with `1`
-  without copying.
-- **The download button cannot connect.** Start `neoj serve` in the project, or
-  check that it is still running. If the toast reports a token mismatch, run
-  `neoj userscript install` again. Problem page parsing errors appear in the
-  toast and in the `neoj serve` terminal; the existing test cases are left
-  untouched.
+- **The userscript is out of date.** Outdated scripts are rejected and open the
+  install page in your browser. Approve the update and run `neoj submit` again.
+- **AtCoder rejects the submission.** If AtCoder redisplays the form with a
+  reason (such as submitting too quickly), the script shows that reason in the
+  toast and terminal. Wait a moment and try again. A bare "an error occurred"
+  usually means the Turnstile token expired and resolves on the next attempt.
+- **Verification timed out.** The exchange stops after `browser_timeout`
+  seconds. Finish verification in the browser and re-run `neoj submit`, or submit
+  manually from the page.
+- **The language ID is missing.** The script lists available IDs from the form.
+  Set `languages.<key>.submit.atcoder` or `languages.<key>.submit.codeforces`, or
+  pass `--platform-language <id>`.
+- **The problem index is missing.** Codeforces lists available indexes from the
+  form. Check that the problem URL matches the contest.
+- **The submission failed.** With `fallback = "userscript-clip"`, the source is
+  copied to the clipboard and the command exits with `1`. With `"userscript"`, it
+  exits with `1` without copying.
+- **The download button cannot connect.** Make sure `neoj serve` is running in
+  the project. If the toast reports a token mismatch, run
+  `neoj userscript install` again.
 
 ## Print or host the script yourself
 
@@ -183,8 +147,6 @@ The browser must be logged in to the target platform. This browser login is a se
 neoj userscript print > neoj.user.js
 ```
 
-You can keep that file, commit it to a dotfiles repository, or serve it from
-your own host and install it from there. The printed script includes the saved
-`neoj serve` token, so generate it again after changing that token. The script
-still talks only to loopback servers: the short-lived one the CLI starts for
-each submission and `neoj serve` for browser downloads.
+You can save the file or install it from your own host. Because the output
+includes your local token, do not share it publicly, and regenerate it if you
+update the token.

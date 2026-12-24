@@ -3,17 +3,16 @@ title: "Stash and restore work"
 description: "Keep a per-problem snapshot of your working files and restore it when you return."
 ---
 
-import { Aside, FileTree, Steps } from "@astrojs/starlight/components";
+import { Aside, Steps } from "@astrojs/starlight/components";
 
 `neoj download` replaces the test-case directory and applies the template, so
 hand-edited tests and code are lost when you move to another problem. `neoj
 stash` keeps a snapshot of the working files for each problem, so you can switch
 back and forth without losing work.
 
-A stash belongs to one problem and is stored under `.neoj/stash/`, next to
-`.neoj/problem.json`. Downloading other problems does not remove it. Stashes are
-unrelated to Git: the bundled `.gitignore` already ignores `.neoj/`, so they are
-not committed by default.
+A stash belongs to one problem and is stored under `.neoj/stash/`. Downloading
+other problems does not remove it. Stashes are unrelated to Git: the bundled
+`.gitignore` already ignores `.neoj/`, so they are not committed by default.
 
 ## Commands
 
@@ -38,13 +37,13 @@ neoj stash clear
 | `clear` | Remove every stash after a Y/N confirmation.                                            |
 
 `clear` permanently deletes every stash in the project. Because the operation
-cannot be undone, it prints a bold red warning and asks for an explicit Y/N
-confirmation (default No) in an interactive terminal before deleting anything.
-It has no flag to skip the confirmation.
+cannot be undone, it prints a warning and asks for an explicit Y/N confirmation
+(default No) in an interactive terminal before deleting anything. It has no flag
+to skip the confirmation.
 
-Every command except `list` and `clear` works on the problem recorded in
-`.neoj/problem.json`, so run `neoj download <url>` first. `neoj stash` reports
-an error when no problem is recorded or when the current problem has no stash.
+Every command except `list` and `clear` works on the currently recorded problem,
+so run `neoj download <url>` first. `neoj stash` reports an error when no
+problem is recorded or when the current problem has no stash.
 
 ## Blank workspaces
 
@@ -53,7 +52,7 @@ you can keep scratch work that does not belong to a downloaded problem:
 
 ```console
 neoj d blank/scratch
-# edit source.folder and add handmade tests
+# edit source files and add handmade tests
 neoj stash save                 # saved as "blank/scratch"
 neoj d blank/other
 neoj d blank/scratch            # restores the stash when stash.auto_apply = true
@@ -113,28 +112,8 @@ is never part of a stash. Change the list to include other directories or to
 narrow the stash to a single folder.
 
 If no file matches, `neoj stash save` fails with an empty-stash error instead
-of writing an empty snapshot.
-
-The files keep their project-relative paths inside the stash:
-
-<FileTree>
-
-- .neoj/stash/atcoder/abc300_a/
-    - meta.json
-    - files/
-        - src/
-            - main.cpp
-        - test/
-            - sample-1.in
-            - sample-1.out
-
-</FileTree>
-
-`meta.json` records the problem URL (omitted for blank workspaces), the platform
-and slug, the save time, the `stash.include` patterns, and the file count. The
-slug comes from the problem URL (`abc300_a` for AtCoder, `no480` for yukicoder's
-`/problems/no/480`, `id1480` for `/problems/1480`, and
-`<contestSlug>_<taskSlug>` for MOFE), so the directory is readable.
+of writing an empty snapshot. Files keep their project-relative paths inside the
+stash.
 
 ## Restoring
 
@@ -165,7 +144,7 @@ With both options enabled, `neoj download` behaves like this:
 <Steps>
 
 1. Fetch the problem.
-2. When the problem differs from the one in `.neoj/problem.json`, save that previous problem's working files.
+2. When the problem differs from the current one, save that previous problem's working files.
 3. Replace the test-case directory and, when the problem changed, apply the template.
 4. Restore the new problem's stash if it has one; with `stash.expire_days`, an expired stash is removed instead and the restore is skipped.
 
@@ -177,6 +156,6 @@ both the working files and the stashes untouched.
 
 ## Related
 
-- [Download sample tests](../download-a-problem/)
+- [Download a problem](../download-a-problem/)
 - [Configure a project](../configure-a-project/)
 - [CLI reference](../../reference/cli/)
