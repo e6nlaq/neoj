@@ -61,6 +61,11 @@ export const docsGroups: DocGroup[] = [
                 slug: "workflow/random-test-cases",
             },
             {
+                label: "Judge programs",
+                ja: "ジャッジ側プログラム",
+                slug: "workflow/judge-programs",
+            },
+            {
                 label: "Submit a solution",
                 ja: "解答を提出する",
                 slug: "workflow/submit-a-solution",
