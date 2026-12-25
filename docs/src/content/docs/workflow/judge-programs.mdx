@@ -1,0 +1,215 @@
+---
+title: "Writing judge programs"
+description: "Arguments (argv), standard I/O, exit codes, and limits for generators, naive solutions, interactors, and checkers."
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+`neoj` supports four kinds of auxiliary judge programs: `gen` (generator), `naive` (reference solution), `interactor`, and `checker`. Each follows its own contract for `argv`, standard streams, and exit codes.
+
+Running `neoj init` copies starter skeletons for all four (`gen.py`, `naive.cpp`, `interactor.cpp`, and `checker.cpp`) into `judge/`.
+
+## Overview
+
+| Kind | Command / config | `argv` | `stdin` | `stdout` | `stderr` | Exit code |
+| --- | --- | --- | --- | --- | --- | --- |
+| **gen** | `neoj generate`<br />(`generate.gen`) | Case number (1-based) appended after the language's `run` | None (closed) | Generated input (`.in`) | Shown on failure | `0`: success<br />non-`0`: stop with error |
+| **naive** | `neoj generate` / `neoj handmade --naive`<br />(`generate.naive`) | No extra arguments | `gen` output or manual input | Expected output (`.out`) | Shown on failure | `0`: success<br />non-`0`: stop with error |
+| **interactor** | `neoj test --interactive`<br />(`[test.interactor]`) | Configured in `run` (`{infile}` supported) | Solution's `stdout` | Solution's `stdin` | First non-empty line becomes the `WA (...)` reason | `0`: `AC`<br />non-`0`: `WA` |
+| **checker** | `neoj test --judge`<br />(`[test.judge]`) | Configured in `run` (`{infile}` optional) | Solution's `stdout` | Unused | First non-empty line becomes the `WA (...)` reason | `0`: `AC`<br />non-`0`: `WA` |
+
+## `gen` (generator)
+
+Called by `neoj generate` to produce test-case inputs.
+
+- **`argv`**: The next free case number (`1`, `2`, ...) is appended after the language's `run` command (for example, `python judge/gen.py 7`).
+- **Streams**: Standard input is closed. Standard output is written verbatim to the `.in` file.
+- **Exit code**: `0` succeeds; any non-zero status stops generation and prints standard error.
+- **Tip**: Seed your RNG with `argv[1]` so any generated case such as `random-7` can be reproduced with `gen 7`. In `--stress` mode, discarded candidates still consume unique case numbers, so seeds never collide.
+
+```python title="judge/gen.py"
+import random
+import sys
+
+rng = random.Random(int(sys.argv[1]))
+n = rng.randint(1, 100)
+print(n)
+```
+
+## `naive` (reference solution)
+
+Called by `neoj generate` and `neoj handmade --naive` to compute expected outputs.
+
+- **`argv`**: No extra arguments are passed.
+- **Streams**:
+  - `stdin`: receives the generator's output (`neoj generate`) or your entered input (`neoj handmade --naive`).
+  - `stdout`: written verbatim to the `.out` file (including trailing newlines).
+- **Exit code**: `0` succeeds; non-zero stops with standard error.
+- **Limits**: Subject to `generate.timeout` and `generate.output_limit`. It only needs to be correct, not fast.
+
+```cpp title="judge/naive.cpp"
+#include <iostream>
+
+int main() {
+    int n = 0;
+    std::cin >> n;
+
+    // Simple and obviously correct, even if slow
+    long long sum = 0;
+    for (int i = 1; i <= n; ++i) {
+        sum += i;
+    }
+    std::cout << sum << '\n';
+    return 0;
+}
+```
+
+## `interactor`
+
+Runs alongside your solution in `neoj test --interactive`.
+
+```toml title="neoj.toml"
+[test.interactor]
+source = "src/interactor.cpp"
+run = ["{outfile}", "{infile}"]
+```
+
+- **`argv`**: `compile` and `run` inherit defaults from the matching `[languages.<key>]`. In `run`, you can use **`{infile}`** (the path to the case's `.in` file) in addition to the standard placeholders.
+  - With `run = ["{outfile}", "{infile}"]`, open `argv[1]` to read the test-case input.
+  - When a directory has no `*.in` files, one session runs without `{infile}` (if `run` contains `{infile}`, the run fails with an error).
+- **Streams**:
+  - Interactor `stdout` → solution `stdin`
+  - Solution `stdout` → interactor `stdin`
+- **Verdicts and priority**:
+  - Exit code `0` gives `AC`; non-zero gives `WA` with the first non-empty line of standard error (truncated to 120 characters). Being killed by a signal gives `RE`.
+  - Solution failures (`OLE`, `TLE`, `MLE`, `RE`) take precedence over the interactor's verdict.
+  - Exceeding `test.output_limit` reports `IE`.
+  - `test.interactor.timeout` (default 15 seconds) caps the whole session, while `test.timeout` still applies to the solution. No memory limit applies to the interactor.
+
+<Aside type="caution">
+
+Both programs must flush after every output (`std::endl` or `std::cout.flush()` in C++, `flush=True` in Python). Otherwise both sides wait forever and time out.
+
+</Aside>
+
+```cpp title="src/interactor.cpp"
+#include <fstream>
+#include <iostream>
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::cerr << "usage: " << argv[0] << " <input file>\n";
+        return 2;
+    }
+
+    std::ifstream input(argv[1]);
+    if (!input) {
+        std::cerr << "cannot open " << argv[1] << '\n';
+        return 2;
+    }
+
+    long long a = 0, b = 0;
+    input >> a >> b;
+
+    // Send query to the solution (endl flushes stdout)
+    std::cout << a << ' ' << b << std::endl;
+
+    // Read the solution's answer and judge it
+    long long sum = 0, product = 0;
+    if (!(std::cin >> sum >> product)) {
+        std::cerr << "failed to read answer\n";
+        return 1;
+    }
+
+    if (sum == a + b && product == a * b) {
+        return 0; // AC
+    }
+
+    std::cerr << "wrong answer: expected " << (a + b) << ' ' << (a * b)
+              << ", got " << sum << ' ' << product << '\n';
+    return 1; // WA
+}
+```
+
+## `checker` (special judge)
+
+Judges problems with multiple valid outputs in `neoj test --judge`.
+
+```toml title="neoj.toml"
+[test.judge]
+source = "src/checker.cpp"
+run = ["{outfile}", "{infile}"]
+```
+
+- **`argv`**: Like `interactor`, `run` supports **`{infile}`** (optional; omit it if your checker only inspects output).
+  - `*.out` files are ignored, and at least one `*.in` file is required.
+- **Streams**: The solution's standard output is passed on `stdin`. The checker's standard output is unused.
+- **Verdicts and priority**:
+  - The solution runs first; if it hits `OLE`, `TLE`, `MLE`, or `RE`, the checker is skipped and that verdict is reported.
+  - Exit code `0` gives `AC`; non-zero gives `WA` with the first non-empty line of standard error (truncated to 120 characters).
+  - Exceeding `test.output_limit` reports `IE`, timing out (`test.judge.timeout`, default 10 seconds) reports `TLE (judge timeout)`, and a signal kill reports `RE`. No memory limit applies to the checker.
+
+Example that accepts the input numbers in any order:
+
+```cpp title="src/checker.cpp"
+#include <fstream>
+#include <iostream>
+#include <set>
+#include <vector>
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::cerr << "usage: " << argv[0] << " <input file>\n";
+        return 2;
+    }
+
+    std::ifstream input(argv[1]);
+    if (!input) {
+        std::cerr << "cannot open " << argv[1] << '\n';
+        return 2;
+    }
+
+    int n = 0;
+    input >> n;
+    std::multiset<long long> remaining;
+    for (int i = 0; i < n; ++i) {
+        long long x = 0;
+        input >> x;
+        remaining.insert(x);
+    }
+
+    std::vector<long long> answer;
+    long long x = 0;
+    while (std::cin >> x) {
+        answer.push_back(x);
+    }
+
+    if (static_cast<int>(answer.size()) != n) {
+        std::cerr << "expected " << n << " numbers, got " << answer.size() << '\n';
+        return 1; // WA
+    }
+
+    for (long long v : answer) {
+        auto it = remaining.find(v);
+        if (it == remaining.end()) {
+            std::cerr << "unexpected value " << v << '\n';
+            return 1; // WA
+        }
+        remaining.erase(it);
+    }
+
+    return 0; // AC
+}
+```
+
+## Placeholders for `compile` and `run`
+
+- Available everywhere: `{source}`, `{outfile}`, `{outdir}`, `{dir}`, `{testdir}`
+- Additionally available in `test.interactor.run` and `test.judge.run`: `{infile}` (not allowed in `compile`)
+
+## Related
+
+- [Build and run the sample tests](../build-and-run-tests/)
+- [Generate random test cases](../random-test-cases/)
+- [Create handmade test cases](../handmade-test-cases/)
+- [Configuration reference](../../reference/configuration/)

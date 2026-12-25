@@ -1,0 +1,215 @@
+---
+title: "ジャッジ側プログラムの書き方"
+description: "ジェネレータ・愚直解・インタラクタ・チェッカーの argv、標準入出力、終了コード、制限の仕様をまとめます。"
+---
+
+import { Aside } from "@astrojs/starlight/components";
+
+`neoj` で使えるジャッジ側プログラムは `gen`（ジェネレータ）、`naive`（愚直解）、`interactor`（インタラクタ）、`checker`（チェッカー）の 4 種類です。それぞれ `argv`・標準入出力・終了コードの決まりが異なります。
+
+`neoj init` を実行すると、`judge/` にそのままベースにできるスケルトン（`gen.py`、`naive.cpp`、`interactor.cpp`、`checker.cpp`）がコピーされます。
+
+## 仕様の一覧
+
+| 種類 | 用途・設定 | `argv`（コマンドライン引数） | `stdin` | `stdout` | `stderr` | 終了コード |
+| --- | --- | --- | --- | --- | --- | --- |
+| **gen** | `neoj generate`<br />（`generate.gen`） | 言語の `run` の末尾に**ケース番号**（1 始まり）を自動付与 | なし | 生成した入力（`.in`） | 失敗時に表示 | `0`: 成功<br />非 `0`: エラー停止 |
+| **naive** | `neoj generate` / `neoj handmade --naive`<br />（`generate.naive`） | 追加引数なし | `gen` の出力、または手入力 | 期待出力（`.out`） | 失敗時に表示 | `0`: 成功<br />非 `0`: エラー停止 |
+| **interactor** | `neoj test --interactive`<br />（`[test.interactor]`） | `run` で指定（`{infile}` が使える） | 解答の `stdout` | 解答の `stdin` | 最初の非空行が `WA (...)` の理由 | `0`: `AC`<br />非 `0`: `WA` |
+| **checker** | `neoj test --judge`<br />（`[test.judge]`） | `run` で指定（`{infile}` が使える・任意） | 解答の `stdout` | 未使用 | 最初の非空行が `WA (...)` の理由 | `0`: `AC`<br />非 `0`: `WA` |
+
+## `gen`（ジェネレータ）
+
+`neoj generate` がテストケースの入力を作るために呼び出すプログラムです。
+
+- **`argv`**: 言語の `run` の後ろに、空いているケース番号（`1`, `2`, ...）が自動で追加されます（例：`python judge/gen.py 7`）。
+- **入出力**: 標準入力は閉じられています。標準出力へ書き出した内容がそのまま `.in` ファイルになります。
+- **終了コード**: `0` で成功、非 `0` でエラー停止（標準エラー出力が表示されます）。
+- **書き方のコツ**: `argv[1]` を乱数シードに使うと、`random-7` の入力を `gen 7` でいつでも再現できます。ストレステストで破棄された候補があっても、次の候補には新しい番号が渡されるためシードは重複しません。
+
+```python title="judge/gen.py"
+import random
+import sys
+
+rng = random.Random(int(sys.argv[1]))
+n = rng.randint(1, 100)
+print(n)
+```
+
+## `naive`（愚直解）
+
+`neoj generate` や `neoj handmade --naive` で期待出力を計算するためのプログラムです。
+
+- **`argv`**: 追加の引数は渡されません。通常の解答プログラムと同じです。
+- **入出力**:
+  - `stdin`: `neoj generate` では `gen` の標準出力、`neoj handmade --naive` ではターミナルで入力した内容が渡されます。
+  - `stdout`: そのまま `.out` ファイルとして保存されます（末尾改行なども加工されません）。
+- **終了コード**: `0` で成功、非 `0` でエラー停止（標準エラー出力が表示されます）。
+- **制限**: `generate.timeout` と `generate.output_limit` が適用されます。遅くても正確な実装であれば問題ありません。
+
+```cpp title="judge/naive.cpp"
+#include <iostream>
+
+int main() {
+    int n = 0;
+    std::cin >> n;
+
+    // 遅くても確実に正しい出力を計算する
+    long long sum = 0;
+    for (int i = 1; i <= n; ++i) {
+        sum += i;
+    }
+    std::cout << sum << '\n';
+    return 0;
+}
+```
+
+## `interactor`（インタラクタ）
+
+`neoj test --interactive` で解答プログラムと対話しながら判定するプログラムです。
+
+```toml title="neoj.toml"
+[test.interactor]
+source = "src/interactor.cpp"
+run = ["{outfile}", "{infile}"]
+```
+
+- **`argv`**: `compile` と `run` は一致する `[languages.<key>]` から継承されます。`run` では共通プレースホルダーに加えて **`{infile}`**（そのケースの `.in` ファイルのパス）が使えます。
+  - `run = ["{outfile}", "{infile}"]` とすると、`argv[1]` で `.in` ファイルを開けます。
+  - `*.in` ファイルが 1 つもないディレクトリでは、`{infile}` なしで 1 セッションだけ実行されます（`run` に `{infile}` が含まれているとエラーになります）。
+- **入出力**:
+  - インタラクタの `stdout` → 解答の `stdin`
+  - 解答の `stdout` → インタラクタの `stdin`
+- **判定と優先順位**:
+  - 終了コード `0` で `AC`、非 `0` で `WA` になります。`WA` のときは標準エラー出力の最初の非空行が理由として表示されます（長い場合は 120 文字で省略）。シグナル終了は `RE` です。
+  - 解答側の異常（`OLE`、`TLE`、`MLE`、`RE`）はインタラクタの判定より優先されます。
+  - インタラクタの出力が `test.output_limit` を超えると `IE` になります。
+  - セッション全体の時間上限は `test.interactor.timeout`（デフォルト 15 秒）、解答には `test.timeout` が別途適用されます。インタラクタにメモリ制限はありません。
+
+<Aside type="caution">
+
+インタラクタと解答は、出力するたびに必ずフラッシュしてください（C++ は `std::endl` や `std::cout.flush()`、Python は `flush=True`）。フラッシュしないと互いに待ち続けてタイムアウトします。
+
+</Aside>
+
+```cpp title="src/interactor.cpp"
+#include <fstream>
+#include <iostream>
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::cerr << "usage: " << argv[0] << " <input file>\n";
+        return 2;
+    }
+
+    std::ifstream input(argv[1]);
+    if (!input) {
+        std::cerr << "cannot open " << argv[1] << '\n';
+        return 2;
+    }
+
+    long long a = 0, b = 0;
+    input >> a >> b;
+
+    // 解答へ質問を送る（endl でフラッシュする）
+    std::cout << a << ' ' << b << std::endl;
+
+    // 解答の応答を受け取って判定する
+    long long sum = 0, product = 0;
+    if (!(std::cin >> sum >> product)) {
+        std::cerr << "failed to read answer\n";
+        return 1;
+    }
+
+    if (sum == a + b && product == a * b) {
+        return 0; // AC
+    }
+
+    std::cerr << "wrong answer: expected " << (a + b) << ' ' << (a * b)
+              << ", got " << sum << ' ' << product << '\n';
+    return 1; // WA
+}
+```
+
+## `checker`（チェッカー / スペシャルジャッジ）
+
+`neoj test --judge` で、複数の正解がある問題の出力を判定するプログラムです。
+
+```toml title="neoj.toml"
+[test.judge]
+source = "src/checker.cpp"
+run = ["{outfile}", "{infile}"]
+```
+
+- **`argv`**: `interactor` と同様に `run` で **`{infile}`** が使えます（任意）。出力だけで判定できるチェッカーなら `{infile}` を省略できます。
+  - `*.out` ファイルは無視されます。入力ファイル（`*.in`）は少なくとも 1 つ必要です。
+- **入出力**: 標準入力に解答の標準出力が渡されます。チェッカーの標準出力は使われません。
+- **判定と優先順位**:
+  - 解答を先に実行し、`OLE`、`TLE`、`MLE`、`RE` の場合はチェッカーを起動せずその判定になります。
+  - 終了コード `0` で `AC`、非 `0` で `WA`（標準エラー出力の最初の非空行が理由として最大 120 文字で表示されます）。
+  - チェッカーの出力超過は `IE`、タイムアウト（`test.judge.timeout`、デフォルト 10 秒）は `TLE (judge timeout)`、シグナル終了は `RE` です。メモリ制限はありません。
+
+入力の値を任意の順序で出力してよい問題の例です。
+
+```cpp title="src/checker.cpp"
+#include <fstream>
+#include <iostream>
+#include <set>
+#include <vector>
+
+int main(int argc, char** argv) {
+    if (argc < 2) {
+        std::cerr << "usage: " << argv[0] << " <input file>\n";
+        return 2;
+    }
+
+    std::ifstream input(argv[1]);
+    if (!input) {
+        std::cerr << "cannot open " << argv[1] << '\n';
+        return 2;
+    }
+
+    int n = 0;
+    input >> n;
+    std::multiset<long long> remaining;
+    for (int i = 0; i < n; ++i) {
+        long long x = 0;
+        input >> x;
+        remaining.insert(x);
+    }
+
+    std::vector<long long> answer;
+    long long x = 0;
+    while (std::cin >> x) {
+        answer.push_back(x);
+    }
+
+    if (static_cast<int>(answer.size()) != n) {
+        std::cerr << "expected " << n << " numbers, got " << answer.size() << '\n';
+        return 1; // WA
+    }
+
+    for (long long v : answer) {
+        auto it = remaining.find(v);
+        if (it == remaining.end()) {
+            std::cerr << "unexpected value " << v << '\n';
+            return 1; // WA
+        }
+        remaining.erase(it);
+    }
+
+    return 0; // AC
+}
+```
+
+## `compile` / `run` で使えるプレースホルダー
+
+- 全プログラム共通: `{source}`、`{outfile}`、`{outdir}`、`{dir}`、`{testdir}`
+- `test.interactor.run` / `test.judge.run` のみ追加で利用可能: `{infile}`（`compile` では指定できません）
+
+## 関連ドキュメント
+
+- [サンプルテストのビルドと実行](../build-and-run-tests/)
+- [ランダムテストケースを生成する](../random-test-cases/)
+- [手動でテストケースを作成する](../handmade-test-cases/)
+- [設定リファレンス](../../reference/configuration/)
