@@ -10,31 +10,42 @@ hand-edited tests and code are lost when you move to another problem. `neoj
 stash` keeps a snapshot of the working files for each problem, so you can switch
 back and forth without losing work.
 
-A stash belongs to one problem and is stored under `.neoj/stash/`. Downloading
-other problems does not remove it. Stashes are unrelated to Git: the bundled
-`.gitignore` already ignores `.neoj/`, so they are not committed by default.
+A stash belongs to one problem and is stored under `.neoj/stash/`. One problem
+can have multiple named stashes. Downloading other problems does not remove
+them. Stashes are unrelated to Git: the bundled `.gitignore` already ignores
+`.neoj/`, so they are not committed by default.
 
 ## Commands
 
 ```console
 neoj stash            # same as: neoj stash save
 neoj stash save
+neoj stash save dp
 neoj stash list
 neoj stash apply
-neoj stash pop
+neoj stash apply dp
+neoj stash pop dp
 neoj stash drop
 neoj stash drop atcoder/abc300_a
+neoj stash drop atcoder/abc300_a/dp
 neoj stash clear
 ```
 
-| Command | Description                                                                             |
-| ------- | --------------------------------------------------------------------------------------- |
-| `save`  | Save the current problem's working files.                                               |
-| `list`  | Show every stash; the current problem is marked with `*`.                               |
-| `apply` | Restore the current problem's stash.                                                    |
-| `pop`   | Restore the current problem's stash, then remove it.                                    |
-| `drop`  | Remove the current problem's stash, or `drop <id>` removes the stash with the given id. |
-| `clear` | Remove every stash after a Y/N confirmation.                                            |
+| Command        | Description                                                                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `save [name]`  | Save the current problem's working files. Omitting the name saves the `default` stash.                           |
+| `list`         | Show every stash; the current problem is marked with `*`.                                                        |
+| `apply [name]` | Restore the current problem's stash. Omitting the name targets the `default` stash.                              |
+| `pop [name]`   | Restore the current problem's stash, then remove it. Omitting the name targets the `default` stash.              |
+| `drop [id]`    | Remove the current problem's `default` stash, or `drop <id>` removes the stash with the given id.                |
+| `clear`        | Remove every stash after a Y/N confirmation.                                                                     |
+
+Omitting the name on `save`, `apply`, `pop`, or `drop` targets the `default`
+stash. Save a named stash with `save <name>` and use it with `apply <name>` or
+`pop <name>`. `list` shows `platform/slug` for the default stash and
+`platform/slug/<name>` for a named stash (for example `atcoder/abc300_a/dp`).
+Names may contain only letters, digits, `.`, `_`, or `-`, and must start with a
+letter or digit. A stash saved by an older `neoj` is read as the `default` stash.
 
 `clear` permanently deletes every stash in the project. Because the operation
 cannot be undone, it prints a warning and asks for an explicit Y/N confirmation
@@ -68,9 +79,9 @@ the workspace to own a stash. The id must contain only letters, digits, `.`,
 
 </Aside>
 
-`save` replaces an existing stash of the same problem. That is allowed by default
-and can be disabled with `stash.force = false`, which makes `save` fail until you
-pass `--force`.
+`save` replaces only the stash with the same problem and name; stashes with other
+names are kept. That is allowed by default and can be disabled with
+`stash.force = false`, which makes `save` fail until you pass `--force`.
 
 ## Expiration
 
@@ -81,11 +92,12 @@ Set `stash.expire_days` to remove old stashes automatically:
 expire_days = 14
 ```
 
-A stash saved more than 14 days ago is then expired. Expired stashes are deleted
-whenever they are found: `stash list` removes them all and reports the count,
-`stash apply` and `stash pop` remove the current problem's one and report an
-error instead of restoring, and `neoj download` with `stash.auto_apply` removes
-it and skips the restore.
+A stash saved more than 14 days ago is then expired. Expiration is evaluated per
+stash, so removing one expired stash leaves the problem's other stashes intact.
+Expired stashes are deleted whenever they are found: `stash list` removes them
+all and reports the count, `stash apply` and `stash pop` remove the targeted
+stash and report an error instead of restoring, and `neoj download` with
+`stash.auto_apply` removes the expired `default` stash and skips the restore.
 
 <Aside type="note">
 
@@ -144,15 +156,16 @@ With both options enabled, `neoj download` behaves like this:
 <Steps>
 
 1. Fetch the problem.
-2. When the problem differs from the current one, save that previous problem's working files.
+2. When the problem differs from the current one, save that previous problem's working files as its `default` stash, replacing an existing `default` stash but keeping named stashes.
 3. Replace the test-case directory and, when the problem changed, apply the template.
-4. Restore the new problem's stash if it has one; with `stash.expire_days`, an expired stash is removed instead and the restore is skipped.
+4. Restore the new problem's `default` stash if it has one; with `stash.expire_days`, an expired `default` stash is removed instead and the restore is skipped.
 
 </Steps>
 
-Both options only run when the problem changes, so re-downloading the same
-problem never replaces fresh samples with an old snapshot. A failed fetch leaves
-both the working files and the stashes untouched.
+Both options only run when the problem changes and never touch named stashes;
+named stashes stay until you apply or remove them manually. Re-downloading the
+same problem never replaces fresh samples with an old snapshot. A failed fetch
+leaves both the working files and the stashes untouched.
 
 ## Related
 

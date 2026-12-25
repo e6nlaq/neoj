@@ -19,8 +19,10 @@ import { requireInitializedProject } from "@/lib/project/project";
 import { resolveProjectDirectories } from "@/lib/project/project-path";
 import {
     applyStash,
+    DEFAULT_STASH_NAME,
     EmptyStashError,
     formatStashExpiredMessage,
+    formatStashId,
     getStashSnapshotRoots,
     lookupStash,
     saveStash,
@@ -264,7 +266,13 @@ export async function downloadProblem(
                 expireDays: config.stash.expire_days,
             });
             if (lookup.expired !== undefined) {
-                consola.warn(formatStashExpiredMessage(currentKey, lookup.expired));
+                consola.warn(
+                    formatStashExpiredMessage(
+                        currentKey,
+                        lookup.expiredName ?? DEFAULT_STASH_NAME,
+                        lookup.expired,
+                    ),
+                );
             }
             if (lookup.entry !== undefined) {
                 const applied = await applyStash(projectRoot, config, currentKey, {
@@ -274,7 +282,7 @@ export async function downloadProblem(
                     consola.warn(warning);
                 }
                 consola.info(
-                    `Applied the stash for "${formatKey(currentKey)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
+                    `Applied the stash for "${formatStashId(currentKey, applied.name)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
                 );
             }
         }
@@ -396,7 +404,13 @@ export async function createBlankWorkspace(key: ProblemKey): Promise<void> {
                 expireDays: config.stash.expire_days,
             });
             if (lookup.expired !== undefined) {
-                consola.warn(formatStashExpiredMessage(key, lookup.expired));
+                consola.warn(
+                    formatStashExpiredMessage(
+                        key,
+                        lookup.expiredName ?? DEFAULT_STASH_NAME,
+                        lookup.expired,
+                    ),
+                );
             }
             if (lookup.entry !== undefined) {
                 const applied = await applyStash(projectRoot, config, key, {
@@ -406,7 +420,7 @@ export async function createBlankWorkspace(key: ProblemKey): Promise<void> {
                     consola.warn(warning);
                 }
                 consola.info(
-                    `Applied the stash for "${formatKey(key)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
+                    `Applied the stash for "${formatStashId(key, applied.name)}" (${applied.written} file(s) written, ${applied.removed} removed).`,
                 );
             }
         }

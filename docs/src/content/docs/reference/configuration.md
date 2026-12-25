@@ -718,11 +718,12 @@ themselves.
 | ------- | ------- | ----------------- |
 | boolean | `false` | global or project |
 
-Save the working files of the current problem before `download` replaces the
-test-case directory. `neoj` only writes the stash when the downloaded problem
-differs from the URL in `.neoj/problem.json`. The stash saves exactly the files
-`stash.include` matches; `source.folder`, `testcase.folder`, and
-`template.folder` are not saved implicitly.
+Save the working files of the current problem as its `default` stash before
+`download` replaces the test-case directory. `neoj` only writes the stash when
+the downloaded problem differs from the URL in `.neoj/problem.json`, replaces
+an existing `default` stash, and leaves named stashes alone. The stash saves
+exactly the files `stash.include` matches; `source.folder`, `testcase.folder`,
+and `template.folder` are not saved implicitly.
 
 ### `stash.include`
 
@@ -746,16 +747,23 @@ and warns that the two settings differ.
 
 ### `stash.auto_apply`
 
+| Type    | Default | Scope             |
+| ------- | ------- | ----------------- |
+| boolean | `false` | global or project |
+
+Restore the downloaded problem's `default` stash after `download` switches
+problems. Named stashes are never restored automatically.
+
 ### `stash.force`
 
 | Type    | Default | Scope             |
 | ------- | ------- | ----------------- |
 | boolean | `true`  | global or project |
 
-Allow `neoj stash save` to replace an existing stash of the same problem. When it
-is `false`, `save` fails until you pass `--force`. `stash.auto_stash` always
-refreshes the stash, and `neoj stash clear` always asks for a Y/N confirmation
-instead of using this setting.
+Allow `neoj stash save` to replace an existing stash with the same problem and
+name. When it is `false`, `save` fails until you pass `--force`. `stash.auto_stash`
+always refreshes the `default` stash, and `neoj stash clear` always asks for a
+Y/N confirmation instead of using this setting.
 
 ### `stash.expire_days`
 
@@ -763,15 +771,16 @@ instead of using this setting.
 | -------------- | ------- | ----------------- |
 | integer (>= 0) | `0`     | global or project |
 
-Treat stashes saved more than this many days ago as expired. A `0` disables
-expiration. An expired stash is not restored: `stash list` removes expired
-stashes and reports how many were removed, `stash apply` and `stash pop` remove
-the expired stash and report an error instead of restoring it, and `neoj
-download` with `stash.auto_apply` removes it and skips the restore. Because
-`neoj stash save` treats an expired stash as if it did not exist, saving over
-one does not require `--force` even when `stash.force` is `false`. Expiration is
-always evaluated against the current setting, not the value stored at save
-time.
+Treat each stash saved more than this many days ago as expired. A `0` disables
+expiration. Expiration is evaluated per stash; removing one expired stash leaves
+the problem's other stashes intact. An expired stash is not restored: `stash
+list` removes expired stashes and reports how many were removed, `stash apply`
+and `stash pop` remove the targeted expired stash and report an error instead of
+restoring it, and `neoj download` with `stash.auto_apply` removes the expired
+`default` stash and skips the restore. Because `neoj stash save` treats an
+expired stash as if it did not exist, saving over one does not require `--force`
+even when `stash.force` is `false`. Expiration is always evaluated against the
+current setting, not the value stored at save time.
 
 ### `template.enable`
 

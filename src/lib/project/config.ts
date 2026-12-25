@@ -736,7 +736,7 @@ export const configSchema = v.pipe(
                         v.pipe(
                             v.boolean(),
                             v.description(
-                                "Save the current problem's work before download replaces it.",
+                                "Save the current problem's work as its default stash before download replaces it.",
                             ),
                         ),
                         false,
@@ -745,7 +745,7 @@ export const configSchema = v.pipe(
                         v.pipe(
                             v.boolean(),
                             v.description(
-                                "Restore the downloaded problem's stash when one exists.",
+                                "Restore the downloaded problem's default stash when one exists.",
                             ),
                         ),
                         false,
@@ -754,7 +754,7 @@ export const configSchema = v.pipe(
                         v.pipe(
                             v.boolean(),
                             v.description(
-                                "Allow neoj stash save to replace an existing stash without --force.",
+                                "Allow neoj stash save to replace an existing stash with the same name without --force.",
                             ),
                         ),
                         true,

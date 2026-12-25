@@ -297,32 +297,36 @@ See [Log in, check status, and log out](../../accounts/log-in-and-out/).
 
 ### `stash`
 
-| Subcommand       | Description                                                                             |
-| ---------------- | --------------------------------------------------------------------------------------- |
-| `save` (default) | Save `source.folder` and the test-case directory.                                       |
-| `list`           | List saved stashes; the current problem is marked with `*`.                             |
-| `apply`          | Restore the current problem's stash.                                                    |
-| `pop`            | Restore the current problem's stash and remove it.                                      |
-| `drop`           | Remove the current problem's stash, or `drop <id>` removes the stash with the given id. |
-| `clear`          | Remove every stash after a Y/N confirmation.                                            |
+| Subcommand              | Description                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------- |
+| `save [name]` (default) | Save the current problem's working files under the given name (defaults to `default`).            |
+| `list`                  | List saved stashes; the current problem is marked with `*`.                                       |
+| `apply [name]`          | Restore the named stash of the current problem (defaults to `default`).                           |
+| `pop [name]`            | Restore the named stash of the current problem and remove it (defaults to `default`).             |
+| `drop [id]`             | Remove the current problem's `default` stash, or `drop <id>` removes the stash with the given id. |
+| `clear`                 | Remove every stash after a Y/N confirmation.                                                      |
 
 `neoj stash` without a subcommand is the same as `neoj stash save`. `clear`
 warns in bold red and asks for a Y/N confirmation (default No) in an interactive
-terminal; it cannot be skipped with a flag.
+terminal; it cannot be skipped with a flag. One problem can hold multiple named
+stashes. Names may contain only letters, digits, `.`, `_`, or `-`, and must start
+with a letter or digit.
 
-| Option          | Command | Description                |
-| --------------- | ------- | -------------------------- |
-| `-f`, `--force` | `save`  | Replace an existing stash. |
+| Option          | Command | Description                                 |
+| --------------- | ------- | ------------------------------------------- |
+| `-f`, `--force` | `save`  | Replace an existing stash of the same name. |
 
 Every subcommand except `list` and `clear` works on the problem recorded in
 `.neoj/problem.json`, so run `neoj download <url>` first. A stash saves the
 files matched by `stash.include` (`src/**/*`, `judge/**/*`, and `test/**/*` by
 default). `apply` writes the saved files and removes other files that the
 current `stash.include` matches, so the stash's scope matches exactly; files
-outside the patterns are left alone. `drop <id>` (for example
-`neoj stash drop atcoder/abc300_a`) removes a stash without a recorded problem;
-the id is the `platform/slug` shown by `list`. With `stash.expire_days`, expired
-stashes are removed instead of restored and `list` reports the removals. A plain
+outside the patterns are left alone. `list` shows `platform/slug` for the
+`default` stash and `platform/slug/<name>` for named stashes. `drop <id>` (for
+example `neoj stash drop atcoder/abc300_a` or
+`neoj stash drop atcoder/abc300_a/dp`) removes a stash without a recorded
+problem. With `stash.expire_days`, expiration is checked per stash, expired
+stashes are removed instead of restored, and `list` reports the removals. A plain
 `neoj d blank` workspace records `blank/default`, which has no problem identity
 and cannot own a stash: `save`, `apply`, `pop`, and `drop` fail there, and
 `stash.auto_stash` / `stash.auto_apply` skip it. See
