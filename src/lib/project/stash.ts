@@ -6,6 +6,7 @@ import {
     mkdtemp,
     readdir,
     readFile,
+    rename,
     rm,
     rmdir,
     writeFile,
@@ -33,16 +34,27 @@ export interface StashMeta {
     file_count: number;
 }
 
+export const DEFAULT_STASH_NAME = "default";
+
 export interface StashEntry {
     key: ProblemKey;
+    name: string;
     directory: string;
     meta: StashMeta;
+    /** True when the entry uses the legacy single-stash layout directly under the problem directory. */
+    legacy?: boolean;
 }
 
 export interface StashTarget {
     /** Omitted for a blank workspace, which has no problem URL. */
     url?: string;
     key: ProblemKey;
+    /** Defaults to "default". */
+    name?: string;
+}
+
+export interface StashId extends ProblemKey {
+    name: string;
 }
 
 export interface SaveStashOptions {
@@ -53,6 +65,7 @@ export interface SaveStashOptions {
 
 export interface SaveStashResult {
     key: ProblemKey;
+    name: string;
     directory: string;
     fileCount: number;
     replacedAt?: string;
@@ -60,6 +73,7 @@ export interface SaveStashResult {
 
 export interface ApplyStashResult {
     key: ProblemKey;
+    name: string;
     savedAt: string;
     written: number;
     removed: number;
@@ -74,8 +88,8 @@ export class EmptyStashError extends Error {
 }
 
 export class ExpiredStashError extends Error {
-    constructor(key: ProblemKey, meta: Pick<StashMeta, "saved_at">) {
-        super(formatStashExpiredMessage(key, meta));
+    constructor(key: ProblemKey, name: string, meta: Pick<StashMeta, "saved_at">) {
+        super(formatStashExpiredMessage(key, name, meta));
         this.name = "ExpiredStashError";
     }
 }
@@ -100,6 +114,11 @@ function formatKey(key: ProblemKey): string {
     return `${key.platform}/${key.slug}`;
 }
 
+/** Format "platform/slug" for the default stash and "platform/slug/name" for a named stash. */
+export function formatStashId(key: ProblemKey, name: string = DEFAULT_STASH_NAME): string {
+    return name === DEFAULT_STASH_NAME ? formatKey(key) : `${formatKey(key)}/${name}`;
+}
+
 /**
  * Reject a workspace that cannot own a stash.
  *
@@ -115,9 +134,10 @@ function assertStashableKey(key: ProblemKey): void {
 
 export function formatStashExpiredMessage(
     key: ProblemKey,
+    name: string,
     meta: Pick<StashMeta, "saved_at">,
 ): string {
-    return `The stash for "${formatKey(key)}" expired (saved ${formatStashTimestamp(meta.saved_at)}) and was removed.`;
+    return `The stash for "${formatStashId(key, name)}" expired (saved ${formatStashTimestamp(meta.saved_at)}) and was removed.`;
 }
 
 /** How many days a stash may stay before it is treated as expired. 0 disables expiration. */
@@ -149,7 +169,16 @@ function normalizeSegment(value: string, description: string): string {
     return value;
 }
 
-function getStashDirectory(projectRoot: string, key: ProblemKey): string {
+function normalizeStashName(name: string): string {
+    const normalized = normalizeSegment(name, "name");
+    const reserved = describeReservedSegment(normalized);
+    if (reserved !== undefined) {
+        throw new Error(`Invalid stash name "${name}": cannot target ${reserved}.`);
+    }
+    return normalized;
+}
+
+function getProblemStashDirectory(projectRoot: string, key: ProblemKey): string {
     return join(
         getStashRoot(projectRoot),
         normalizeSegment(key.platform, "platform"),
@@ -157,18 +186,23 @@ function getStashDirectory(projectRoot: string, key: ProblemKey): string {
     );
 }
 
-/** Parse a stash id like "atcoder/abc300_a" into the problem key it addresses. */
-export function parseStashId(id: string): ProblemKey {
-    const separator = id.indexOf("/");
-    if (separator === -1) {
+function getStashDirectory(projectRoot: string, key: ProblemKey, name: string): string {
+    return join(getProblemStashDirectory(projectRoot, key), normalizeStashName(name));
+}
+
+/** Parse a stash id like "atcoder/abc300_a" or "atcoder/abc300_a/dp". */
+export function parseStashId(id: string): StashId {
+    const parts = id.split("/");
+    if (parts.length !== 2 && parts.length !== 3) {
         throw new Error(
-            `Invalid stash id "${id}". Expected "platform/slug", e.g. "atcoder/abc300_a".`,
+            `Invalid stash id "${id}". Expected "platform/slug" or "platform/slug/name", e.g. "atcoder/abc300_a" or "atcoder/abc300_a/dp".`,
         );
     }
 
     return {
-        platform: normalizeSegment(id.slice(0, separator), "platform"),
-        slug: normalizeSegment(id.slice(separator + 1), "name"),
+        platform: normalizeSegment(parts[0]!, "platform"),
+        slug: normalizeSegment(parts[1]!, "name"),
+        name: parts.length === 3 ? normalizeStashName(parts[2]!) : DEFAULT_STASH_NAME,
     };
 }
 
@@ -412,10 +446,9 @@ async function readStashMeta(directory: string): Promise<StashMeta | undefined> 
     return result.output;
 }
 
-async function removeStashDirectory(directory: string): Promise<void> {
-    await rm(directory, { recursive: true });
+async function rmdirIfEmpty(directory: string): Promise<void> {
     try {
-        await rmdir(dirname(directory));
+        await rmdir(directory);
     } catch (error) {
         if (
             !hasErrorCode(error, "ENOTEMPTY") &&
@@ -428,19 +461,84 @@ async function removeStashDirectory(directory: string): Promise<void> {
     }
 }
 
-async function readStashEntry(
-    projectRoot: string,
-    key: ProblemKey,
-): Promise<StashEntry | undefined> {
-    const stashRoot = getStashRoot(projectRoot);
-    const directory = getStashDirectory(projectRoot, key);
-    await assertRealDirectory(stashRoot, "Stash directory");
-    await assertRealDirectory(dirname(directory), "Stash directory");
-
-    const stats = await lstatOptional(directory);
-    if (stats === undefined) {
-        return undefined;
+async function removeStashEntry(entry: StashEntry): Promise<void> {
+    if (entry.legacy) {
+        // A legacy stash shares the problem directory, which may also contain
+        // named entries; delete only the legacy files and prune empty parents.
+        await rm(join(entry.directory, "meta.json"), { force: true });
+        await rm(join(entry.directory, "files"), { recursive: true, force: true });
+        await rmdirIfEmpty(entry.directory);
+        await rmdirIfEmpty(dirname(entry.directory));
+        return;
     }
+
+    await rm(entry.directory, { recursive: true });
+    const slugDirectory = dirname(entry.directory);
+    await rmdirIfEmpty(slugDirectory);
+    await rmdirIfEmpty(dirname(slugDirectory));
+}
+
+/**
+ * Move a legacy stash (`<platform>/<slug>/{meta.json,files}`) into the named
+ * layout (`<platform>/<slug>/default/...`) so it can coexist with named stashes.
+ */
+async function migrateLegacyStash(projectRoot: string, key: ProblemKey): Promise<void> {
+    const slugDirectory = getProblemStashDirectory(projectRoot, key);
+    const metaPath = join(slugDirectory, "meta.json");
+    const metaStats = await lstatOptional(metaPath);
+    if (metaStats === undefined || metaStats.isDirectory()) {
+        return;
+    }
+
+    const defaultDirectory = join(slugDirectory, DEFAULT_STASH_NAME);
+    if ((await lstatOptional(defaultDirectory)) !== undefined) {
+        throw new Error(
+            `Stash directory "${slugDirectory}" contains both a legacy stash and a "${DEFAULT_STASH_NAME}" stash.`,
+        );
+    }
+
+    const platformDirectory = dirname(slugDirectory);
+    const stagingRoot = await mkdtemp(join(platformDirectory, `.${key.slug}-legacy-`));
+    const stagedDefault = join(stagingRoot, DEFAULT_STASH_NAME);
+    const filesPath = join(slugDirectory, "files");
+    let movedMeta = false;
+    let movedFiles = false;
+    try {
+        await mkdir(stagedDefault);
+        await rename(metaPath, join(stagedDefault, "meta.json"));
+        movedMeta = true;
+        if ((await lstatOptional(filesPath)) !== undefined) {
+            await rename(filesPath, join(stagedDefault, "files"));
+            movedFiles = true;
+        }
+        await rename(stagedDefault, defaultDirectory);
+    } catch (error) {
+        try {
+            if (movedFiles) {
+                await rename(join(stagedDefault, "files"), filesPath);
+            }
+            if (movedMeta) {
+                await rename(join(stagedDefault, "meta.json"), metaPath);
+            }
+        } catch (rollbackError) {
+            throw new AggregateError(
+                [error, rollbackError],
+                `Failed to migrate the legacy stash in "${slugDirectory}" and could not restore it.`,
+            );
+        }
+        throw error;
+    } finally {
+        await rm(stagingRoot, { recursive: true, force: true });
+    }
+}
+
+async function readStashEntryAt(
+    directory: string,
+    key: ProblemKey,
+    name: string,
+    legacy: boolean,
+): Promise<StashEntry> {
+    const stats = await lstat(directory);
     if (stats.isSymbolicLink() || !stats.isDirectory()) {
         throw new Error(`Stash "${directory}" is not a directory.`);
     }
@@ -453,14 +551,61 @@ async function readStashEntry(
         throw new Error(`Stash metadata in "${directory}" does not describe "${formatKey(key)}".`);
     }
 
-    return { key, directory, meta };
+    return legacy ? { key, name, directory, meta, legacy } : { key, name, directory, meta };
+}
+
+async function readStashEntry(
+    projectRoot: string,
+    key: ProblemKey,
+    name: string,
+): Promise<StashEntry | undefined> {
+    const stashRoot = getStashRoot(projectRoot);
+    const slugDirectory = getProblemStashDirectory(projectRoot, key);
+    await assertRealDirectory(stashRoot, "Stash directory");
+    await assertRealDirectory(dirname(slugDirectory), "Stash directory");
+
+    const slugStats = await lstatOptional(slugDirectory);
+    if (slugStats === undefined) {
+        return undefined;
+    }
+    if (slugStats.isSymbolicLink() || !slugStats.isDirectory()) {
+        throw new Error(`Stash "${slugDirectory}" is not a directory.`);
+    }
+
+    const legacyMetaStats = await lstatOptional(join(slugDirectory, "meta.json"));
+    const hasLegacy = legacyMetaStats !== undefined && !legacyMetaStats.isDirectory();
+    if (name === DEFAULT_STASH_NAME && hasLegacy) {
+        return readStashEntryAt(slugDirectory, key, name, true);
+    }
+
+    const directory = join(slugDirectory, normalizeStashName(name));
+    const stats = await lstatOptional(directory);
+    if (stats === undefined) {
+        if (name === DEFAULT_STASH_NAME && !hasLegacy) {
+            const children = await readdir(slugDirectory, { withFileTypes: true });
+            const hasNamedEntries = children.some(
+                (entry) => entry.isDirectory() && !entry.name.startsWith(STAGING_PREFIX),
+            );
+            if (!hasNamedEntries) {
+                // Preserve the old error for a malformed legacy problem directory.
+                throw new Error(`Stash "${slugDirectory}" is missing meta.json.`);
+            }
+        }
+        return undefined;
+    }
+
+    return readStashEntryAt(directory, key, name, false);
+}
+
+export interface StashLookupOptions extends StashExpiryOptions {
+    name?: string;
 }
 
 /** Look up a stash, deleting and ignoring it when it is saved more than `expireDays` days ago. */
 export async function findStash(
     projectRoot: string,
     key: ProblemKey,
-    options?: StashExpiryOptions,
+    options?: StashLookupOptions,
 ): Promise<StashEntry | undefined> {
     const lookup = await lookupStash(projectRoot, key, options);
     return lookup.entry;
@@ -470,15 +615,18 @@ export interface StashLookupResult {
     entry?: StashEntry;
     /** Present when an expired stash was found and removed instead of returned. */
     expired?: StashMeta;
+    /** Name of the expired stash that was removed. */
+    expiredName?: string;
 }
 
 /** Look up a stash, reporting whether an expired stash was found and removed instead. */
 export async function lookupStash(
     projectRoot: string,
     key: ProblemKey,
-    options?: StashExpiryOptions,
+    options?: StashLookupOptions,
 ): Promise<StashLookupResult> {
-    const entry = await readStashEntry(projectRoot, key);
+    const name = normalizeStashName(options?.name ?? DEFAULT_STASH_NAME);
+    const entry = await readStashEntry(projectRoot, key, name);
     if (entry === undefined) {
         return {};
     }
@@ -486,15 +634,31 @@ export async function lookupStash(
     const expireDays = options?.expireDays ?? 0;
     const now = options?.now ?? new Date();
     if (isStashExpired(entry.meta, expireDays, now)) {
-        await removeStashDirectory(entry.directory);
-        return { expired: entry.meta };
+        await removeStashEntry(entry);
+        return { expired: entry.meta, expiredName: entry.name };
     }
     return { entry };
 }
 
 interface StashLocation {
     key: ProblemKey;
+    name: string;
     directory: string;
+    legacy?: boolean;
+}
+
+function compareStashLocations(a: StashLocation, b: StashLocation): number {
+    const leftKey = formatKey(a.key);
+    const rightKey = formatKey(b.key);
+    if (leftKey !== rightKey) {
+        return leftKey < rightKey ? -1 : 1;
+    }
+    const leftName = a.name === DEFAULT_STASH_NAME ? "" : a.name;
+    const rightName = b.name === DEFAULT_STASH_NAME ? "" : b.name;
+    if (leftName === rightName) {
+        return 0;
+    }
+    return leftName < rightName ? -1 : 1;
 }
 
 /** Find stash directories without reading their metadata. */
@@ -525,30 +689,53 @@ async function listStashLocations(projectRoot: string): Promise<StashLocation[]>
                 continue;
             }
 
-            const directory = join(platformDirectory, slugEntry.name);
-            const slugStats = await lstat(directory);
+            const slugDirectory = join(platformDirectory, slugEntry.name);
+            const slugStats = await lstat(slugDirectory);
             if (slugStats.isSymbolicLink()) {
-                throw new Error(`Stash path "${directory}" cannot be a symbolic link.`);
+                throw new Error(`Stash path "${slugDirectory}" cannot be a symbolic link.`);
             }
-            if (!isStashableProblemKey({ platform: platformEntry.name, slug: slugEntry.name })) {
+            const key = { platform: platformEntry.name, slug: slugEntry.name };
+            if (!isStashableProblemKey(key)) {
                 continue;
             }
 
-            locations.push({
-                key: { platform: platformEntry.name, slug: slugEntry.name },
-                directory,
-            });
+            const legacyMetaStats = await lstatOptional(join(slugDirectory, "meta.json"));
+            if (legacyMetaStats !== undefined && !legacyMetaStats.isDirectory()) {
+                locations.push({
+                    key,
+                    name: DEFAULT_STASH_NAME,
+                    directory: slugDirectory,
+                    legacy: true,
+                });
+                continue;
+            }
+
+            let hasNamedEntries = false;
+            for (const entry of await readdir(slugDirectory, { withFileTypes: true })) {
+                if (!entry.isDirectory() || entry.name.startsWith(STAGING_PREFIX)) {
+                    continue;
+                }
+                const entryDirectory = join(slugDirectory, entry.name);
+                const entryStats = await lstat(entryDirectory);
+                if (entryStats.isSymbolicLink()) {
+                    throw new Error(`Stash path "${entryDirectory}" cannot be a symbolic link.`);
+                }
+                hasNamedEntries = true;
+                locations.push({ key, name: entry.name, directory: entryDirectory });
+            }
+            if (!hasNamedEntries) {
+                // An empty problem directory is a malformed legacy stash.
+                locations.push({
+                    key,
+                    name: DEFAULT_STASH_NAME,
+                    directory: slugDirectory,
+                    legacy: true,
+                });
+            }
         }
     }
 
-    return locations.sort((a, b) => {
-        const left = formatKey(a.key);
-        const right = formatKey(b.key);
-        if (left === right) {
-            return 0;
-        }
-        return left < right ? -1 : 1;
-    });
+    return locations.sort(compareStashLocations);
 }
 
 export async function listStashes(projectRoot: string): Promise<StashEntry[]> {
@@ -559,7 +746,7 @@ export async function listStashes(projectRoot: string): Promise<StashEntry[]> {
             continue;
         }
 
-        entries.push({ ...location, meta });
+        entries.push(location.legacy ? { ...location, meta, legacy: true } : { ...location, meta });
     }
     return entries;
 }
@@ -576,6 +763,7 @@ export async function saveStash(
     options: SaveStashOptions,
 ): Promise<SaveStashResult> {
     const { key } = target;
+    const name = normalizeStashName(target.name ?? DEFAULT_STASH_NAME);
     assertStashableKey(key);
     const include = validateStashInclude(config.stash.include);
     const root = resolve(projectRoot);
@@ -593,7 +781,10 @@ export async function saveStash(
     const platformDirectory = join(stashRoot, normalizeSegment(key.platform, "platform"));
     await ensureDirectory(platformDirectory);
 
-    const directory = getStashDirectory(projectRoot, key);
+    await migrateLegacyStash(projectRoot, key);
+    const slugDirectory = getProblemStashDirectory(projectRoot, key);
+    await ensureDirectory(slugDirectory);
+    const directory = getStashDirectory(projectRoot, key, name);
     let existingStats = await lstatOptional(directory);
     let replacedAt: string | undefined;
     if (existingStats !== undefined) {
@@ -614,23 +805,21 @@ export async function saveStash(
             isStashExpired(previousMeta, options.expireDays ?? 0, now)
         ) {
             // An expired stash does not exist anymore: replace it without "--force".
-            await removeStashDirectory(directory);
+            await rm(directory, { recursive: true });
             existingStats = undefined;
-            // removeStashDirectory prunes the now-empty platform directory.
-            await ensureDirectory(platformDirectory);
         } else {
             replacedAt = previousMeta?.saved_at;
             if (!options.force) {
                 const previous =
                     replacedAt === undefined ? "" : ` (saved ${formatStashTimestamp(replacedAt)})`;
                 throw new Error(
-                    `A stash for "${formatKey(key)}" already exists${previous}. Re-run with "--force" or set stash.force = true.`,
+                    `A stash for "${formatStashId(key, name)}" already exists${previous}. Re-run with "--force" or set stash.force = true.`,
                 );
             }
         }
     }
 
-    const stagingDirectory = await mkdtemp(join(platformDirectory, `.${key.slug}-stash-`));
+    const stagingDirectory = await mkdtemp(join(slugDirectory, `.${name}-stash-`));
     try {
         const filesDirectory = join(stagingDirectory, "files");
         for (const segments of files) {
@@ -657,23 +846,24 @@ export async function saveStash(
         await rm(stagingDirectory, { recursive: true, force: true });
     }
 
-    return { key, directory, fileCount, replacedAt };
+    return { key, name, directory, fileCount, replacedAt };
 }
 
 export async function applyStash(
     projectRoot: string,
     config: Config,
     key: ProblemKey,
-    options?: StashExpiryOptions,
+    options?: StashLookupOptions,
 ): Promise<ApplyStashResult> {
     assertStashableKey(key);
-    const lookup = await lookupStash(projectRoot, key, options);
+    const name = normalizeStashName(options?.name ?? DEFAULT_STASH_NAME);
+    const lookup = await lookupStash(projectRoot, key, { ...options, name });
     if (lookup.expired !== undefined) {
-        throw new ExpiredStashError(key, lookup.expired);
+        throw new ExpiredStashError(key, lookup.expiredName ?? name, lookup.expired);
     }
     const entry = lookup.entry;
     if (entry === undefined) {
-        throw new Error(`No stash found for "${formatKey(key)}".`);
+        throw new Error(`No stash found for "${formatStashId(key, name)}".`);
     }
 
     const include = validateStashInclude(config.stash.include);
@@ -753,7 +943,7 @@ export async function applyStash(
         await snapshot.dispose();
     }
 
-    return { key, savedAt: entry.meta.saved_at, written, removed, warnings };
+    return { key, name: entry.name, savedAt: entry.meta.saved_at, written, removed, warnings };
 }
 
 /** Absolute top-level project paths that `stash.include` can write to. */
@@ -778,14 +968,19 @@ export async function getStashSnapshotRoots(
     return [...names].map((name) => join(root, name));
 }
 
-export async function dropStash(projectRoot: string, key: ProblemKey): Promise<boolean> {
+export async function dropStash(
+    projectRoot: string,
+    key: ProblemKey,
+    name: string = DEFAULT_STASH_NAME,
+): Promise<boolean> {
     assertStashableKey(key);
-    const entry = await findStash(projectRoot, key);
+    const normalizedName = normalizeStashName(name);
+    const entry = await findStash(projectRoot, key, { name: normalizedName });
     if (entry === undefined) {
         return false;
     }
 
-    await removeStashDirectory(entry.directory);
+    await removeStashEntry(entry);
     return true;
 }
 
@@ -821,7 +1016,7 @@ export async function sweepExpiredStashes(
         if (!isStashExpired(entry.meta, expireDays, now)) {
             continue;
         }
-        await removeStashDirectory(entry.directory);
+        await removeStashEntry(entry);
         removed += 1;
     }
     return removed;

@@ -11,6 +11,7 @@ import {
     dropProblemStash,
     listProblemStashes,
     applyCurrentProblemStash,
+    popCurrentProblemStash,
     saveCurrentProblemStash,
 } from "@/feature/stash";
 import type { Config } from "@/lib/project/config";
@@ -128,8 +129,8 @@ async function writeProblemFiles(projectRoot: string): Promise<void> {
     await writeFile(join(projectRoot, "test", "sample-1.in"), "1 2");
 }
 
-function stashDirectory(projectRoot: string): string {
-    return join(projectRoot, ".neoj", "stash", "atcoder", "abc300_a");
+function stashDirectory(projectRoot: string, name = "default"): string {
+    return join(projectRoot, ".neoj", "stash", "atcoder", "abc300_a", name);
 }
 
 describe("deriveProblemKey", () => {
@@ -226,7 +227,15 @@ describe("saveStash", () => {
         );
 
         expect(result.fileCount).toBe(2);
-        const metaPath = join(projectRoot, ".neoj", "stash", "blank", "scratch", "meta.json");
+        const metaPath = join(
+            projectRoot,
+            ".neoj",
+            "stash",
+            "blank",
+            "scratch",
+            "default",
+            "meta.json",
+        );
         await expect(Bun.file(metaPath).json()).resolves.toEqual({
             platform: "blank",
             slug: "scratch",
@@ -453,6 +462,177 @@ describe("saveStash", () => {
         await expect(
             applyStash(projectRoot, createConfig({ sourceFolder: "src" }), key),
         ).rejects.toThrow('No stash found for "atcoder/abc300_a".');
+    });
+});
+
+describe("named stashes", () => {
+    it("keeps multiple named stashes for the same problem independently", async () => {
+        const projectRoot = await createProject();
+        await writeProblemFiles(projectRoot);
+        const config = createConfig({ sourceFolder: "src" });
+        await saveStash(projectRoot, config, { url, key }, { force: true });
+
+        await writeFile(join(projectRoot, "src", "main.cpp"), "dp");
+        await saveStash(projectRoot, config, { url, key, name: "dp" }, { force: true });
+        await writeFile(join(projectRoot, "src", "main.cpp"), "brute");
+        await saveStash(projectRoot, config, { url, key, name: "brute" }, { force: true });
+
+        await expect(
+            listStashes(projectRoot).then((entries) =>
+                entries.map((entry) => `${entry.key.platform}/${entry.key.slug}/${entry.name}`),
+            ),
+        ).resolves.toEqual([
+            "atcoder/abc300_a/default",
+            "atcoder/abc300_a/brute",
+            "atcoder/abc300_a/dp",
+        ]);
+
+        await writeFile(join(projectRoot, "src", "main.cpp"), "current");
+        await applyStash(projectRoot, config, key, { name: "dp" });
+        await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe("dp");
+        await applyStash(projectRoot, config, key);
+        await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe(
+            "solution",
+        );
+
+        await expect(dropStash(projectRoot, key, "dp")).resolves.toBe(true);
+        await expect(dropStash(projectRoot, key, "dp")).resolves.toBe(false);
+        await expect(
+            listStashes(projectRoot).then((entries) => entries.map((entry) => entry.name)),
+        ).resolves.toEqual(["default", "brute"]);
+    });
+
+    it("requires force only when the same name already exists", async () => {
+        const projectRoot = await createProject();
+        await writeProblemFiles(projectRoot);
+        const config = createConfig({ sourceFolder: "src" });
+        await saveStash(projectRoot, config, { url, key }, { force: true });
+        await saveStash(projectRoot, config, { url, key, name: "dp" }, { force: true });
+
+        await expect(
+            saveStash(projectRoot, config, { url, key }, { force: false }),
+        ).rejects.toThrow('A stash for "atcoder/abc300_a" already exists');
+        await expect(
+            saveStash(projectRoot, config, { url, key, name: "dp" }, { force: false }),
+        ).rejects.toThrow('A stash for "atcoder/abc300_a/dp" already exists');
+        await expect(
+            saveStash(projectRoot, config, { url, key, name: "brute" }, { force: false }),
+        ).resolves.toMatchObject({ name: "brute", replacedAt: undefined });
+    });
+
+    it("reads a legacy stash as the default stash and migrates it when saving a named one", async () => {
+        const projectRoot = await createProject();
+        await writeProblemFiles(projectRoot);
+        const legacyDirectory = join(projectRoot, ".neoj", "stash", "atcoder", "abc300_a");
+        await mkdir(join(legacyDirectory, "files", "src"), { recursive: true });
+        await writeFile(
+            join(legacyDirectory, "meta.json"),
+            `${JSON.stringify(
+                {
+                    url,
+                    platform: key.platform,
+                    slug: key.slug,
+                    saved_at: "2026-10-30T12:00:00.000Z",
+                    include: ["src/**/*", "judge/**/*", "test/**/*"],
+                    file_count: 1,
+                },
+                null,
+                2,
+            )}\n`,
+        );
+        await writeFile(join(legacyDirectory, "files", "src", "main.cpp"), "legacy");
+        const config = createConfig({ sourceFolder: "src" });
+
+        await expect(findStash(projectRoot, key)).resolves.toMatchObject({
+            name: "default",
+            legacy: true,
+        });
+        await writeFile(join(projectRoot, "src", "main.cpp"), "current");
+        await applyStash(projectRoot, config, key);
+        await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe("legacy");
+
+        await writeFile(join(projectRoot, "src", "main.cpp"), "dp");
+        await saveStash(projectRoot, config, { url, key, name: "dp" }, { force: true });
+
+        await expect(lstat(join(legacyDirectory, "meta.json"))).rejects.toMatchObject({
+            code: "ENOENT",
+        });
+        await expect(
+            Bun.file(join(stashDirectory(projectRoot, "default"), "meta.json")).json(),
+        ).resolves.toMatchObject({ saved_at: "2026-10-30T12:00:00.000Z" });
+
+        await writeFile(join(projectRoot, "src", "main.cpp"), "current");
+        await applyStash(projectRoot, config, key);
+        await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe("legacy");
+        await applyStash(projectRoot, config, key, { name: "dp" });
+        await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe("dp");
+    });
+
+    it("rejects an invalid or reserved stash name", async () => {
+        const projectRoot = await createProject();
+        await writeProblemFiles(projectRoot);
+        const config = createConfig({ sourceFolder: "src" });
+
+        await expect(
+            saveStash(projectRoot, config, { url, key, name: "dp x" }, { force: true }),
+        ).rejects.toThrow('Invalid stash name "dp x".');
+        await expect(
+            saveStash(projectRoot, config, { url, key, name: ".git" }, { force: true }),
+        ).rejects.toThrow('Invalid stash name ".git".');
+    });
+
+    it("reports a missing named stash by its full id", async () => {
+        const projectRoot = await createProject();
+
+        await expect(
+            applyStash(projectRoot, createConfig({ sourceFolder: "src" }), key, { name: "dp" }),
+        ).rejects.toThrow('No stash found for "atcoder/abc300_a/dp".');
+    });
+
+    it("expires each stash independently", async () => {
+        const projectRoot = await createProject();
+        await writeProblemFiles(projectRoot);
+        const config = createConfig({ sourceFolder: "src" });
+        await saveStash(
+            projectRoot,
+            config,
+            { url, key },
+            {
+                force: true,
+                now: new Date("2026-10-01T00:00:00Z"),
+            },
+        );
+        await saveStash(
+            projectRoot,
+            config,
+            { url, key, name: "dp" },
+            {
+                force: true,
+                now: new Date("2026-10-19T00:00:00Z"),
+            },
+        );
+
+        const lookup = await lookupStash(projectRoot, key, {
+            expireDays: 14,
+            now: new Date("2026-10-20T00:00:00Z"),
+        });
+        expect(lookup.entry).toBeUndefined();
+        expect(lookup.expired).toMatchObject({ saved_at: "2026-10-01T00:00:00.000Z" });
+        expect(lookup.expiredName).toBe("default");
+
+        await expect(
+            lstat(join(projectRoot, ".neoj", "stash", "atcoder", "abc300_a", "default")),
+        ).rejects.toMatchObject({ code: "ENOENT" });
+        await expect(
+            listStashes(projectRoot).then((entries) => entries.map((entry) => entry.name)),
+        ).resolves.toEqual(["dp"]);
+        await expect(
+            lookupStash(projectRoot, key, {
+                name: "dp",
+                expireDays: 14,
+                now: new Date("2026-10-20T00:00:00Z"),
+            }),
+        ).resolves.toMatchObject({ entry: { name: "dp" } });
     });
 });
 
@@ -712,13 +892,21 @@ describe("stash expiration", () => {
 
 describe("parseStashId", () => {
     it("splits an id into a platform and a slug", () => {
-        expect(parseStashId("atcoder/abc300_a")).toEqual(key);
-        expect(parseStashId("yukicoder/no480")).toEqual({ platform: "yukicoder", slug: "no480" });
+        expect(parseStashId("atcoder/abc300_a")).toEqual({ ...key, name: "default" });
+        expect(parseStashId("yukicoder/no480")).toEqual({
+            platform: "yukicoder",
+            slug: "no480",
+            name: "default",
+        });
+    });
+
+    it("parses a named stash id", () => {
+        expect(parseStashId("atcoder/abc300_a/dp")).toEqual({ ...key, name: "dp" });
     });
 
     it("rejects ids without a separator", () => {
         expect(() => parseStashId("abc300_a")).toThrow(
-            'Invalid stash id "abc300_a". Expected "platform/slug", e.g. "atcoder/abc300_a".',
+            'Invalid stash id "abc300_a". Expected "platform/slug" or "platform/slug/name", e.g. "atcoder/abc300_a" or "atcoder/abc300_a/dp".',
         );
     });
 
@@ -727,6 +915,8 @@ describe("parseStashId", () => {
             'Invalid stash platform "at coder".',
         );
         expect(() => parseStashId("atcoder/abc300 a")).toThrow('Invalid stash name "abc300 a".');
+        expect(() => parseStashId("atcoder/abc300_a/dp x")).toThrow('Invalid stash name "dp x".');
+        expect(() => parseStashId("atcoder/abc300_a/dp/extra")).toThrow("Invalid stash id");
     });
 });
 
@@ -780,7 +970,9 @@ describe("stash commands", () => {
             current: { platform: "blank", slug: "scratch" },
         });
         await expect(
-            Bun.file(join(projectRoot, ".neoj", "stash", "blank", "scratch", "meta.json")).json(),
+            Bun.file(
+                join(projectRoot, ".neoj", "stash", "blank", "scratch", "default", "meta.json"),
+            ).json(),
         ).resolves.toMatchObject({ platform: "blank", slug: "scratch" });
     });
 
@@ -890,7 +1082,7 @@ describe("stash commands", () => {
         await writeProblemFiles(projectRoot);
         await saveCurrentProblemStash(false);
 
-        await expect(dropProblemStash()).resolves.toEqual(key);
+        await expect(dropProblemStash()).resolves.toEqual({ ...key, name: "default" });
         await expect(listStashes(projectRoot)).resolves.toEqual([]);
     });
 
@@ -918,6 +1110,7 @@ describe("stash commands", () => {
         await expect(dropProblemStash("yukicoder/no480")).resolves.toEqual({
             platform: "yukicoder",
             slug: "no480",
+            name: "default",
         });
         await expect(
             listStashes(projectRoot).then((entries) => entries.map((entry) => entry.key)),
@@ -930,5 +1123,52 @@ describe("stash commands", () => {
         await expect(dropProblemStash("atcoder/abc300_z")).rejects.toThrow(
             'No stash found for "atcoder/abc300_z".',
         );
+    });
+
+    it("saves, applies, and pops named stashes for the current problem", async () => {
+        const projectRoot = await createConfiguredProject('[source]\nfolder = "src"\n');
+        await writeProblemFiles(projectRoot);
+
+        await saveCurrentProblemStash(false);
+        await writeFile(join(projectRoot, "src", "main.cpp"), "dp");
+        await expect(saveCurrentProblemStash(false, "dp")).resolves.toMatchObject({
+            name: "dp",
+        });
+
+        await writeFile(join(projectRoot, "src", "main.cpp"), "current");
+        await expect(applyCurrentProblemStash("dp")).resolves.toMatchObject({ name: "dp" });
+        await expect(Bun.file(join(projectRoot, "src", "main.cpp")).text()).resolves.toBe("dp");
+
+        const popped = await popCurrentProblemStash("dp");
+        expect(popped.dropped).toBe(true);
+        expect(popped.applied.name).toBe("dp");
+        await expect(
+            listStashes(projectRoot).then((entries) => entries.map((entry) => entry.name)),
+        ).resolves.toEqual(["default"]);
+    });
+
+    it("drops a named stash by its id without touching the default stash", async () => {
+        const projectRoot = await createConfiguredProject('[source]\nfolder = "src"\n');
+        await writeProblemFiles(projectRoot);
+        await saveCurrentProblemStash(false);
+        await saveCurrentProblemStash(false, "dp");
+
+        await expect(dropProblemStash("atcoder/abc300_a/dp")).resolves.toEqual({
+            ...key,
+            name: "dp",
+        });
+        await expect(
+            listStashes(projectRoot).then((entries) => entries.map((entry) => entry.name)),
+        ).resolves.toEqual(["default"]);
+    });
+
+    it("accepts a name argument on save, apply, and pop", () => {
+        const commands = createStashCommand().commands;
+        for (const name of ["save", "apply", "pop"]) {
+            const command = commands.find((candidate) => candidate.name() === name);
+            expect(command?.registeredArguments.map((argument) => argument.name())).toEqual([
+                "name",
+            ]);
+        }
     });
 });

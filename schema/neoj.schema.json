@@ -564,17 +564,17 @@
             "properties": {
                 "auto_stash": {
                     "type": "boolean",
-                    "description": "Save the current problem's work before download replaces it.",
+                    "description": "Save the current problem's work as its default stash before download replaces it.",
                     "default": false
                 },
                 "auto_apply": {
                     "type": "boolean",
-                    "description": "Restore the downloaded problem's stash when one exists.",
+                    "description": "Restore the downloaded problem's default stash when one exists.",
                     "default": false
                 },
                 "force": {
                     "type": "boolean",
-                    "description": "Allow neoj stash save to replace an existing stash without --force.",
+                    "description": "Allow neoj stash save to replace an existing stash with the same name without --force.",
                     "default": true
                 },
                 "expire_days": {

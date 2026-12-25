@@ -16,7 +16,9 @@ import {
     applyStash,
     clearStashes,
     countStashes,
+    DEFAULT_STASH_NAME,
     dropStash,
+    formatStashId,
     formatStashTimestamp,
     listStashes,
     parseStashId,
@@ -25,6 +27,7 @@ import {
     type ApplyStashResult,
     type SaveStashResult,
     type StashEntry,
+    type StashId,
 } from "@/lib/project/stash";
 import { createAnsiStyles, supportsColor } from "@/lib/util/ansi";
 
@@ -58,10 +61,6 @@ export interface PopStashResult {
     dropped: boolean;
 }
 
-function formatKey(key: ProblemKey): string {
-    return `${key.platform}/${key.slug}`;
-}
-
 export async function loadCurrentProblem(): Promise<CurrentProblem> {
     const projectRoot = await requireInitializedProject(process.cwd());
     const config = await loadConfig();
@@ -83,12 +82,15 @@ export async function loadCurrentProblem(): Promise<CurrentProblem> {
     };
 }
 
-export async function saveCurrentProblemStash(force: boolean): Promise<SaveStashResult> {
+export async function saveCurrentProblemStash(
+    force: boolean,
+    name?: string,
+): Promise<SaveStashResult> {
     const current = await loadCurrentProblem();
     return saveStash(
         current.projectRoot,
         current.config,
-        { url: current.url, key: current.key },
+        { url: current.url, key: current.key, name },
         {
             force: force || current.config.stash.force,
             expireDays: current.config.stash.expire_days,
@@ -96,45 +98,48 @@ export async function saveCurrentProblemStash(force: boolean): Promise<SaveStash
     );
 }
 
-export async function applyCurrentProblemStash(): Promise<ApplyStashResult> {
+export async function applyCurrentProblemStash(name?: string): Promise<ApplyStashResult> {
     const current = await loadCurrentProblem();
     return applyStash(current.projectRoot, current.config, current.key, {
         expireDays: current.config.stash.expire_days,
+        name,
     });
 }
 
-export async function popCurrentProblemStash(): Promise<PopStashResult> {
+export async function popCurrentProblemStash(name?: string): Promise<PopStashResult> {
     const current = await loadCurrentProblem();
     const applied = await applyStash(current.projectRoot, current.config, current.key, {
         expireDays: current.config.stash.expire_days,
+        name,
     });
-    const dropped = await dropStash(current.projectRoot, applied.key);
+    const dropped = await dropStash(current.projectRoot, applied.key, applied.name);
     return { applied, dropped };
 }
 
-export async function dropCurrentProblemStash(): Promise<ProblemKey> {
+export async function dropCurrentProblemStash(): Promise<StashId> {
     const current = await loadCurrentProblem();
+    const id: StashId = { ...current.key, name: DEFAULT_STASH_NAME };
     const dropped = await dropStash(current.projectRoot, current.key);
     if (!dropped) {
-        throw new Error(`No stash found for "${formatKey(current.key)}".`);
+        throw new Error(`No stash found for "${formatStashId(current.key)}".`);
     }
 
-    return current.key;
+    return id;
 }
 
-export async function dropProblemStash(id?: string): Promise<ProblemKey> {
+export async function dropProblemStash(id?: string): Promise<StashId> {
     if (id === undefined) {
         return dropCurrentProblemStash();
     }
 
     const projectRoot = await requireInitializedProject(process.cwd());
-    const key = parseStashId(id);
-    const dropped = await dropStash(projectRoot, key);
+    const stashId = parseStashId(id);
+    const dropped = await dropStash(projectRoot, stashId, stashId.name);
     if (!dropped) {
-        throw new Error(`No stash found for "${formatKey(key)}".`);
+        throw new Error(`No stash found for "${formatStashId(stashId, stashId.name)}".`);
     }
 
-    return key;
+    return stashId;
 }
 
 async function confirmClear(options: { message: string; default: boolean }): Promise<boolean> {
@@ -197,15 +202,14 @@ export async function listProblemStashes(): Promise<StashListResult> {
 }
 
 function reportSave(result: SaveStashResult): void {
+    const id = formatStashId(result.key, result.name);
     if (result.replacedAt === undefined) {
-        consola.success(
-            `Saved the stash for "${formatKey(result.key)}" (${result.fileCount} file(s)).`,
-        );
+        consola.success(`Saved the stash for "${id}" (${result.fileCount} file(s)).`);
         return;
     }
 
     consola.success(
-        `Replaced the stash for "${formatKey(result.key)}" (${result.fileCount} file(s), previous: ${formatStashTimestamp(result.replacedAt)}).`,
+        `Replaced the stash for "${id}" (${result.fileCount} file(s), previous: ${formatStashTimestamp(result.replacedAt)}).`,
     );
 }
 
@@ -214,7 +218,7 @@ function reportApply(result: ApplyStashResult): void {
         consola.warn(warning);
     }
     consola.success(
-        `Applied the stash for "${formatKey(result.key)}" (${result.written} file(s) written, ${result.removed} removed).`,
+        `Applied the stash for "${formatStashId(result.key, result.name)}" (${result.written} file(s) written, ${result.removed} removed).`,
     );
 }
 
@@ -235,10 +239,11 @@ export function createStashCommand(): Command {
     command.addCommand(
         new Command("save")
             .description("Save source.folder and the test-case directory of the current problem")
-            .option("-f, --force", "Replace an existing stash")
-            .action(({ force }) =>
+            .argument("[name]", 'Stash name (defaults to "default")')
+            .option("-f, --force", "Replace an existing stash with the same name")
+            .action((name, { force }) =>
                 run(async () => {
-                    reportSave(await saveCurrentProblemStash(force === true));
+                    reportSave(await saveCurrentProblemStash(force === true, name));
                 }),
             ),
     );
@@ -266,7 +271,7 @@ export function createStashCommand(): Command {
                         current.slug === entry.key.slug;
                     const marker = isCurrent ? "* " : "  ";
                     consola.info(
-                        `${marker}${formatKey(entry.key)}  saved ${formatStashTimestamp(entry.meta.saved_at)}  (${entry.meta.file_count} file(s))`,
+                        `${marker}${formatStashId(entry.key, entry.name)}  saved ${formatStashTimestamp(entry.meta.saved_at)}  (${entry.meta.file_count} file(s))`,
                     );
                 }
             }),
@@ -274,22 +279,28 @@ export function createStashCommand(): Command {
     );
 
     command.addCommand(
-        new Command("apply").description("Restore the stash of the current problem").action(() =>
-            run(async () => {
-                reportApply(await applyCurrentProblemStash());
-            }),
-        ),
+        new Command("apply")
+            .description("Restore a stash of the current problem")
+            .argument("[name]", 'Stash name (defaults to "default")')
+            .action((name) =>
+                run(async () => {
+                    reportApply(await applyCurrentProblemStash(name));
+                }),
+            ),
     );
 
     command.addCommand(
         new Command("pop")
-            .description("Restore the stash of the current problem and remove it")
-            .action(() =>
+            .description("Restore a stash of the current problem and remove it")
+            .argument("[name]", 'Stash name (defaults to "default")')
+            .action((name) =>
                 run(async () => {
-                    const { applied, dropped } = await popCurrentProblemStash();
+                    const { applied, dropped } = await popCurrentProblemStash(name);
                     reportApply(applied);
                     if (dropped) {
-                        consola.success(`Dropped the stash for "${formatKey(applied.key)}".`);
+                        consola.success(
+                            `Dropped the stash for "${formatStashId(applied.key, applied.name)}".`,
+                        );
                     }
                 }),
             ),
@@ -297,12 +308,19 @@ export function createStashCommand(): Command {
 
     command.addCommand(
         new Command("drop")
-            .description("Remove the current problem's stash, or the stash with the given id")
-            .argument("[id]", 'Stash id shown by "stash list", e.g. "atcoder/abc300_a"')
+            .description(
+                "Remove the current problem's default stash, or the stash with the given id",
+            )
+            .argument(
+                "[id]",
+                'Stash id shown by "stash list", e.g. "atcoder/abc300_a" or "atcoder/abc300_a/dp"',
+            )
             .action((id) =>
                 run(async () => {
-                    const key = await dropProblemStash(id);
-                    consola.success(`Dropped the stash for "${formatKey(key)}".`);
+                    const dropped = await dropProblemStash(id);
+                    consola.success(
+                        `Dropped the stash for "${formatStashId(dropped, dropped.name)}".`,
+                    );
                 }),
             ),
     );

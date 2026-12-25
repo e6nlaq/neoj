@@ -581,6 +581,7 @@ describe("downloadProblem", () => {
                         "stash",
                         "atcoder",
                         "abc300_a",
+                        "default",
                         "files",
                         "test",
                         "sample-1.in",
@@ -604,6 +605,7 @@ describe("downloadProblem", () => {
                         "stash",
                         "atcoder",
                         "abc300_b",
+                        "default",
                         "files",
                         "test",
                         "sample-1.in",
@@ -944,6 +946,7 @@ describe("downloadProblem", () => {
                     "stash",
                     "atcoder",
                     "abc300_a",
+                    "default",
                     "files",
                     "test",
                     "sample-1.in",
@@ -1111,7 +1114,17 @@ describe("downloadProblem", () => {
 
         await expect(
             Bun.file(
-                join(projectRoot, ".neoj", "stash", "blank", "scratch", "files", "src", "main.cpp"),
+                join(
+                    projectRoot,
+                    ".neoj",
+                    "stash",
+                    "blank",
+                    "scratch",
+                    "default",
+                    "files",
+                    "src",
+                    "main.cpp",
+                ),
             ).text(),
         ).resolves.toBe("scratch work");
         await expect(
@@ -1122,6 +1135,7 @@ describe("downloadProblem", () => {
                     "stash",
                     "blank",
                     "scratch",
+                    "default",
                     "files",
                     "test",
                     "sample-1.in",
