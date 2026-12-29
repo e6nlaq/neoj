@@ -861,6 +861,39 @@ interval, the cached version still drives the notification, so an available
 update is announced on every command until neoj is updated. `0` checks on every
 command.
 
+### `progress.osc`
+
+| Type              | Default  | Scope             |
+| ----------------- | -------- | ----------------- |
+| string or boolean | `"auto"` | global or project |
+
+Whether neoj reports progress to the terminal with the OSC 9;4 sequence on
+standard error. This applies to `test` (including each `test --watch` run),
+`generate`, the `submit` wait countdown, `submit --watch`, and `result
+--watch`. Commands such as `download` and `run` do not emit it.
+
+- `"auto"` (default) emits the sequence only when standard error is a terminal
+  and its environment identifies a terminal known to support OSC 9;4, such as
+  Windows Terminal, WezTerm, Ghostty, iTerm2, Konsole, or the VS Code
+  integrated terminal. Other terminals can opt in with `true`.
+- `true` emits the sequence on any terminal.
+- `false` disables OSC reports while keeping the on-screen progress bar and
+  status lines.
+
+OSC reports are never written when standard error is not a terminal. The
+indicator uses state 1 for determinate progress, state 3 while work is
+indeterminate (compiling, preparing, or waiting for a verdict), and is always
+cleared with state 0 when the command finishes, fails, or is interrupted.
+`test --watch` clears it while waiting for the next file change, and
+`result --watch` clears it on exit. Passing `--no-progress` disables both the
+on-screen progress output and OSC reports for that run. There is no separate
+`--osc` option. Example:
+
+```toml title="neoj.toml"
+[progress]
+osc = "auto"
+```
+
 ## Example
 
 ```toml title="neoj.toml"
@@ -915,6 +948,9 @@ presubmit_timeout = 30
 presubmit_output_limit = 8
 check_limit = true
 browser_timeout = 120
+
+[progress]
+osc = "auto"
 
 [languages.cpp]
 source = "src/**/*.cpp"

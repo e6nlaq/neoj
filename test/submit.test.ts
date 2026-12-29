@@ -129,6 +129,7 @@ function createConfig(overrides: Partial<Config["submit"]> = {}): Config {
             expire_days: 0,
             include: ["src/**/*", "judge/**/*", "test/**/*"],
         },
+        progress: { osc: "auto" },
         template: { enable: false, exclude: [], mode: "overlay" },
     };
 }

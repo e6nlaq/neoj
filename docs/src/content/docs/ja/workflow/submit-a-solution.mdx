@@ -106,6 +106,8 @@ check_limit = true
 
 提出に成功すると、`neoj` は提出 ID と URL を表示し、ブラウザでそのページを開きます。ブラウザを起動できない場合は警告のみを出します。ターミナルに留まりたい場合は `--no-open` を指定する（または `submit.open = false` を設定する）ことができます。
 
+提出 ID が得られた自動提出は `.neoj/submissions.json` に記録されます（プラットフォーム、提出 ID、URL、問題 URL、コンテスト URL、提出日時、言語）。`neoj result` の一覧表示や ID だけを指定したときの解決に使われます。書き込みに失敗しても警告を出すだけで、提出自体は完了しています。クリップボードやブラウザへのフォールバック、blank ワークスペースなど提出 ID のない提出は記録されず、追跡できません。
+
 ## 自動ログイン
 
 有効なセッションが保存されていない場合、`neoj submit` は自動的にログインフローを開始します。ログインをキャンセルした場合は終了コード `0`、ログインに失敗した場合は `1` で終了します。自動ログインせずエラーにして手動で `neoj login <platform>` を実行したい場合は、`login.auto_login = false` を設定してください。
@@ -207,6 +209,23 @@ Codeforces は CLI からの自動提出を受け付けないため、`neoj subm
 - **yukicoder**: コンテスト期間の制限なく提出できます。
 - **MOFE**: `neoj login mofe` でログインしたセッションが必要です。コンテスト等への参加登録は自動で行われないため、必要な場合は事前に Web サイトで登録してください。レート制限に達した場合は待機時間が表示されます。提出に成功すると提出結果の URL が表示されます。
 - **ShareOJ**: `neoj login shareoj` でログインしたセッションが必要です。コンテスト問題の場合は事前に Web サイトでコンテストへ参加登録し、また [ShareOJ の設定ページ](https://www.share-oj.net/my/settings) でプロフィールを作成しておいてください。提出は 1 分間に 2 回までの制限があり、制限に達した場合は待機時間が表示されます。テストケース準備中やジャッジメンテナンス中の場合は、時間をおいて再試行するよう案内されます。
+
+## 判定結果を確認する
+
+```console
+neoj submit --watch
+neoj result
+neoj result 12345678
+neoj result https://atcoder.jp/contests/abc300/submissions/12345678 --watch
+```
+
+`neoj submit --watch` は提出後に判定が確定するまで待機し、確定した結果を 1 回だけ出力します。判定待ちの間は 2 秒間隔から始めて最大 10 秒まで間隔を伸ばしてポーリングし、`--timeout <seconds>` がなければ無期限で待ちます。終了コードは `AC` が `0`、それ以外の確定判定が `2`、タイムアウトや取得エラーが `1`、Ctrl-C が `130` です。Codeforces などの対象外プラットフォーム、blank ワークスペース、提出 ID のない提出（`submit.fallback = "clip"` など）では追跡できないためエラーになります。その場合はブラウザから提出し、`neoj result <提出 URL> --watch` を使ってください。
+
+`neoj result` は 1 件の結果を表示するか、自分の最新 5 件の提出を一覧表示します。URL を渡すと URL からプラットフォームを判定します。ID だけの場合は `.neoj/submissions.json` にある一致する記録を使い、なければ最新の記録または現在の問題を使います。これらが食い違う場合や手がかりがない場合は、推測せずに完全な URL を要求します。引数なしでは、記録されているコンテスト（なければ現在の問題）について、ログイン中のアカウントの最新 5 件を新しい順に表示します。`--json` を付けると機械可読な形式で出力し、取得できない項目は `null` になります。
+
+AtCoder、MOFE、ShareOJ は保存済みのアカウントセッションから取得します。yukicoder は公式の `GET /api/v1/submissions/{id}` API だけで結果を取得します。この API はサイトサポーター限定で、`neoj login yukicoder --method api-key` で保存したアカウントの API キーが必要です。デフォルトの `token` ログイン方式で保存されるデバイストークンでは呼び出せず、公開提出ページへフォールバックすることもありません。リクエストが拒否された場合は保存済みの提出 URL を表示して終了コード `1` で終了します。API キーがない場合、yukicoder の `neoj result` は `.neoj/submissions.json` に記録された提出だけを一覧表示し、判定は `-` になります。JSON スキーマと全オプションは [CLI リファレンス](../../reference/cli/#result) を参照してください。
+
+`neoj test`（`test --watch` の各実行を含む）、`neoj generate`、`neoj submit` の待機カウントダウン、`submit --watch`、`result --watch` は端末へ進捗を表示し、対応端末では OSC 9;4 の進捗レポートも出力します。`neoj.toml` の `[progress].osc` に `"auto"`（デフォルト）、`true`、`false` を指定でき、`--no-progress` はその回の画面上の進捗表示と OSC レポートの両方を止めます。詳細は[設定リファレンス](../../reference/configuration/)を参照してください。
 
 ## 関連ドキュメント
 

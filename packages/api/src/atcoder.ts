@@ -67,6 +67,39 @@ export interface AtCoderSubmissionResult {
     submissionUrl: string;
 }
 
+/** One submission read from an AtCoder page. */
+export interface AtCoderSubmission {
+    /** The numeric submission ID as a string. */
+    id: string;
+    /** The contest that owns the submission. */
+    contestId: string;
+    /** The canonical submission page URL. */
+    url: string;
+    /** The problem page linked from the submission, when present. */
+    problemUrl?: string;
+    /** The verdict label shown by AtCoder, such as `AC` or `WJ`. */
+    verdict: string;
+    /** The language display name. */
+    language?: string;
+    /** The submission time as an ISO instant. */
+    submittedAt?: string;
+    /** Execution time in milliseconds, when reported. */
+    timeMs?: number;
+    /** Memory usage in kilobytes, when reported. */
+    memoryKb?: number;
+    /** Whether the judge has not finished yet. */
+    pending: boolean;
+}
+
+/** The contest (and optional task) whose own submissions are listed. */
+export interface AtCoderMySubmissionsQuery {
+    contestId: string;
+    /** Limit the list to one task screen name. */
+    taskId?: string;
+}
+
+const ATCODER_SUBMISSION_PATH_PATTERN = /^\/contests\/([A-Za-z0-9_-]+)\/submissions\/(\d+)\/?$/u;
+const ATCODER_CONTEST_ID_PATTERN_FOR_SUBMISSIONS = /^[A-Za-z0-9_-]+$/u;
 const TURNSTILE_PATTERN = /cf-turnstile|turnstile/iu;
 
 /** A non-2xx response from an AtCoder problem page. */
@@ -297,6 +330,352 @@ export function buildAtCoderSubmitUrl(value: string): URL {
 /** Contest and task IDs of an AtCoder task URL. */
 export function parseAtCoderTask(value: string): { contestId: string; taskId: string } {
     return parseTaskPath(value);
+}
+
+/**
+ * Parse an AtCoder submission page URL.
+ *
+ * Submission IDs are only unique within a contest, so the contest ID is
+ * returned with the ID and the canonical page URL.
+ */
+export function parseAtCoderSubmissionUrl(value: string): {
+    contestId: string;
+    submissionId: string;
+    url: string;
+} {
+    let submissionUrl: URL;
+    try {
+        submissionUrl = new URL(value);
+    } catch {
+        throw new TypeError(`Expected an AtCoder submission URL: "${value}".`);
+    }
+    if (
+        submissionUrl.origin !== ATCODER_ORIGIN ||
+        submissionUrl.username ||
+        submissionUrl.password
+    ) {
+        throw new TypeError(`Expected an AtCoder submission URL: "${value}".`);
+    }
+    const match = ATCODER_SUBMISSION_PATH_PATTERN.exec(submissionUrl.pathname);
+    if (match?.[1] === undefined || match[2] === undefined) {
+        throw new TypeError(`Expected an AtCoder submission URL: "${value}".`);
+    }
+
+    return {
+        contestId: match[1],
+        submissionId: match[2],
+        url: buildAtCoderSubmissionUrl(match[1], match[2]).href,
+    };
+}
+
+/** Build the canonical submission page URL. */
+export function buildAtCoderSubmissionUrl(contestId: string, submissionId: string): URL {
+    if (!ATCODER_CONTEST_ID_PATTERN_FOR_SUBMISSIONS.test(contestId)) {
+        throw new TypeError(`Invalid AtCoder contest ID: "${contestId}".`);
+    }
+    if (!/^\d+$/u.test(submissionId)) {
+        throw new TypeError(`Expected an AtCoder submission ID: "${submissionId}".`);
+    }
+
+    return new URL(
+        `/contests/${encodeURIComponent(contestId)}/submissions/${submissionId}`,
+        ATCODER_ORIGIN,
+    );
+}
+
+function collapseWhitespace(value: string | undefined): string {
+    return (value ?? "").trim().replace(/\s+/gu, " ");
+}
+
+function parseAtCoderSubmissionInstant(value: string | undefined): string | undefined {
+    const trimmed = value?.trim();
+    if (trimmed === undefined || trimmed === "") {
+        return undefined;
+    }
+    let normalized = trimmed.replace(" ", "T");
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/u.test(normalized)) {
+        // The server renders AtCoder times in JST when no offset is present.
+        normalized = `${normalized}+09:00`;
+    }
+    normalized = normalized.replace(/([+-]\d{2})(\d{2})$/u, "$1:$2");
+    try {
+        return Temporal.Instant.from(normalized).toString();
+    } catch {
+        return undefined;
+    }
+}
+
+function parseAtCoderDurationMs(value: string | undefined): number | undefined {
+    const match = /(\d+(?:\.\d+)?)\s*(ms|s)?/iu.exec(value ?? "");
+    if (match?.[1] === undefined) {
+        return undefined;
+    }
+    const amount = Number(match[1]);
+    if (!Number.isFinite(amount)) {
+        return undefined;
+    }
+    const unit = match[2]?.toLowerCase();
+    return Math.round(unit === "s" ? amount * 1000 : amount);
+}
+
+function parseAtCoderMemoryKb(value: string | undefined): number | undefined {
+    const match = /(\d+(?:\.\d+)?)\s*(B|KiB|KB|MiB|MB|GiB|GB)?/iu.exec(value ?? "");
+    if (match?.[1] === undefined) {
+        return undefined;
+    }
+    const amount = Number(match[1]);
+    if (!Number.isFinite(amount)) {
+        return undefined;
+    }
+    const unit = (match[2] ?? "KB").toLowerCase();
+    const multiplier =
+        unit === "b"
+            ? 1 / 1024
+            : unit === "mb" || unit === "mib"
+              ? 1024
+              : unit === "gb" || unit === "gib"
+                ? 1024 * 1024
+                : 1;
+    return Math.round(amount * multiplier);
+}
+
+/** Whether an AtCoder verdict label means the judge has not finished. */
+export function isAtCoderPendingVerdict(verdict: string): boolean {
+    const normalized = verdict.trim().toUpperCase();
+    return (
+        normalized === "WJ" ||
+        normalized === "WR" ||
+        normalized === "JUDGING" ||
+        normalized === "WAITING"
+    );
+}
+
+function parseAtCoderSubmissionStatus(cell: HTMLElement | undefined): string | undefined {
+    if (cell === undefined) {
+        return undefined;
+    }
+    const label = collapseWhitespace(cell.querySelector(".label")?.textContent);
+    if (label !== "") {
+        return label;
+    }
+    const status = collapseWhitespace(cell.textContent);
+    return status === "" ? undefined : status.split(" ")[0];
+}
+
+function parseAtCoderTaskLink(
+    cell: HTMLElement | undefined,
+    contestId: string,
+): string | undefined {
+    const anchor = cell?.querySelector("a[href]");
+    const href = anchor?.getAttribute("href");
+    if (href === undefined || href === "") {
+        return undefined;
+    }
+    try {
+        const problemUrl = new URL(href, ATCODER_ORIGIN);
+        if (
+            problemUrl.origin !== ATCODER_ORIGIN ||
+            !problemUrl.pathname.startsWith(`/contests/${contestId}/tasks/`)
+        ) {
+            return undefined;
+        }
+        return problemUrl.href;
+    } catch {
+        return undefined;
+    }
+}
+
+function parseAtCoderSubmissionTimeCell(cell: HTMLElement | undefined): string | undefined {
+    if (cell === undefined) {
+        return undefined;
+    }
+    const timeElement = cell.querySelector("time");
+    const raw =
+        timeElement?.getAttribute("datetime") ??
+        timeElement?.getAttribute("data-time") ??
+        timeElement?.textContent ??
+        cell.textContent;
+    return parseAtCoderSubmissionInstant(raw);
+}
+
+/**
+ * Parse the submission detail page.
+ *
+ * The page is a two-column table whose row labels are `Submission Time`,
+ * `Task`, `User`, `Language`, `Score`, `Status`, `Exec Time`, and `Memory`.
+ */
+export function parseAtCoderSubmissionDetail(
+    html: string,
+    contestId: string,
+    submissionId: string,
+    submissionUrl?: string,
+): AtCoderSubmission {
+    const document = parse(html);
+    // The detail table pairs each `<th>` with the next `<td>`; some rows hold
+    // two label/value pairs side by side (for example `Status` and `Memory`).
+    const fields = new Map<string, HTMLElement>();
+    for (const row of document.querySelectorAll("tr")) {
+        let key: string | undefined;
+        for (const cell of row.children) {
+            if (cell.tagName === "TH") {
+                key = collapseWhitespace(cell.textContent).toLowerCase();
+            } else if (cell.tagName === "TD" && key !== undefined) {
+                if (key !== "" && !fields.has(key)) {
+                    fields.set(key, cell as HTMLElement);
+                }
+                key = undefined;
+            }
+        }
+    }
+
+    const statusCell = fields.get("status");
+    const verdict = parseAtCoderSubmissionStatus(statusCell);
+    if (verdict === undefined) {
+        throw new Error(
+            'AtCoder submission page could not be parsed. Log in with "neoj login atcoder" if the page requires an account.',
+        );
+    }
+
+    const timeCell =
+        fields.get("submission time") ??
+        document.querySelector("table time")?.closest("td") ??
+        undefined;
+    const taskCell = fields.get("task");
+    const language = collapseWhitespace(fields.get("language")?.textContent);
+    const timeMs = parseAtCoderDurationMs(
+        fields.get("exec time")?.textContent ?? fields.get("execution time")?.textContent,
+    );
+    const memoryKb = parseAtCoderMemoryKb(fields.get("memory")?.textContent);
+    const problemUrl = parseAtCoderTaskLink(taskCell, contestId);
+    const submittedAt = parseAtCoderSubmissionTimeCell(timeCell);
+
+    return {
+        id: submissionId,
+        contestId,
+        url: submissionUrl ?? buildAtCoderSubmissionUrl(contestId, submissionId).href,
+        ...(problemUrl === undefined ? {} : { problemUrl }),
+        verdict,
+        ...(language === "" ? {} : { language }),
+        ...(submittedAt === undefined ? {} : { submittedAt }),
+        ...(timeMs === undefined ? {} : { timeMs }),
+        ...(memoryKb === undefined ? {} : { memoryKb }),
+        pending: isAtCoderPendingVerdict(verdict),
+    };
+}
+
+/** Parse an AtCoder submissions list page (`/submissions` or `/submissions/me`). */
+export function parseAtCoderSubmissionList(
+    html: string,
+    contestId: string,
+    taskId?: string,
+): AtCoderSubmission[] {
+    const document = parse(html);
+    let table: HTMLElement | undefined = document.querySelector("#submission-table2") ?? undefined;
+    if (table === undefined) {
+        for (const candidate of document.querySelectorAll("table")) {
+            const headerText = collapseWhitespace(
+                candidate.querySelector("thead")?.textContent,
+            ).toLowerCase();
+            if (headerText.includes("status") && headerText.includes("task")) {
+                table = candidate;
+                break;
+            }
+        }
+    }
+    if (table === undefined) {
+        throw new Error(
+            'AtCoder submissions page could not be parsed. Log in with "neoj login atcoder" if the page requires an account.',
+        );
+    }
+
+    const headers = new Map<string, number>();
+    for (const [index, cell] of [...table.querySelectorAll("thead th")].entries()) {
+        headers.set(collapseWhitespace(cell.textContent).toLowerCase(), index);
+    }
+    const findHeader = (...names: string[]): number | undefined => {
+        for (const name of names) {
+            const index = headers.get(name);
+            if (index !== undefined) {
+                return index;
+            }
+        }
+        return undefined;
+    };
+    const timeIndex = findHeader("submission time", "time");
+    const taskIndex = findHeader("task");
+    const languageIndex = findHeader("language");
+    const statusIndex = findHeader("status");
+    const execIndex = findHeader("exec time", "execution time");
+    const memoryIndex = findHeader("memory");
+
+    const submissions: AtCoderSubmission[] = [];
+    const prefix = `/contests/${contestId}/submissions/`;
+    const bodyRows = [...table.querySelectorAll("tbody tr")];
+    const rows =
+        bodyRows.length > 0
+            ? bodyRows
+            : [...table.querySelectorAll("tr")].filter((row) => row.closest("thead") === null);
+    for (const row of rows) {
+        const cells = [...row.querySelectorAll("td")];
+        if (cells.length === 0) {
+            continue;
+        }
+        const cellAt = (index: number | undefined): HTMLElement | undefined =>
+            index === undefined ? undefined : cells[index];
+        const timeCell = row.querySelector("td.submission-time") ?? cellAt(timeIndex) ?? cells[0];
+        const taskCell = row.querySelector("td.submission-task") ?? cellAt(taskIndex);
+        const languageCell = row.querySelector("td.submission-language") ?? cellAt(languageIndex);
+        const statusCell = row.querySelector("td.submission-status") ?? cellAt(statusIndex);
+        const execCell = row.querySelector("td.submission-exec") ?? cellAt(execIndex);
+        const memoryCell = row.querySelector("td.submission-memory") ?? cellAt(memoryIndex);
+
+        let submissionId: string | undefined;
+        for (const anchor of row.querySelectorAll("a[href]")) {
+            const href = anchor.getAttribute("href") ?? "";
+            if (!href.startsWith(prefix)) {
+                continue;
+            }
+            const candidate = href.slice(prefix.length).replace(/\/$/u, "");
+            if (/^\d+$/u.test(candidate)) {
+                submissionId = candidate;
+                break;
+            }
+        }
+        if (submissionId === undefined) {
+            continue;
+        }
+
+        const verdict = parseAtCoderSubmissionStatus(statusCell);
+        if (verdict === undefined) {
+            continue;
+        }
+        const problemUrl = parseAtCoderTaskLink(taskCell, contestId);
+        if (taskId !== undefined) {
+            const linkedTask = problemUrl?.split("/").pop();
+            if (linkedTask !== undefined && linkedTask !== taskId) {
+                continue;
+            }
+        }
+        const language = collapseWhitespace(languageCell?.textContent);
+        const submittedAt = parseAtCoderSubmissionTimeCell(timeCell);
+        const timeMs = parseAtCoderDurationMs(execCell?.textContent);
+        const memoryKb = parseAtCoderMemoryKb(memoryCell?.textContent);
+
+        submissions.push({
+            id: submissionId,
+            contestId,
+            url: buildAtCoderSubmissionUrl(contestId, submissionId).href,
+            ...(problemUrl === undefined ? {} : { problemUrl }),
+            verdict,
+            ...(language === "" ? {} : { language }),
+            ...(submittedAt === undefined ? {} : { submittedAt }),
+            ...(timeMs === undefined ? {} : { timeMs }),
+            ...(memoryKb === undefined ? {} : { memoryKb }),
+            pending: isAtCoderPendingVerdict(verdict),
+        });
+    }
+
+    return submissions;
 }
 
 function parseLanguages(document: ReturnType<typeof parse>): AtCoderLanguage[] {
@@ -796,6 +1175,67 @@ export class AtCoderClient {
         }
 
         return parseLanguages(parse(await response.text()));
+    }
+
+    /** Fetch one submission status page, including its verdict and resource usage. */
+    async getSubmission(url: string): Promise<AtCoderSubmission> {
+        const submission = parseAtCoderSubmissionUrl(url);
+        const response = await request(submission.url, {
+            headers: this.createHeaders(),
+            redirect: "manual",
+        });
+        if (response.status >= 300 && response.status < 400) {
+            throw new Error(
+                `AtCoder redirected the submission request (${response.status}). Log in with "neoj login atcoder" if this submission requires an account.`,
+            );
+        }
+        if (!response.ok) {
+            throw new Error(`AtCoder submission request failed (${response.status}).`);
+        }
+
+        return parseAtCoderSubmissionDetail(
+            await response.text(),
+            submission.contestId,
+            submission.submissionId,
+            submission.url,
+        );
+    }
+
+    /**
+     * List the logged-in account's submissions for a contest (and optional task),
+     * newest first.
+     */
+    async getMySubmissions(
+        query: AtCoderMySubmissionsQuery,
+        options: { limit?: number } = {},
+    ): Promise<AtCoderSubmission[]> {
+        if (!ATCODER_CONTEST_ID_PATTERN_FOR_SUBMISSIONS.test(query.contestId)) {
+            throw new TypeError(`Invalid AtCoder contest ID: "${query.contestId}".`);
+        }
+        const url = new URL(`/contests/${query.contestId}/submissions/me`, ATCODER_ORIGIN);
+        if (query.taskId !== undefined && query.taskId !== "") {
+            url.searchParams.set("f.Task", query.taskId);
+        }
+
+        const response = await request(url, {
+            headers: this.createHeaders(),
+            redirect: "manual",
+        });
+        if (response.status >= 300 && response.status < 400) {
+            throw new Error(
+                `AtCoder redirected the submissions request (${response.status}). Log in with "neoj login atcoder".`,
+            );
+        }
+        if (!response.ok) {
+            throw new Error(`AtCoder submissions request failed (${response.status}).`);
+        }
+
+        const submissions = parseAtCoderSubmissionList(
+            await response.text(),
+            query.contestId,
+            query.taskId,
+        );
+        return options.limit === undefined ? submissions : submissions.slice(0, options.limit);
     }
 
     /**

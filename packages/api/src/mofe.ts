@@ -67,6 +67,50 @@ export interface MofeSubmission {
     submissionUrl: string;
 }
 
+/** One submission returned by the MOFE API. */
+export interface MofeSubmissionInfo {
+    /** The numeric submission ID as a string. */
+    id: string;
+    /** The contest that owns the submission. */
+    contestSlug: string;
+    /** The canonical submission page URL. */
+    url: string;
+    /** The problem page, when the submission includes its task slug. */
+    problemUrl?: string;
+    /** The status or verdict label reported by MOFE, such as `AC` or `WJ`. */
+    verdict: string;
+    /** A secondary judge status, when MOFE reports one. */
+    judgeStatus?: string;
+    /** The language key or display name reported by MOFE. */
+    language?: string;
+    /** The submission time as an ISO instant. */
+    submittedAt?: string;
+    /** Execution time in milliseconds, when reported. */
+    timeMs?: number;
+    /** Memory usage in kilobytes, when reported. */
+    memoryKb?: number;
+    /** Whether the judge has not finished yet. */
+    pending: boolean;
+}
+
+const MOFE_PENDING_STATUSES = new Set([
+    "WJ",
+    "WR",
+    "PENDING",
+    "QUEUED",
+    "JUDGING",
+    "WAITING",
+    "RUNNING",
+]);
+
+/** Whether a MOFE status or judge status means the judge has not finished. */
+export function isMofePendingStatus(status: string | undefined): boolean {
+    if (status === undefined) {
+        return false;
+    }
+    return MOFE_PENDING_STATUSES.has(status.trim().toUpperCase());
+}
+
 /** A non-2xx response from the MOFE API. */
 export class MofeApiError extends Error {
     constructor(
@@ -101,7 +145,7 @@ function assertSlug(value: string, label: string): string {
     return value;
 }
 
-function parseMofeSiteUrl(value: string, kind: "problem" | "contest"): URL {
+function parseMofeSiteUrl(value: string, kind: "problem" | "contest" | "submission"): URL {
     let siteUrl: URL;
     try {
         siteUrl = new URL(value);
@@ -178,6 +222,37 @@ export function buildMofeSubmissionUrl(contestSlug: string, submissionId: string
         `/contests/${encodeURIComponent(contestSlug)}/submissions/${encodeURIComponent(submissionId)}`,
         SITE_ORIGIN,
     );
+}
+
+/**
+ * Parse a MOFE submission page URL (`/contests/<contestSlug>/submissions/<id>`).
+ *
+ * The `/submissions/me` list page is not a submission and is rejected.
+ */
+export function parseMofeSubmissionUrl(value: string): {
+    contestSlug: string;
+    submissionId: string;
+    url: string;
+} {
+    const submissionUrl = parseMofeSiteUrl(value, "submission");
+    const segments = submissionUrl.pathname.split("/").filter((segment) => segment.length > 0);
+    if (
+        segments.length !== 4 ||
+        segments[0] !== "contests" ||
+        segments[2] !== "submissions" ||
+        !MOFE_SLUG_PATTERN.test(segments[1] ?? "") ||
+        !SUBMISSION_ID_PATTERN.test(segments[3] ?? "") ||
+        segments[3] === "me"
+    ) {
+        throw new TypeError(`Expected a MOFE submission URL: "${value}".`);
+    }
+    const contestSlug = segments[1] ?? "";
+    const submissionId = segments[3] ?? "";
+    return {
+        contestSlug,
+        submissionId,
+        url: buildMofeSubmissionUrl(contestSlug, submissionId).href,
+    };
 }
 
 /**
@@ -451,6 +526,81 @@ async function readSubmissionId(response: Response): Promise<string | undefined>
     }
 }
 
+function parseMofeInstant(value: unknown): string | undefined {
+    if (typeof value !== "string" || value.trim() === "") {
+        return undefined;
+    }
+    try {
+        return Temporal.Instant.from(value.trim()).toString();
+    } catch {
+        return undefined;
+    }
+}
+
+function parseNonNegativeNumber(value: unknown): number | undefined {
+    return typeof value === "number" && Number.isFinite(value) && value >= 0
+        ? Math.round(value)
+        : undefined;
+}
+
+function parseMofeSubmissionInfo(body: unknown, contestSlug: string): MofeSubmissionInfo {
+    const malformedMessage = "MOFE submission response was malformed.";
+    if (!isPlainRecord(body)) {
+        throw new Error(malformedMessage);
+    }
+    const id = parseSubmissionIdValue(body.id);
+    const status = typeof body.status === "string" ? body.status.trim() : "";
+    if (id === undefined || status === "") {
+        throw new Error(malformedMessage);
+    }
+
+    let problemUrl: string | undefined;
+    if (isPlainRecord(body.task) && typeof body.task.slug === "string") {
+        const taskSlug = body.task.slug.trim();
+        if (MOFE_SLUG_PATTERN.test(taskSlug)) {
+            problemUrl = buildMofeProblemUrl(contestSlug, taskSlug).href;
+        }
+    }
+    const judgeStatus =
+        typeof body.judge_status === "string" && body.judge_status.trim() !== ""
+            ? body.judge_status.trim()
+            : undefined;
+    const language =
+        typeof body.lang === "string" && body.lang.trim() !== "" ? body.lang.trim() : undefined;
+    const submittedAt = parseMofeInstant(body.timestamp);
+    const timeMs = parseNonNegativeNumber(body.execution_time);
+    const memoryKb = parseNonNegativeNumber(body.execution_memory);
+
+    return {
+        id,
+        contestSlug,
+        url: buildMofeSubmissionUrl(contestSlug, id).href,
+        ...(problemUrl === undefined ? {} : { problemUrl }),
+        verdict: status,
+        ...(judgeStatus === undefined ? {} : { judgeStatus }),
+        ...(language === undefined ? {} : { language }),
+        ...(submittedAt === undefined ? {} : { submittedAt }),
+        ...(timeMs === undefined ? {} : { timeMs }),
+        ...(memoryKb === undefined ? {} : { memoryKb }),
+        pending: isMofePendingStatus(status) || isMofePendingStatus(judgeStatus),
+    };
+}
+
+function parseMofeSubmissionList(body: unknown, contestSlug: string): MofeSubmissionInfo[] {
+    const malformedMessage = "MOFE submissions response was malformed.";
+    const entries = Array.isArray(body)
+        ? body
+        : isPlainRecord(body) && Array.isArray(body.data)
+          ? body.data
+          : isPlainRecord(body) && Array.isArray(body.submissions)
+            ? body.submissions
+            : undefined;
+    if (entries === undefined) {
+        throw new Error(malformedMessage);
+    }
+    return entries.map((entry) => parseMofeSubmissionInfo(entry, contestSlug));
+}
+
 /** MOFE API requests: problems, contests, authentication, languages, and submissions. */
 export class MofeClient {
     /** Fetch a problem and its samples through the official API. */
@@ -606,6 +756,51 @@ export class MofeClient {
             throw new Error(malformedMessage);
         }
         return body.map((entry) => parseMofeLanguage(entry));
+    }
+
+    /** Fetch one submission and its judge status. */
+    async getSubmission(url: string, auth?: MofeAuthHeaders): Promise<MofeSubmissionInfo> {
+        const parsed = parseMofeSubmissionUrl(url);
+        const body = await requestJson(
+            buildApiUrl(
+                `/contests/${encodeURIComponent(parsed.contestSlug)}/submissions/${encodeURIComponent(parsed.submissionId)}`,
+            ),
+            {
+                headers: {
+                    "User-Agent": USER_AGENT,
+                    Accept: "application/json",
+                    ...(auth === undefined ? {} : buildAuthHeaders(auth)),
+                },
+            },
+            "MOFE submission response was not valid JSON.",
+        );
+        return parseMofeSubmissionInfo(body, parsed.contestSlug);
+    }
+
+    /** List the signed-in account's submissions for a contest, newest first. */
+    async getMySubmissions(
+        contestSlug: string,
+        auth: MofeAuthHeaders,
+        options: { taskSlug?: string; limit?: number } = {},
+    ): Promise<MofeSubmissionInfo[]> {
+        const slug = assertSlug(contestSlug, "contest slug");
+        const body = await requestJson(
+            buildApiUrl(`/contests/${encodeURIComponent(slug)}/submissions`),
+            {
+                headers: {
+                    "User-Agent": USER_AGENT,
+                    Accept: "application/json",
+                    ...buildAuthHeaders(auth),
+                },
+            },
+            "MOFE submissions response was not valid JSON.",
+        );
+        let submissions = parseMofeSubmissionList(body, slug);
+        if (options.taskSlug !== undefined && options.taskSlug !== "") {
+            const expected = buildMofeProblemUrl(slug, options.taskSlug).href;
+            submissions = submissions.filter((submission) => submission.problemUrl === expected);
+        }
+        return options.limit === undefined ? submissions : submissions.slice(0, options.limit);
     }
 
     /**

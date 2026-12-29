@@ -703,6 +703,23 @@ export const configSchema = v.pipe(
             ),
             { enabled: true, interval: 259200 },
         ),
+        progress: v.optional(
+            v.pipe(
+                v.strictObject({
+                    osc: v.optional(
+                        v.pipe(
+                            v.union([v.literal("auto"), v.boolean()]),
+                            v.description(
+                                'Emit terminal progress reports with OSC 9;4: "auto" only on known supported terminals, true on any terminal, and false disables OSC while keeping the on-screen progress bar. --no-progress disables both.',
+                            ),
+                        ),
+                        "auto",
+                    ),
+                }),
+                v.description("How neoj reports progress to the terminal."),
+            ),
+            { osc: "auto" },
+        ),
         languages: v.optional(
             v.pipe(
                 v.record(v.pipe(v.string(), v.minLength(1)), languageSchema),
@@ -854,6 +871,11 @@ function getHomeDirectory(): string {
     return home || homedir();
 }
 
+/** The global configuration file shared by every project. */
+export function getGlobalConfigPath(): string {
+    return join(getHomeDirectory(), ".neoj.toml");
+}
+
 function getValueType(value: unknown): string {
     if (value === null) {
         return "null";
@@ -889,6 +911,9 @@ function getIssueValue(value: unknown, issue: v.BaseIssue<unknown>): unknown {
 function getIssueReason(issue: v.BaseIssue<unknown>, path: string): string {
     if (issue.kind === "schema" && issue.type === "strict_object") {
         return "Unknown configuration key.";
+    }
+    if (path === "progress.osc") {
+        return 'Expected "auto", true, or false.';
     }
     if (issue.kind === "schema") {
         return `Expected ${issue.expected ?? "a valid value"}.`;
@@ -966,7 +991,7 @@ async function readConfigFile(path: string): Promise<ConfigTable> {
 }
 
 export async function loadConfig(cwd: string = process.cwd()): Promise<Config> {
-    const globalConfigPath = join(getHomeDirectory(), ".neoj.toml");
+    const globalConfigPath = getGlobalConfigPath();
     const projectConfigPath = await findProjectConfig(cwd);
     const globalConfig = await readConfigFile(globalConfigPath);
     const projectConfig = projectConfigPath ? await readConfigFile(projectConfigPath) : {};

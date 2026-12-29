@@ -7,17 +7,27 @@ import { confirm } from "@inquirer/prompts";
 import {
     AtCoderClient,
     AtCoderTurnstileError,
+    buildAtCoderContestUrl,
     buildAtCoderSubmitUrl,
+    parseAtCoderContestUrl,
     parseAtCoderTask,
     type AtCoderSubmitPage,
 } from "@neoj/api/atcoder";
 import { buildCodeforcesSubmitUrl, extractCodeforcesProblemRoute } from "@neoj/api/codeforces";
-import { MofeApiError, MofeClient } from "@neoj/api/mofe";
+import {
+    buildMofeContestUrl,
+    MofeApiError,
+    MofeClient,
+    parseMofeContestUrl,
+    parseMofeProblemRoute,
+} from "@neoj/api/mofe";
 import type { ProblemKey } from "@neoj/api/problem";
 import {
+    buildShareOjContestUrl,
     buildShareOjSubmissionUrl,
     decodeShareOjShortId,
     parseShareOjContestProblemUrl,
+    parseShareOjContestUrl,
     parseShareOjProblemId,
     ShareOjApiError,
     ShareOjClient,
@@ -31,6 +41,7 @@ import { getMofeAuth, loginToMofe, resolveMofeAuth, toMofeAuthHeaders } from "@/
 import { getShareOjAccessToken, loginToShareOj } from "@/feature/login/shareoj";
 import { getYukicoderAuth, isYukicoderLoggedIn, loginToYukicoder } from "@/feature/login/yukicoder";
 import { findProblemSource } from "@/feature/problem-sources";
+import { watchSubmission } from "@/feature/result";
 import { readAuth } from "@/lib/auth";
 import {
     detectLanguage,
@@ -45,6 +56,17 @@ import { loadConfig, type Config, type FallbackSetting } from "@/lib/project/con
 import type { ProblemMetadata } from "@/lib/project/problem-metadata";
 import { blankPlatformName, readProblemMetadata } from "@/lib/project/problem-metadata";
 import { requireInitializedProject } from "@/lib/project/project";
+import {
+    isTrackedPlatform,
+    saveSubmissionRecord,
+    type SubmissionRecord,
+    type TrackedPlatform,
+} from "@/lib/project/submission-record";
+import {
+    fetchTrackedSubmission,
+    type ResolvedSubmissionReference,
+    type TrackedSubmission,
+} from "@/lib/result/track";
 import { formatSourceLimit, sourceLimitBytes } from "@/lib/source-limit";
 import {
     runBridgeSubmission,
@@ -57,6 +79,7 @@ import { formatBytes } from "@/lib/util/bytes";
 import { copyToClipboard } from "@/lib/util/clipboard";
 import { runCommand } from "@/lib/util/command-runner";
 import { hasErrorCode } from "@/lib/util/errors";
+import { createOscProgress, type OscSetting } from "@/lib/util/osc";
 import type { ProgressStream } from "@/lib/util/progress";
 import { withSpinner } from "@/lib/util/spinner";
 
@@ -113,6 +136,12 @@ export interface WaitBeforeSubmitOptions {
     stream?: ProgressStream;
     sleep?: (milliseconds: number) => Promise<void>;
     intervalMs?: number;
+    /** `false` hides the countdown bar; the full wait still elapses. */
+    progress?: boolean;
+    /** Emit OSC 9;4 progress reports while counting down. */
+    osc?: OscSetting;
+    /** Environment used to detect supported terminals for `osc = "auto"`. */
+    env?: NodeJS.ProcessEnv;
 }
 
 export interface PrepareSubmissionOptions {
@@ -126,6 +155,94 @@ export interface PrepareSubmissionOptions {
     problemUrl: string;
     /** Where the presubmit spinner draws; defaults to standard error. */
     stderr?: ProgressStream;
+    /** `false` disables the presubmit spinner and their OSC reports. */
+    progress?: boolean;
+    /** Emit OSC 9;4 progress reports while the presubmit command runs. */
+    osc?: OscSetting;
+}
+
+/** The contest page a problem belongs to, when it can be derived reliably. */
+function submissionContestUrl(input: {
+    platform: TrackedPlatform;
+    problemUrl: string;
+    metadata?: ProblemMetadata;
+}): string | undefined {
+    const metadataContestUrl = input.metadata?.contestUrl;
+    switch (input.platform) {
+        case "atcoder": {
+            if (metadataContestUrl !== undefined) {
+                try {
+                    return parseAtCoderContestUrl(metadataContestUrl).url;
+                } catch {
+                    // Fall back to the contest ID encoded in the problem URL.
+                }
+            }
+            return buildAtCoderContestUrl(input.problemUrl).href;
+        }
+        case "mofe": {
+            if (metadataContestUrl !== undefined) {
+                try {
+                    return parseMofeContestUrl(metadataContestUrl).url;
+                } catch {
+                    // Fall back to the contest slug encoded in the problem URL.
+                }
+            }
+            return buildMofeContestUrl(parseMofeProblemRoute(input.problemUrl).contestSlug).href;
+        }
+        case "shareoj": {
+            try {
+                return buildShareOjContestUrl(
+                    parseShareOjContestProblemUrl(input.problemUrl).contestShortId,
+                ).href;
+            } catch {
+                // A direct problem URL has no contest.
+            }
+            if (metadataContestUrl !== undefined) {
+                try {
+                    return parseShareOjContestUrl(metadataContestUrl).url;
+                } catch {
+                    return undefined;
+                }
+            }
+            return undefined;
+        }
+        case "yukicoder":
+            return metadataContestUrl;
+    }
+}
+
+/** The record saved in `.neoj/submissions.json` after a successful submission. */
+export function buildSubmissionRecord(input: {
+    platform: TrackedPlatform;
+    submissionId: string;
+    submissionUrl: string;
+    problemUrl: string;
+    metadata?: ProblemMetadata;
+    language?: string;
+    submittedAt?: Temporal.Instant;
+}): SubmissionRecord {
+    let contestUrl: string | undefined;
+    try {
+        contestUrl = submissionContestUrl(input);
+    } catch {
+        // A malformed platform URL must not prevent recording the submission.
+        contestUrl = undefined;
+    }
+    return {
+        platform: input.platform,
+        id: input.submissionId,
+        url: input.submissionUrl,
+        problemUrl: input.problemUrl,
+        ...(contestUrl === undefined ? {} : { contestUrl }),
+        ...(input.language === undefined ? {} : { language: input.language }),
+        ...(input.submittedAt === undefined ? {} : { submittedAt: input.submittedAt.toString() }),
+    };
+}
+
+function trackingUnavailableError(): Error {
+    return new Error(
+        'Cannot track this submission because no automatic submission was created. "neoj submit --watch" needs a submission ID returned by the platform; submit from the browser, then run "neoj result <url>".',
+    );
 }
 
 const defaultPresubmitOutputLimitBytes = 8 * 1024 * 1024;
@@ -225,19 +342,30 @@ export async function waitBeforeSubmit(
         await sleep(seconds * 1000);
         return;
     }
+    if (options.progress === false) {
+        await sleep(seconds * 1000);
+        return;
+    }
     const intervalMs = options.intervalMs ?? 100;
     const totalMs = seconds * 1000;
     let remainingMs = totalMs;
+    const osc = createOscProgress({
+        setting: options.osc ?? false,
+        stream,
+        ...(options.env === undefined ? {} : { env: options.env }),
+    });
 
     try {
         while (remainingMs > 0) {
             stream.write(renderWaitBar(remainingMs, totalMs));
+            osc.percent(((totalMs - remainingMs) / totalMs) * 100);
             const delay = Math.min(intervalMs, remainingMs);
             await sleep(delay);
             remainingMs -= delay;
         }
     } finally {
         stream.write("\r\u001B[K");
+        osc.clear();
     }
 }
 
@@ -334,6 +462,8 @@ export async function prepareSubmissionSource(options: PrepareSubmissionOptions)
             {
                 text: "Running the presubmit command…",
                 stream: options.stderr ?? process.stderr,
+                enabled: options.progress !== false,
+                osc: options.osc ?? false,
             },
             () =>
                 runCommand({
@@ -1032,22 +1162,40 @@ export interface RunSubmitOptions {
     open?: boolean;
     /** undefined uses `submit.fallback`; true forces the browser userscript. */
     browser?: boolean;
+    /** Wait until the submission verdict settles after submitting. */
+    watch?: boolean;
+    /** Seconds to wait with `--watch`; omitted waits indefinitely. */
+    timeoutSeconds?: number;
+    /** `false` disables both the progress bar and OSC 9;4 reports. */
+    progress?: boolean;
     stdout?: ProgressStream;
     stderr?: ProgressStream;
     dependencies?: SubmitDependencies;
     now?: Temporal.Instant;
+    /** Aborts `--watch` as if Ctrl-C was pressed. */
+    signal?: AbortSignal;
 }
 
 export interface SubmitResult {
     status: "submitted" | "cancelled" | "dry-run" | "copied";
     submissionId?: string;
     submissionUrl?: string;
+    /** The settled outcome when `--watch` finished. */
+    verdict?: TrackedSubmission;
+    /** The watch exit code: 0 Accepted, 2 non-Accepted, 130 interrupted. */
+    exitCode?: number;
 }
 
 export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult> {
     const platformLanguage = options.platformLanguage?.trim();
     if (options.dryRun === true && platformLanguage !== undefined && platformLanguage !== "") {
         throw new Error("--dry-run cannot be combined with --platform-language.");
+    }
+    if (options.timeoutSeconds !== undefined && options.watch !== true) {
+        throw new Error("--timeout requires --watch.");
+    }
+    if (options.watch === true && options.dryRun === true) {
+        throw new Error("--watch cannot be combined with --dry-run.");
     }
 
     const stdout = options.stdout ?? process.stdout;
@@ -1056,6 +1204,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     const dependencies = options.dependencies ?? {};
     const warn = dependencies.warn ?? ((message: string) => consola.warn(message));
     const info = dependencies.info ?? ((message: string) => consola.info(message));
+    const oscSetting: OscSetting = options.progress === false ? false : options.config.progress.osc;
 
     const metadata = await readProblemMetadata(options.projectRoot);
     const problemUrl = metadata?.url;
@@ -1072,6 +1221,21 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
 
     if (options.browser === true && platform !== "atcoder" && platform !== "codeforces") {
         throw new Error("--browser is only available for AtCoder and Codeforces submissions.");
+    }
+
+    if (
+        options.watch === true &&
+        (platform === undefined ||
+            problemUrl === undefined ||
+            metadata === undefined ||
+            problemSource === undefined)
+    ) {
+        throw trackingUnavailableError();
+    }
+    if (options.watch === true && !isTrackedPlatform(platform!)) {
+        throw new Error(
+            `Submission results are not supported for ${problemSource!.displayName}. Supported platforms are AtCoder, MOFE, ShareOJ, and yukicoder.`,
+        );
     }
 
     const fallbackPlan =
@@ -1112,6 +1276,8 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
                   platform: platform ?? blankPlatformName,
                   problemUrl: problemUrl ?? "",
                   stderr,
+                  progress: options.progress !== false,
+                  osc: oscSetting,
               });
     if (isEmptyOutput(content)) {
         throw new Error(`"${resolved.relativePath}" is empty, so there is nothing to submit.`);
@@ -1154,6 +1320,70 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     }
 
     /**
+     * Record a successful submission and, with `--watch`, wait for its verdict.
+     *
+     * A submission without an ID cannot be recorded or tracked. The caller has
+     * already checked the platform and problem URL.
+     */
+    const finishTrackedSubmission = async (input: {
+        platform: TrackedPlatform;
+        submissionId: string | undefined;
+        submissionUrl: string;
+    }): Promise<{ verdict?: TrackedSubmission; exitCode?: number }> => {
+        if (input.submissionId === undefined) {
+            if (options.watch === true) {
+                throw trackingUnavailableError();
+            }
+            return {};
+        }
+
+        const record = buildSubmissionRecord({
+            platform: input.platform,
+            submissionId: input.submissionId,
+            submissionUrl: input.submissionUrl,
+            problemUrl: problemUrl!,
+            metadata,
+            language: language.key,
+            submittedAt: options.now ?? Temporal.Now.instant(),
+        });
+        try {
+            await saveSubmissionRecord(options.projectRoot, record);
+        } catch (error) {
+            warn(
+                `Could not save the submission record: ${error instanceof Error ? error.message : String(error)}`,
+            );
+        }
+
+        if (options.watch !== true) {
+            return {};
+        }
+
+        const reference: ResolvedSubmissionReference = {
+            platform: record.platform,
+            id: record.id,
+            url: record.url,
+            ...(record.problemUrl === undefined ? {} : { problemUrl: record.problemUrl }),
+            ...(record.contestUrl === undefined ? {} : { contestUrl: record.contestUrl }),
+        };
+        const watched = await watchSubmission({
+            fetch: () => fetchTrackedSubmission(reference),
+            timeoutSeconds: options.timeoutSeconds,
+            json: false,
+            stdout,
+            stderr,
+            progress: options.progress !== false,
+            osc: oscSetting,
+            signal: options.signal,
+            handleSignals: options.signal === undefined,
+            ...(dependencies.sleep === undefined ? {} : { sleep: dependencies.sleep }),
+        });
+        return {
+            exitCode: watched.exitCode,
+            ...(watched.outcome === undefined ? {} : { verdict: watched.outcome }),
+        };
+    };
+
+    /**
      * Hand the prepared source to the userscript in the browser.
      *
      * For AtCoder, the CLI session is only used to verify the submission
@@ -1166,8 +1396,8 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         const languageId = resolveBridgeLanguageId(language, targetPlatform, platformLanguage);
         const open = dependencies.openInBrowser ?? openInBrowser;
 
+        let submission: BridgeSubmission;
         try {
-            let submission: BridgeSubmission;
             if (targetPlatform === "atcoder") {
                 const { contestId, taskId } = parseAtCoderTask(problemUrl);
                 let session: string | undefined;
@@ -1209,24 +1439,33 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
                     openInBrowser: open,
                 });
             }
-
-            info(
-                submission.submissionId === undefined
-                    ? `Submitted to ${problemSource.displayName}.`
-                    : `Submitted to ${problemSource.displayName} (ID: ${submission.submissionId}).`,
-            );
-            stdout.write(`${submission.submissionUrl}\n`);
-            return {
-                status: "submitted",
-                submissionId: submission.submissionId,
-                submissionUrl: submission.submissionUrl,
-            };
         } catch (error) {
             if (fallbackPlan === "userscript-clip") {
                 await copyForBrowserSubmission(content, warn, dependencies);
             }
             throw error;
         }
+
+        info(
+            submission.submissionId === undefined
+                ? `Submitted to ${problemSource.displayName}.`
+                : `Submitted to ${problemSource.displayName} (ID: ${submission.submissionId}).`,
+        );
+        stdout.write(`${submission.submissionUrl}\n`);
+        const tracked =
+            targetPlatform === "atcoder"
+                ? await finishTrackedSubmission({
+                      platform: "atcoder",
+                      submissionId: submission.submissionId,
+                      submissionUrl: submission.submissionUrl,
+                  })
+                : {};
+        return {
+            status: "submitted",
+            submissionId: submission.submissionId,
+            submissionUrl: submission.submissionUrl,
+            ...tracked,
+        };
     };
 
     // The limit applies to the text that is sent, after the presubmit command.
@@ -1275,6 +1514,8 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         await waitBeforeSubmit(options.waitSeconds ?? options.config.submit.wait, {
             stream: stderr,
             sleep: dependencies.sleep,
+            progress: options.progress !== false,
+            osc: oscSetting,
         });
     };
 
@@ -1312,6 +1553,9 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
             return await submitThroughBridge(targetPlatform);
         }
 
+        if (options.watch === true) {
+            throw trackingUnavailableError();
+        }
         await wait();
         await copyForBrowserSubmission(content, warn, dependencies);
         throw new Error(message);
@@ -1359,7 +1603,12 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     }
 
     const prepared = await withSpinner(
-        { text: `Preparing the submission to ${target.displayName}…`, stream: stderr },
+        {
+            text: `Preparing the submission to ${target.displayName}…`,
+            stream: stderr,
+            enabled: options.progress !== false,
+            osc: oscSetting,
+        },
         () => target.prepare(),
     );
     for (const warning of prepared) {
@@ -1368,7 +1617,12 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
 
     try {
         const result = await withSpinner(
-            { text: `Submitting to ${target.displayName}…`, stream: stderr },
+            {
+                text: `Submitting to ${target.displayName}…`,
+                stream: stderr,
+                enabled: options.progress !== false,
+                osc: oscSetting,
+            },
             async () => {
                 const languageId = await resolveSubmitLanguage(
                     language,
@@ -1400,10 +1654,24 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
             }
         }
 
+        let tracked: { verdict?: TrackedSubmission; exitCode?: number } = {};
+        if (isTrackedPlatform(target.platform)) {
+            tracked = await finishTrackedSubmission({
+                platform: target.platform,
+                submissionId: result.submissionId,
+                submissionUrl: result.submissionUrl,
+            });
+        } else if (options.watch === true) {
+            throw new Error(
+                `Submission results are not supported for ${target.displayName}. Supported platforms are AtCoder, MOFE, ShareOJ, and yukicoder.`,
+            );
+        }
+
         return {
             status: "submitted",
             submissionId: result.submissionId,
             submissionUrl: result.submissionUrl,
+            ...tracked,
         };
     } catch (error) {
         // A Turnstile rejection means no submission was created, so the same
@@ -1433,6 +1701,15 @@ function parseWaitSeconds(value: string): number {
     return parsed;
 }
 
+function parsePositiveSeconds(value: string): number {
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed) || parsed <= 0) {
+        throw new InvalidArgumentError(`Expected a positive number of seconds, got "${value}".`);
+    }
+
+    return parsed;
+}
+
 export function createSubmitCommand(): Command<[string | undefined]> {
     return new Command("submit")
         .alias("s")
@@ -1454,6 +1731,10 @@ export function createSubmitCommand(): Command<[string | undefined]> {
             "Submit through the neoj userscript when the platform blocks automated submission",
         )
         .option("--no-browser", "Copy the source instead of using the browser userscript")
+        .option("--watch", "Wait until the submission verdict settles")
+        .option("--timeout <seconds>", "Seconds to wait with --watch", parsePositiveSeconds)
+        .option("--progress", "Draw progress and emit OSC 9;4 progress reports")
+        .option("--no-progress", "Do not draw progress or emit OSC 9;4 progress reports")
         .action(async (source, options) => {
             try {
                 const projectRoot = await requireInitializedProject(process.cwd());
@@ -1472,11 +1753,17 @@ export function createSubmitCommand(): Command<[string | undefined]> {
                     ignoreLimit: options.ignoreLimit,
                     open: options.open,
                     browser: options.browser,
+                    watch: options.watch,
+                    timeoutSeconds: options.timeout,
+                    progress: options.progress,
                     stdout: process.stdout,
                     stderr: process.stderr,
                 });
                 if (result.status === "cancelled") {
                     return;
+                }
+                if (result.exitCode !== undefined) {
+                    process.exitCode = result.exitCode;
                 }
             } catch (error) {
                 consola.error(error instanceof Error ? error.message : String(error));

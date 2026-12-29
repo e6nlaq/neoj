@@ -5,9 +5,14 @@ import {
     AtCoderClient,
     AtCoderProblemRequestError,
     AtCoderTurnstileError,
+    buildAtCoderSubmissionUrl,
     buildAtCoderSubmitUrl,
+    isAtCoderPendingVerdict,
     normalizeRevelSession,
     parseAtCoderLatestSubmission,
+    parseAtCoderSubmissionDetail,
+    parseAtCoderSubmissionList,
+    parseAtCoderSubmissionUrl,
     parseAtCoderSubmitPage,
 } from "@neoj/api/atcoder";
 
@@ -798,5 +803,233 @@ describe("AtCoderClient contest languages", () => {
         await expect(new AtCoderClient().getLanguagesForContest("../login")).rejects.toThrow(
             'Invalid AtCoder contest ID: "../login".',
         );
+    });
+});
+
+describe("AtCoder submission result parsing", () => {
+    const submissionHtml = `
+        <table class="table">
+            <tbody>
+                <tr>
+                    <th>Submission Time</th>
+                    <td><time class="fixtime-full">2024-01-02 03:04:05+0900</time></td>
+                </tr>
+                <tr>
+                    <th>Task</th>
+                    <td><a href="/contests/abc001/tasks/abc001_1">A - Sample</a></td>
+                </tr>
+                <tr>
+                    <th>Language</th>
+                    <td>C++ (GCC 12)</td>
+                    <th>Score</th>
+                    <td>100</td>
+                </tr>
+                <tr>
+                    <th>Code Size</th>
+                    <td>120 B</td>
+                    <th>Status</th>
+                    <td><span class="label label-success">AC</span></td>
+                </tr>
+                <tr>
+                    <th>Exec Time</th>
+                    <td>12 ms</td>
+                    <th>Memory</th>
+                    <td>1024 KB</td>
+                </tr>
+            </tbody>
+        </table>
+    `;
+
+    it("parses and validates submission URLs", () => {
+        expect(
+            parseAtCoderSubmissionUrl("https://atcoder.jp/contests/abc001/submissions/123/"),
+        ).toEqual({
+            contestId: "abc001",
+            submissionId: "123",
+            url: "https://atcoder.jp/contests/abc001/submissions/123",
+        });
+        expect(buildAtCoderSubmissionUrl("abc001", "123").href).toBe(
+            "https://atcoder.jp/contests/abc001/submissions/123",
+        );
+        for (const url of [
+            "http://atcoder.jp/contests/abc001/submissions/123",
+            "https://atcoder.jp/contests/abc001/submissions/me",
+            "https://atcoder.jp/contests/abc001/submissions/abc",
+            "https://example.com/contests/abc001/submissions/123",
+            "https://user:pass@atcoder.jp/contests/abc001/submissions/123",
+        ]) {
+            expect(() => parseAtCoderSubmissionUrl(url)).toThrow(TypeError);
+        }
+        expect(() => buildAtCoderSubmissionUrl("../login", "1")).toThrow(TypeError);
+        expect(() => buildAtCoderSubmissionUrl("abc001", "1/2")).toThrow(TypeError);
+    });
+
+    it("parses the detail page with paired header and value cells", () => {
+        expect(parseAtCoderSubmissionDetail(submissionHtml, "abc001", "123", undefined)).toEqual({
+            id: "123",
+            contestId: "abc001",
+            url: "https://atcoder.jp/contests/abc001/submissions/123",
+            problemUrl: "https://atcoder.jp/contests/abc001/tasks/abc001_1",
+            verdict: "AC",
+            language: "C++ (GCC 12)",
+            submittedAt: Temporal.Instant.from("2024-01-02T03:04:05+09:00").toString(),
+            timeMs: 12,
+            memoryKb: 1024,
+            pending: false,
+        });
+    });
+
+    it("recognizes pending statuses and reports unparseable pages", () => {
+        expect(isAtCoderPendingVerdict("WJ")).toBe(true);
+        expect(isAtCoderPendingVerdict("Judging")).toBe(true);
+        expect(isAtCoderPendingVerdict("AC")).toBe(false);
+        expect(
+            parseAtCoderSubmissionDetail(
+                submissionHtml.replace("AC", "WJ"),
+                "abc001",
+                "123",
+                undefined,
+            ).pending,
+        ).toBe(true);
+        expect(() => parseAtCoderSubmissionDetail("<html></html>", "abc001", "123")).toThrow(
+            /could not be parsed/u,
+        );
+    });
+
+    it("parses the submissions list and filters by task", () => {
+        const listHtml = `
+            <table id="submission-table2">
+                <thead>
+                    <tr>
+                        <th>Submission Time</th>
+                        <th>Task</th>
+                        <th>Language</th>
+                        <th>Status</th>
+                        <th>Exec Time</th>
+                        <th>Memory</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="submission-time">
+                            <a href="/contests/abc001/submissions/200">200</a>
+                            <time class="fixtime-full">2024-01-02 04:00:00+0900</time>
+                        </td>
+                        <td class="submission-task">
+                            <a href="/contests/abc001/tasks/abc001_2">B - Two</a>
+                        </td>
+                        <td class="submission-language">Python</td>
+                        <td class="submission-status"><span class="label">WJ</span></td>
+                        <td class="submission-exec">-</td>
+                        <td class="submission-memory">-</td>
+                    </tr>
+                    <tr>
+                        <td class="submission-time">
+                            <a href="/contests/abc001/submissions/199">199</a>
+                            <time class="fixtime-full">2024-01-02 03:00:00+0900</time>
+                        </td>
+                        <td class="submission-task">
+                            <a href="/contests/abc001/tasks/abc001_1">A - Sample</a>
+                        </td>
+                        <td class="submission-language">C++</td>
+                        <td class="submission-status"><span class="label">AC</span></td>
+                        <td class="submission-exec">2 s</td>
+                        <td class="submission-memory">2 MiB</td>
+                    </tr>
+                </tbody>
+            </table>
+        `;
+
+        const all = parseAtCoderSubmissionList(listHtml, "abc001");
+        expect(all).toHaveLength(2);
+        expect(all[0]).toMatchObject({
+            id: "200",
+            verdict: "WJ",
+            pending: true,
+            problemUrl: "https://atcoder.jp/contests/abc001/tasks/abc001_2",
+        });
+        expect(all[1]).toMatchObject({
+            id: "199",
+            verdict: "AC",
+            pending: false,
+            timeMs: 2000,
+            memoryKb: 2048,
+        });
+        expect(parseAtCoderSubmissionList(listHtml, "abc001", "abc001_1")).toHaveLength(1);
+        expect(parseAtCoderSubmissionList(listHtml, "abc001", "abc001_1")[0]?.id).toBe("199");
+        expect(() => parseAtCoderSubmissionList("<html></html>", "abc001")).toThrow(
+            /could not be parsed/u,
+        );
+    });
+
+    it("fetches a submission page and rejects login redirects", async () => {
+        const requests: Array<{ url: string; redirect: string | undefined }> = [];
+        setFetch(async (input, init) => {
+            requests.push({ url: String(input), redirect: init?.redirect });
+            return new Response(submissionHtml, { status: 200 });
+        });
+
+        const submission = await new AtCoderClient().getSubmission(
+            "https://atcoder.jp/contests/abc001/submissions/123",
+        );
+        expect(submission.verdict).toBe("AC");
+        expect(requests).toEqual([
+            {
+                url: "https://atcoder.jp/contests/abc001/submissions/123",
+                redirect: "manual",
+            },
+        ]);
+
+        setFetch(async () => new Response(null, { status: 302, headers: { Location: "/login" } }));
+        await expect(
+            new AtCoderClient().getSubmission("https://atcoder.jp/contests/abc001/submissions/123"),
+        ).rejects.toThrow(/redirected the submission request/u);
+
+        setFetch(async () => new Response("error", { status: 500 }));
+        await expect(
+            new AtCoderClient().getSubmission("https://atcoder.jp/contests/abc001/submissions/123"),
+        ).rejects.toThrow("AtCoder submission request failed (500).");
+    });
+
+    it("fetches the account submissions with task query and limit", async () => {
+        const listHtml = `<table id="submission-table2"><thead><tr>
+            <th>Submission Time</th><th>Task</th><th>Language</th><th>Status</th>
+            </tr></thead><tbody>
+            <tr>
+                <td class="submission-time"><a href="/contests/abc001/submissions/200">200</a></td>
+                <td class="submission-task"><a href="/contests/abc001/tasks/abc001_1">A</a></td>
+                <td class="submission-language">C++</td>
+                <td class="submission-status">AC</td>
+            </tr>
+        </tbody></table>`;
+        const requests: string[] = [];
+        setFetch(async (input) => {
+            requests.push(String(input));
+            return new Response(listHtml, { status: 200 });
+        });
+
+        const submissions = await new AtCoderClient().getMySubmissions(
+            { contestId: "abc001", taskId: "abc001_1" },
+            { limit: 5 },
+        );
+        expect(submissions).toHaveLength(1);
+        expect(submissions[0]?.id).toBe("200");
+        expect(requests).toEqual([
+            "https://atcoder.jp/contests/abc001/submissions/me?f.Task=abc001_1",
+        ]);
+
+        setFetch(async () => new Response(null, { status: 302, headers: { Location: "/login" } }));
+        await expect(new AtCoderClient().getMySubmissions({ contestId: "abc001" })).rejects.toThrow(
+            /redirected the submissions request/u,
+        );
+
+        setFetch(async () => new Response("error", { status: 500 }));
+        await expect(new AtCoderClient().getMySubmissions({ contestId: "abc001" })).rejects.toThrow(
+            "AtCoder submissions request failed (500).",
+        );
+
+        await expect(
+            new AtCoderClient().getMySubmissions({ contestId: "../login" }),
+        ).rejects.toThrow('Invalid AtCoder contest ID: "../login".');
     });
 });

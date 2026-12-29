@@ -48,6 +48,8 @@ export interface InteractiveCommandOptions {
     sessionTimeoutMs: number;
     outputLimitBytes?: number;
     env?: Record<string, string | undefined>;
+    /** Kills both processes when aborted. */
+    signal?: AbortSignal;
 }
 
 export interface InteractiveCommandResult {
@@ -304,6 +306,15 @@ export async function runInteractiveCommand(
         killQuietly(interactor);
     };
 
+    const onAbort = () => killBoth();
+    if (options.signal !== undefined) {
+        if (options.signal.aborted) {
+            killBoth();
+        } else {
+            options.signal.addEventListener("abort", onAbort, { once: true });
+        }
+    }
+
     const solutionTimerValue =
         options.solutionTimeoutMs !== undefined && options.solutionTimeoutMs > 0
             ? setTimeout(() => {
@@ -374,6 +385,7 @@ export async function runInteractiveCommand(
             interactorExit,
         ]);
     } finally {
+        options.signal?.removeEventListener("abort", onAbort);
         if (solutionTimer !== undefined) {
             clearTimeout(solutionTimer);
         }

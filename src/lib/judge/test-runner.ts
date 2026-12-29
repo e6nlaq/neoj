@@ -28,6 +28,7 @@ import {
 import { commitStagedDirectory } from "@/lib/util/directory-replace";
 import { hasErrorCode } from "@/lib/util/errors";
 import { maxValue } from "@/lib/util/numbers";
+import type { OscSetting } from "@/lib/util/osc";
 import { createProgressBar } from "@/lib/util/progress";
 import { createSpinnerSequence } from "@/lib/util/spinner";
 
@@ -132,14 +133,32 @@ export interface RunTestsOptions {
     /** Defaults to `test.show_line_numbers`. */
     lineNumbers?: boolean;
     progress?: boolean;
+    /** Emit OSC 9;4 progress reports while progress is enabled. */
+    osc?: OscSetting;
     verbose?: boolean;
     stdout?: ProgressStream;
     stderr?: ProgressStream;
+    /** Aborts compilation and running test cases. */
+    signal?: AbortSignal;
 }
 
 export interface RunTestsResult {
     results: readonly TestCaseResult[];
     exitCode: 0 | 2;
+}
+
+/** The run was aborted through the `signal` option. */
+export class TestInterruptedError extends Error {
+    constructor() {
+        super("Interrupted.");
+        this.name = "TestInterruptedError";
+    }
+}
+
+function throwIfAborted(signal: AbortSignal | undefined): void {
+    if (signal?.aborted === true) {
+        throw new TestInterruptedError();
+    }
 }
 
 interface ProgressStream {
@@ -744,6 +763,7 @@ interface CaseContext {
         expectedBytes: number;
         limitBytes: number;
     }) => void;
+    signal?: AbortSignal;
 }
 
 export interface JudgeInput {
@@ -1022,6 +1042,7 @@ async function runTestCase(testCase: TestCase, context: CaseContext): Promise<Te
         stdinFile: testCase.inputPath,
         timeoutMs: Math.round(context.timeoutSeconds * 1000),
         outputLimitBytes,
+        signal: context.signal,
     });
 
     const expectedOutput =
@@ -1070,6 +1091,7 @@ async function runJudgeTestCase(
         stdinFile: testCase.inputPath,
         timeoutMs: Math.round(context.timeoutSeconds * 1000),
         outputLimitBytes: context.outputLimitBytes,
+        signal: context.signal,
     });
 
     const solutionJudged = judgeCommandResult({
@@ -1115,6 +1137,7 @@ async function runJudgeTestCase(
         stdinText: solution.stdout,
         timeoutMs: Math.round(context.judgeTimeoutSeconds * 1000),
         outputLimitBytes: context.outputLimitBytes,
+        signal: context.signal,
     });
     const judged = judgeCheckerResult({
         solution,
@@ -1173,6 +1196,7 @@ async function runInteractiveTestCase(
         solutionTimeoutMs: Math.round(context.timeoutSeconds * 1000),
         sessionTimeoutMs: Math.round(context.sessionTimeoutSeconds * 1000),
         outputLimitBytes: context.outputLimitBytes,
+        signal: context.signal,
     });
     const judged = judgeInteractiveResult({
         solution: result.solution,
@@ -1538,6 +1562,8 @@ export interface BuildSolutionOptions {
     onCompileStart?: (line: string) => void;
     /** Called when the compiler exits, before any output or result line is shown. */
     onCompileEnd?: () => void;
+    /** Kills the compiler when aborted. */
+    signal?: AbortSignal;
 }
 
 export interface BuiltSolution {
@@ -1814,6 +1840,7 @@ export async function buildSolution(options: BuildSolutionOptions): Promise<Buil
                 onCompilerOutput: options.onCompilerOutput,
                 onCompiled: options.onCompiled,
                 onCached: options.onCached,
+                signal: options.signal,
             });
         } else if (language.run.some((token) => token.includes("{outdir}"))) {
             await mkdir(buildDirectory, { recursive: true });
@@ -2140,6 +2167,7 @@ export function buildJudge(options: BuildInteractorOptions): Promise<BuiltIntera
  * reported through the returned exit code (`2`) instead.
  */
 export async function runTests(options: RunTestsOptions): Promise<RunTestsResult> {
+    throwIfAborted(options.signal);
     const stdout = options.stdout ?? process.stdout;
     const stderr = options.stderr ?? process.stderr;
     // Compile results are neoj's own logs, so they go through consola on the
@@ -2183,7 +2211,11 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
 
     // Compile steps run one after another, so a single sequence reports the
     // solution, the interactor, and the checker in turn.
-    const compileSpinner = createSpinnerSequence(stderr, options.progress ?? true);
+    const compileSpinner = createSpinnerSequence(
+        stderr,
+        options.progress ?? true,
+        options.progress === false ? false : (options.osc ?? false),
+    );
     const compileReport = {
         onCompileStart: (line: string) => compileSpinner.start(line),
         onCompileEnd: () => compileSpinner.end(),
@@ -2202,7 +2234,9 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
         onCompiled: (line) => logger.success(line),
         onCached: options.verbose === true ? (line) => stderr.write(`${line}\n`) : undefined,
         ...compileReport,
+        signal: options.signal,
     });
+    throwIfAborted(options.signal);
     const language = built.language;
 
     const timeoutSeconds =
@@ -2227,6 +2261,7 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
         label: "Testing",
         stream: stderr,
         enabled: (options.progress ?? true) && stderr.isTTY === true,
+        osc: options.osc ?? false,
     });
 
     try {
@@ -2241,6 +2276,7 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
                 onCached:
                     options.verbose === true ? (line) => stderr.write(`${line}\n`) : undefined,
                 ...compileReport,
+                signal: options.signal,
             });
         }
         if (useJudge) {
@@ -2254,8 +2290,10 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
                 onCached:
                     options.verbose === true ? (line) => stderr.write(`${line}\n`) : undefined,
                 ...compileReport,
+                signal: options.signal,
             });
         }
+        throwIfAborted(options.signal);
 
         const parallel = options.parallel ?? options.config.test.parallel;
         const jobCount = !parallel ? 1 : (options.jobs ?? defaultJobCount(cases.length));
@@ -2276,6 +2314,7 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
             sessionTimeoutSeconds,
             judgeTimeoutSeconds,
             outputLimitBytes,
+            signal: options.signal,
             onOutputLimitRaised: (raised) => {
                 if (outputLimitNoticeShown) {
                     return;
@@ -2300,7 +2339,7 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
         const startedAt = performance.now();
 
         const worker = async (): Promise<void> => {
-            while (firstError === undefined) {
+            while (firstError === undefined && options.signal?.aborted !== true) {
                 const index = nextIndex;
                 nextIndex += 1;
                 if (index >= cases.length) {
@@ -2333,6 +2372,9 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
 
         await Promise.all(Array.from({ length: jobLimit }, () => worker()));
         progress.finish();
+        if (options.signal?.aborted === true) {
+            throw new TestInterruptedError();
+        }
         if (firstError !== undefined) {
             throw firstError;
         }

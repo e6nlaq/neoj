@@ -115,6 +115,7 @@ function createConfig(
             expire_days: 0,
             include: options.include ?? ["src/**/*", "judge/**/*", "test/**/*"],
         },
+        progress: { osc: "auto" },
         template: { enable: false, exclude: [], mode: "overlay" },
     };
 }

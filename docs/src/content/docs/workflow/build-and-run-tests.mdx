@@ -434,6 +434,24 @@ long run reports only the failures and the unjudged cases. The progress bar and
 the final summary still count every case. Combining it with `-v`/`--verbose` has
 no visible effect on passing cases.
 
+## Rerun on file changes
+
+```console
+neoj test --watch
+neoj test --watch --no-clear
+```
+
+With `--watch`, the tests run once immediately and rerun after a short
+debounce (about 200 ms) whenever a watched file changes. It watches
+`source.folder`, the test-case directory, the nearest project `neoj.toml`, and
+`~/.neoj.toml`; when `-i` or `-j` is passed, the interactor or checker source is
+watched as well. `.neoj/` is never watched, so build caches and saved state do
+not trigger a run. A failing run keeps the watcher active. On a terminal the
+screen is cleared before each run without removing the scrollback;
+`--no-clear` appends each run instead. `--watch` cannot be combined with
+`--submit`. Each run reports progress as usual, and the progress indicator
+(including OSC 9;4 reports) is cleared while waiting for the next change.
+
 ## Add a case by hand
 
 When the samples do not cover a case you want to check, create one from the
@@ -495,6 +513,8 @@ and `--no-cache` removes that run's build directory when it finishes.
 `neoj` could not compile or read the configuration. With `--submit`, a passing
 run also submits the solution (`neoj submit` applies; see
 [Submit a solution](../submit-a-solution/)), while a failed run submits nothing.
+With `--watch`, failures do not stop the watcher: it keeps running until Ctrl-C,
+which exits with `130`. Option and configuration errors still exit with `1`.
 
 ## Related
 

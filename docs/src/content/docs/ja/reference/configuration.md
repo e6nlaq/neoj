@@ -632,6 +632,25 @@ submit = { atcoder = "5001", yukicoder = "5001" }
 
 npm レジストリへ更新確認を行う最小間隔（秒）。デフォルトは 3 日間です。最後に成功した確認結果はデータディレクトリにキャッシュされ、間隔内はネットワーク通信を行わずキャッシュ値から通知を出します。`0` にすると毎回確認します。
 
+### `progress.osc`
+
+| 型                 | デフォルト | スコープ                     |
+| ------------------ | ---------- | ---------------------------- |
+| 文字列または真偽値 | `"auto"`   | グローバルまたはプロジェクト |
+
+標準エラー出力へ OSC 9;4 シーケンスで端末の進捗を通知するかどうかを指定します。対象は `test`（`test --watch` の各実行を含む）、`generate`、`submit` の待機カウントダウン、`submit --watch`、`result --watch` です。`download` や `run` などは出力しません。
+
+- `"auto"`（デフォルト）— 標準エラー出力がターミナルで、かつ環境変数から OSC 9;4 対応と分かる端末（Windows Terminal、WezTerm、Ghostty、iTerm2、Konsole、VS Code 統合ターミナルなど）のときだけ出力します。それ以外の端末で使うには `true` を指定してください。
+- `true` — ターミナルであればどの端末でも出力します。
+- `false` — OSC の通知だけを停止し、画面上のプログレスバーやステータス表示は残します。
+
+標準エラー出力がターミナルでない場合は常に出力しません。進捗の種類が分かる区間は state 1、コンパイル中・準備中・判定待ちなど不定の区間は state 3 を使い、コマンドの完了・失敗・Ctrl-C では必ず state 0 でクリアします。`test --watch` は次のファイル変更を待つ間にもクリアし、`result --watch` は終了時にクリアします。その回限りで画面上の進捗表示と OSC の両方を止めたい場合は `--no-progress` を指定します。専用の `--osc` オプションはありません。設定例は次のとおりです。
+
+```toml title="neoj.toml"
+[progress]
+osc = "auto"
+```
+
 ## 設定例
 
 ```toml title="neoj.toml"
@@ -686,6 +705,9 @@ presubmit_timeout = 30
 presubmit_output_limit = 8
 check_limit = true
 browser_timeout = 120
+
+[progress]
+osc = "auto"
 
 [languages.cpp]
 source = "src/**/*.cpp"

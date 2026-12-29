@@ -1,4 +1,5 @@
 import { createAnsiStyles } from "@/lib/util/ansi";
+import { createOscProgress, type OscSetting } from "@/lib/util/osc";
 
 /** The subset of a writable stream the progress bar needs. */
 export interface ProgressStream {
@@ -13,6 +14,10 @@ export interface ProgressBarOptions {
     stream?: ProgressStream;
     /** Draw the bar even though `--no-progress` was passed. */
     enabled?: boolean;
+    /** Emit OSC 9;4 progress reports while the bar is enabled. */
+    osc?: OscSetting;
+    /** Environment used to detect supported terminals for `osc = "auto"`. */
+    env?: NodeJS.ProcessEnv;
     /** Monotonic clock in milliseconds; injectable for deterministic tests. */
     now?: () => number;
 }
@@ -55,6 +60,11 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBar {
     const label = options.label === undefined ? "" : `${options.label} `;
     const total = Math.max(0, options.total);
     const enabled = options.enabled !== false && stream.isTTY === true;
+    const osc = createOscProgress({
+        setting: enabled ? (options.osc ?? false) : false,
+        stream,
+        ...(options.env === undefined ? {} : { env: options.env }),
+    });
     const styles = createAnsiStyles(enabled);
     const now = options.now ?? (() => performance.now());
     const startedAtMs = now();
@@ -91,6 +101,8 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBar {
         }
 
         stream.write(render(detail));
+        const ratio = total === 0 ? 1 : Math.min(1, done / total);
+        osc.percent(ratio * 100);
         drawn = true;
     }
 
@@ -117,6 +129,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBar {
             if (enabled && drawn) {
                 stream.write("\r\u001B[K");
             }
+            osc.clear();
             drawn = false;
         },
     };
