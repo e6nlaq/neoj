@@ -323,6 +323,7 @@ the OS cache directory.
 | ---------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------- |
 | `getContest(contestId)`                              | `Promise<ContestInfo>`                    | Fetches a contest page's problem table.                               |
 | `getProblem(url)`                                    | `Promise<YukicoderProblem>`               | Fetches a problem page and parses its samples.                        |
+| `getProblemSummary(url)`                             | `Promise<YukicoderProblemSummary>`        | Reads the problem number, title, and contest from the public API.     |
 | `requestDeviceCode(clientName)`                      | `Promise<YukicoderDeviceCode>`            | Starts the device authorization flow.                                 |
 | `pollDeviceToken(deviceCode, options?)`              | `Promise<YukicoderDeviceToken>`           | Polls until the user approves or the code expires.                    |
 | `getLanguages()`                                     | `Promise<YukicoderLanguage[]>`            | The public language list used by the submission form.                 |
@@ -350,7 +351,8 @@ seconds to the interval), and reports `access_denied`, `expired_token`,
 
 `getProblem()` accepts both `/problems/no/<number>` and `/problems/<id>`. The
 submission API needs the problem number, so `submit()` resolves the ID form
-through `/v1/problems/<id>` first.
+through `/v1/problems/<id>` first. `getProblemSummary()` reads the same
+`/v1/problems/...` endpoint without fetching the problem page.
 
 The device-flow token is submit-only. An account API key has broader access and
 should be treated like a password; the package accepts either as the

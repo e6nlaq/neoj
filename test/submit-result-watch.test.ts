@@ -547,7 +547,7 @@ describe("submit --watch", () => {
             platform: "yukicoder",
             submission: { id: "266299", verdict: "AC", language: "5001" },
         });
-        expect(stdout.text()).toContain("Verdict: AC");
+        expect(stdout.text()).toMatch(/^Verdict\s+│ AC$/mu);
         expect(stderr.text()).toBe("Waiting for submission 266299... (WJ)\n");
         const records = await readSubmissionRecords(root);
         expect(records).toHaveLength(1);

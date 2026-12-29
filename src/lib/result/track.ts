@@ -1,11 +1,13 @@
 import {
     AtCoderClient,
+    buildAtCoderContestUrl,
     buildAtCoderSubmissionUrl,
     parseAtCoderContestUrl,
     parseAtCoderSubmissionUrl,
     parseAtCoderTask,
     type AtCoderSubmission,
 } from "@neoj/api/atcoder";
+import type { ContestInfo, ContestRoute } from "@neoj/api/contest";
 import {
     buildMofeContestUrl,
     buildMofeSubmissionUrl,
@@ -17,8 +19,10 @@ import {
     type MofeSubmissionInfo,
 } from "@neoj/api/mofe";
 import {
+    buildShareOjContestUrl,
     buildShareOjSubmissionUrl,
     extractShareOjShortId,
+    parseShareOjContestProblemUrl,
     parseShareOjContestUrl,
     parseShareOjProblemUrl,
     parseShareOjSubmissionId,
@@ -28,6 +32,8 @@ import {
     type ShareOjSubmissionInfo,
 } from "@neoj/api/shareoj";
 import {
+    parseYukicoderContestUrl,
+    parseYukicoderProblemRoute,
     YukicoderClient,
     YukicoderSubmissionRequestError,
     type YukicoderStatus,
@@ -40,6 +46,13 @@ import { getShareOjAccessToken } from "@/feature/login/shareoj";
 import { getYukicoderAuth } from "@/feature/login/yukicoder";
 import { findProblemSource } from "@/feature/problem-sources";
 import { readAuth } from "@/lib/auth";
+import { loadContestProblems, readCachedContest } from "@/lib/cache/contest";
+import {
+    problemNameKey,
+    readProblemTitles,
+    rememberProblemTitles,
+    type NameCacheOptions,
+} from "@/lib/cache/names";
 import {
     describeNoProblemUrl,
     noRecordedProblemMessage,
@@ -50,6 +63,7 @@ import {
     type SubmissionRecord,
     type TrackedPlatform,
 } from "@/lib/project/submission-record";
+import { resolveLanguageLabels } from "@/lib/result/names";
 
 /** One submission's judge outcome in the shape shared by list and single output. */
 export interface TrackedSubmission {
@@ -82,6 +96,32 @@ export interface ResolvedSubmissionReference {
 export interface ResultContext {
     metadata?: ProblemMetadata;
     records: readonly SubmissionRecord[];
+}
+
+/** Whether a submission list covers the current contest or only the current problem. */
+export type SubmissionListScope = "contest" | "problem";
+
+/** The latest submissions and the scope they were fetched for. */
+export interface LatestSubmissions {
+    platform: TrackedPlatform;
+    scope: SubmissionListScope;
+    /** The contest ID/slug or problem ID/slug used when no display name is known. */
+    scopeLabel?: string;
+    /** The contest or problem display name shown in the list header. */
+    scopeName?: string;
+    /** Problem titles keyed by {@link problemNameKey}. */
+    problemTitles?: Readonly<Record<string, string>>;
+    /** Language display labels keyed by the raw language value. */
+    languageLabels?: Readonly<Record<string, string>>;
+    submissions: TrackedSubmission[];
+}
+
+/** Options for listing the latest submissions. */
+export interface FetchLatestSubmissionsOptions {
+    /** Restrict the list to the current problem even when it belongs to a contest. */
+    problemOnly?: boolean;
+    /** Overrides the global name/contest cache directory, mainly for tests. */
+    cacheDirectory?: string;
 }
 
 const YUKICODER_ORIGIN = "https://yukicoder.me";
@@ -712,64 +752,342 @@ function shareOjProblemShortId(metadata: ProblemMetadata & { url: string }): str
     return extractShareOjShortId(parseShareOjProblemUrl(metadata.url));
 }
 
+function optionalYukicoderContestId(value: string | undefined): string | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    try {
+        return parseYukicoderContestUrl(value).id;
+    } catch {
+        return undefined;
+    }
+}
+
+function optionalYukicoderProblemLabel(value: string): string | undefined {
+    try {
+        return String(parseYukicoderProblemRoute(value).number);
+    } catch {
+        return undefined;
+    }
+}
+
+function optionalAtCoderContest(
+    value: string | undefined,
+): { id: string; url: string } | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    try {
+        return parseAtCoderContestUrl(value);
+    } catch {
+        return undefined;
+    }
+}
+
+function optionalMofeContest(value: string | undefined): { id: string; url: string } | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    try {
+        return parseMofeContestUrl(value);
+    } catch {
+        return undefined;
+    }
+}
+
+function optionalShareOjContest(
+    value: string | undefined,
+): { id: string; url: string } | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    try {
+        return parseShareOjContestUrl(value);
+    } catch {
+        return undefined;
+    }
+}
+
+function optionalShareOjContestProblemId(value: string): string | undefined {
+    try {
+        return parseShareOjContestProblemUrl(value).contestShortId;
+    } catch {
+        return undefined;
+    }
+}
+
+function cacheOptions(options: FetchLatestSubmissionsOptions): NameCacheOptions {
+    return options.cacheDirectory === undefined ? {} : { cacheDirectory: options.cacheDirectory };
+}
+
+async function tryLoadContestInfo(
+    route: ContestRoute,
+    fetchContest: () => Promise<ContestInfo>,
+    options: FetchLatestSubmissionsOptions,
+): Promise<ContestInfo | undefined> {
+    try {
+        return await loadContestProblems(route, fetchContest, {
+            ...cacheOptions(options),
+            onWarning: () => {},
+        });
+    } catch {
+        return undefined;
+    }
+}
+
+function contestProblemDisplayName(problem: ContestInfo["problems"][number]): string {
+    const title = problem.title.trim();
+    const label = problem.label.trim();
+    if (title === "") {
+        return label;
+    }
+    return label === "" ? title : `${label} - ${title}`;
+}
+
+function titlesFromContest(contest: ContestInfo | undefined): Record<string, string> {
+    const titles: Record<string, string> = {};
+    if (contest === undefined) {
+        return titles;
+    }
+    for (const problem of contest.problems) {
+        const title = contestProblemDisplayName(problem);
+        if (title !== "") {
+            titles[problemNameKey(problem.url)] = title;
+        }
+    }
+    return titles;
+}
+
+function labeledTitleFromContest(contest: ContestInfo | undefined, title: string): string {
+    const trimmed = title.trim();
+    if (trimmed === "" || contest === undefined) {
+        return trimmed;
+    }
+    const match = contest.problems.find((problem) => problem.title.trim() === trimmed);
+    return match === undefined ? trimmed : contestProblemDisplayName(match);
+}
+
+async function resolveProblemTitles(
+    platform: TrackedPlatform,
+    discovered: Readonly<Record<string, string>>,
+    options: FetchLatestSubmissionsOptions,
+): Promise<Record<string, string>> {
+    const cached = await readProblemTitles(platform, cacheOptions(options));
+    const merged: Record<string, string> = { ...cached };
+    const updates: Record<string, string> = {};
+    for (const [url, rawTitle] of Object.entries(discovered)) {
+        const title = rawTitle.trim();
+        if (title === "") {
+            continue;
+        }
+        const key = problemNameKey(url);
+        merged[key] = title;
+        if (cached[key] !== title) {
+            updates[key] = title;
+        }
+    }
+    if (Object.keys(updates).length > 0) {
+        await rememberProblemTitles(platform, updates, cacheOptions(options));
+    }
+    return merged;
+}
+
+function problemTitleFromMap(
+    titles: Readonly<Record<string, string>>,
+    url: string | undefined,
+): string | undefined {
+    if (url === undefined) {
+        return undefined;
+    }
+    const title = titles[problemNameKey(url)];
+    return title === undefined || title === "" ? undefined : title;
+}
+
+function recordedProblemName(
+    metadata: ProblemMetadata & { url: string },
+    titles: Readonly<Record<string, string>>,
+): string | undefined {
+    const cached = problemTitleFromMap(titles, metadata.url);
+    if (cached !== undefined) {
+        return cached;
+    }
+    const recorded = metadata.title?.trim();
+    return recorded === undefined || recorded === "" ? undefined : recorded;
+}
+
+function contestDisplayName(
+    metadata: ProblemMetadata,
+    selectedContestId: string | undefined,
+    recordedContestId: string | undefined,
+    contest: ContestInfo | undefined,
+): string | undefined {
+    if (recordedContestId !== undefined && recordedContestId === selectedContestId) {
+        const recorded = metadata.contestName?.trim();
+        if (recorded !== undefined && recorded !== "") {
+            return recorded;
+        }
+    }
+    const name = contest?.name?.trim();
+    return name === undefined || name === "" ? undefined : name;
+}
+
+function withNames(
+    scopeName: string | undefined,
+    problemTitles: Readonly<Record<string, string>> | undefined,
+    languageLabels: Readonly<Record<string, string>> | undefined,
+): Pick<LatestSubmissions, "scopeName" | "problemTitles" | "languageLabels"> {
+    const normalizedScopeName = scopeName?.trim();
+    return {
+        ...(normalizedScopeName === undefined || normalizedScopeName === ""
+            ? {}
+            : { scopeName: normalizedScopeName }),
+        ...(problemTitles === undefined || Object.keys(problemTitles).length === 0
+            ? {}
+            : { problemTitles }),
+        ...(languageLabels === undefined || Object.keys(languageLabels).length === 0
+            ? {}
+            : { languageLabels }),
+    };
+}
+
 /**
- * List the latest five submissions for the current problem, or for its contest
- * when `contestUrl` is recorded. yukicoder reads the locally recorded entries
- * and enriches them through the official API when possible.
+ * List the latest five submissions for the current contest, or for the current
+ * problem when `problemOnly` is set or the problem is not part of a contest.
+ * yukicoder reads the locally recorded entries and enriches them through the
+ * official API when possible.
  */
-export async function fetchLatestSubmissions(context: ResultContext): Promise<TrackedSubmission[]> {
+export async function fetchLatestSubmissions(
+    context: ResultContext,
+    options: FetchLatestSubmissionsOptions = {},
+): Promise<LatestSubmissions> {
     const { platform, metadata } = resolveListContext(context);
     const limit = 5;
+    const problemOnly = options.problemOnly === true;
 
     switch (platform) {
         case "atcoder": {
             const client = await createLoggedInAtCoderClient();
-            const hasContest = metadata.contestUrl !== undefined;
-            const contestId = hasContest
-                ? parseAtCoderContestUrl(metadata.contestUrl!).id
-                : parseAtCoderTask(metadata.url).contestId;
-            const taskId = hasContest ? undefined : parseAtCoderTask(metadata.url).taskId;
+            const route = parseAtCoderTask(metadata.url);
+            const recordedContest = optionalAtCoderContest(metadata.contestUrl);
+            const contestId = problemOnly
+                ? route.contestId
+                : (recordedContest?.id ?? route.contestId);
+            const taskId = problemOnly ? route.taskId : undefined;
+            const contestUrl =
+                recordedContest?.id === contestId
+                    ? recordedContest.url
+                    : buildAtCoderContestUrl(metadata.url).href;
             const submissions = await client.getMySubmissions(
                 { contestId, ...(taskId === undefined ? {} : { taskId }) },
                 { limit },
             );
-            return submissions.map((submission) =>
-                toAtCoderOutcome(
-                    submission,
-                    hasContest
-                        ? { contestUrl: parseAtCoderContestUrl(metadata.contestUrl!).url }
-                        : undefined,
-                ),
+            const contestRoute: ContestRoute = {
+                platform: "atcoder",
+                id: contestId,
+                url: contestUrl,
+            };
+            const contest = await tryLoadContestInfo(
+                contestRoute,
+                () => client.getContest(contestId),
+                options,
             );
+            const problemTitles = await resolveProblemTitles(
+                platform,
+                titlesFromContest(contest),
+                options,
+            );
+            const languageLabels = await resolveLanguageLabels(
+                platform,
+                submissions.map((submission) => submission.language),
+                cacheOptions(options),
+            );
+            const scopeLabel = problemOnly ? route.taskId : contestId;
+            const scopeName = problemOnly
+                ? recordedProblemName(metadata, problemTitles)
+                : contestDisplayName(metadata, contestId, recordedContest?.id, contest);
+            return {
+                platform,
+                scope: problemOnly ? "problem" : "contest",
+                scopeLabel,
+                ...withNames(scopeName, problemTitles, languageLabels),
+                submissions: submissions.map((submission) =>
+                    toAtCoderOutcome(submission, { contestUrl }),
+                ),
+            };
         }
         case "mofe": {
             const client = new MofeClient();
             const headers = await requireMofeAuthHeaders(client);
-            const hasContest = metadata.contestUrl !== undefined;
-            const route = hasContest
-                ? { contestSlug: parseMofeContestUrl(metadata.contestUrl!).id, taskSlug: undefined }
-                : parseMofeProblemRoute(metadata.url);
-            const submissions = await client.getMySubmissions(route.contestSlug, headers, {
-                ...(route.taskSlug === undefined ? {} : { taskSlug: route.taskSlug }),
+            const route = parseMofeProblemRoute(metadata.url);
+            const recordedContest = optionalMofeContest(metadata.contestUrl);
+            const contestSlug = problemOnly
+                ? route.contestSlug
+                : (recordedContest?.id ?? route.contestSlug);
+            const taskSlug = problemOnly ? route.taskSlug : undefined;
+            const contestUrl =
+                recordedContest?.id === contestSlug
+                    ? recordedContest.url
+                    : buildMofeContestUrl(contestSlug).href;
+            const submissions = await client.getMySubmissions(contestSlug, headers, {
+                ...(taskSlug === undefined ? {} : { taskSlug }),
                 limit,
             });
-            return submissions.map((submission) =>
-                toMofeOutcome(
-                    submission,
-                    hasContest
-                        ? { contestUrl: parseMofeContestUrl(metadata.contestUrl!).url }
-                        : undefined,
-                ),
+            const contestRoute: ContestRoute = {
+                platform: "mofe",
+                id: contestSlug,
+                url: contestUrl,
+            };
+            const contest = await tryLoadContestInfo(
+                contestRoute,
+                () => client.getContest(contestSlug, headers),
+                options,
             );
+            const problemTitles = await resolveProblemTitles(
+                platform,
+                titlesFromContest(contest),
+                options,
+            );
+            const languageLabels = await resolveLanguageLabels(
+                platform,
+                submissions.map((submission) => submission.language),
+                cacheOptions(options),
+            );
+            const scopeLabel = problemOnly ? route.taskSlug : contestSlug;
+            const scopeName = problemOnly
+                ? recordedProblemName(metadata, problemTitles)
+                : contestDisplayName(metadata, contestSlug, recordedContest?.id, contest);
+            return {
+                platform,
+                scope: problemOnly ? "problem" : "contest",
+                scopeLabel,
+                ...withNames(scopeName, problemTitles, languageLabels),
+                submissions: submissions.map((submission) =>
+                    toMofeOutcome(submission, { contestUrl }),
+                ),
+            };
         }
         case "shareoj": {
-            const hasContest = metadata.contestUrl !== undefined;
-            const contestShortId = hasContest
-                ? parseShareOjContestUrl(metadata.contestUrl!).id
-                : undefined;
-            const problemShortId = hasContest ? undefined : shareOjProblemShortId(metadata);
+            const recordedContest = optionalShareOjContest(metadata.contestUrl);
+            const derivedContestId = optionalShareOjContestProblemId(metadata.url);
+            const knownContestId = recordedContest?.id ?? derivedContestId;
+            const contestShortId = problemOnly ? undefined : knownContestId;
+            const problemShortId =
+                contestShortId === undefined ? shareOjProblemShortId(metadata) : undefined;
+            const contestUrl =
+                contestShortId === undefined
+                    ? undefined
+                    : recordedContest?.id === contestShortId
+                      ? recordedContest.url
+                      : buildShareOjContestUrl(contestShortId).href;
+            const titleContestUrl =
+                knownContestId === undefined
+                    ? undefined
+                    : recordedContest?.id === knownContestId
+                      ? recordedContest.url
+                      : buildShareOjContestUrl(knownContestId).href;
+            const client = new ShareOjClient();
             const submissions = await shareOjWithRetry((token) =>
-                new ShareOjClient().getMySubmissions(token, { limit: 50 }),
+                client.getMySubmissions(token, { limit: 50 }),
             );
             const filtered = submissions.filter((submission) => {
                 if (contestShortId !== undefined) {
@@ -794,7 +1112,79 @@ export async function fetchLatestSubmissions(context: ResultContext): Promise<Tr
                     return false;
                 }
             });
-            return filtered.slice(0, limit).map((submission) => toShareOjOutcome(submission));
+            const scoped = filtered.slice(0, limit);
+            let contest: ContestInfo | undefined;
+            if (knownContestId !== undefined && titleContestUrl !== undefined) {
+                const contestRoute: ContestRoute = {
+                    platform: "shareoj",
+                    id: knownContestId,
+                    url: titleContestUrl,
+                };
+                contest = await tryLoadContestInfo(
+                    contestRoute,
+                    () => client.getContest(knownContestId),
+                    options,
+                );
+            }
+            const discovered: Record<string, string> = {
+                ...titlesFromContest(contest),
+            };
+            for (const submission of scoped) {
+                if (
+                    submission.problemUrl !== undefined &&
+                    submission.problemTitle !== undefined &&
+                    submission.problemTitle.trim() !== ""
+                ) {
+                    discovered[submission.problemUrl] = labeledTitleFromContest(
+                        contest,
+                        submission.problemTitle,
+                    );
+                }
+            }
+            const problemTitles = await resolveProblemTitles(platform, discovered, options);
+            const languageLabels = await resolveLanguageLabels(
+                platform,
+                scoped.map((submission) => submission.language),
+                cacheOptions(options),
+            );
+            let scopeName: string | undefined;
+            if (contestShortId !== undefined) {
+                scopeName = contestDisplayName(
+                    metadata,
+                    contestShortId,
+                    recordedContest?.id,
+                    contest,
+                );
+            } else {
+                scopeName = recordedProblemName(metadata, problemTitles);
+                if (scopeName === undefined) {
+                    const titled = scoped.find(
+                        (submission) =>
+                            submission.problemTitle !== undefined &&
+                            submission.problemTitle.trim() !== "",
+                    );
+                    if (titled?.problemTitle !== undefined) {
+                        scopeName = labeledTitleFromContest(contest, titled.problemTitle);
+                    } else if (problemShortId !== undefined) {
+                        const suffix = `/problems/${problemShortId}`;
+                        scopeName = Object.entries(problemTitles).find(([key]) =>
+                            key.endsWith(suffix),
+                        )?.[1];
+                    }
+                }
+            }
+            return {
+                platform,
+                scope: contestShortId === undefined ? "problem" : "contest",
+                scopeLabel: contestShortId ?? problemShortId,
+                ...withNames(scopeName, problemTitles, languageLabels),
+                submissions: scoped.map((submission) =>
+                    toShareOjOutcome(
+                        submission,
+                        contestUrl === undefined ? undefined : { contestUrl },
+                    ),
+                ),
+            };
         }
         case "yukicoder": {
             const normalizedUrl = (value: string): string => {
@@ -804,8 +1194,9 @@ export async function fetchLatestSubmissions(context: ResultContext): Promise<Tr
                     return value.replace(/\/$/u, "");
                 }
             };
+            const contestSource = problemOnly ? undefined : metadata.contestUrl;
             const currentContest =
-                metadata.contestUrl === undefined ? undefined : normalizedUrl(metadata.contestUrl);
+                contestSource === undefined ? undefined : normalizedUrl(contestSource);
             const currentProblem = normalizedUrl(metadata.url);
             const records = context.records
                 .filter((record) => record.platform === "yukicoder")
@@ -822,8 +1213,47 @@ export async function fetchLatestSubmissions(context: ResultContext): Promise<Tr
                     );
                 })
                 .slice(0, limit);
+            const scope = currentContest === undefined ? "problem" : "contest";
+            const contestId =
+                currentContest === undefined
+                    ? undefined
+                    : optionalYukicoderContestId(contestSource);
+            const scopeLabel =
+                currentContest === undefined
+                    ? optionalYukicoderProblemLabel(metadata.url)
+                    : contestId;
+            const cachedTitles = await readProblemTitles(platform, cacheOptions(options));
+            const labelContestSource =
+                contestSource ??
+                metadata.contestUrl ??
+                records.find((record) => record.contestUrl !== undefined)?.contestUrl;
+            const labelContestId = optionalYukicoderContestId(labelContestSource);
+            const cachedContest =
+                labelContestId === undefined
+                    ? undefined
+                    : await readCachedContest(
+                          { platform: "yukicoder", id: labelContestId },
+                          cacheOptions(options),
+                      );
+            const contestTitles = titlesFromContest(cachedContest);
+            let scopeName: string | undefined;
+            if (scope === "contest" && contestId !== undefined) {
+                scopeName = contestDisplayName(metadata, contestId, contestId, cachedContest);
+            }
             if (records.length === 0) {
-                return [];
+                if (scope === "problem") {
+                    scopeName = recordedProblemName(metadata, {
+                        ...cachedTitles,
+                        ...contestTitles,
+                    });
+                }
+                return {
+                    platform,
+                    scope,
+                    scopeLabel,
+                    ...withNames(scopeName, undefined, undefined),
+                    submissions: [],
+                };
             }
             const { apiKey, client, statuses } = await createYukicoderResultClient();
             const loadedStatuses = apiKey === undefined ? undefined : await statuses;
@@ -868,7 +1298,59 @@ export async function fetchLatestSubmissions(context: ResultContext): Promise<Tr
                     results.push(fallback);
                 }
             }
-            return results;
+            const titleUrls = new Set<string>();
+            for (const outcome of results) {
+                if (outcome.problemUrl !== undefined) {
+                    titleUrls.add(outcome.problemUrl);
+                }
+            }
+            if (scope === "problem") {
+                titleUrls.add(metadata.url);
+            }
+            const discovered: Record<string, string> = { ...contestTitles };
+            if (apiKey !== undefined) {
+                const missing = [...titleUrls].filter(
+                    (url) =>
+                        problemTitleFromMap(cachedTitles, url) === undefined &&
+                        problemTitleFromMap(contestTitles, url) === undefined,
+                );
+                const fetched = await Promise.all(
+                    missing.map(async (url) => {
+                        try {
+                            const summary = await client.getProblemSummary(url);
+                            return summary.title === undefined
+                                ? undefined
+                                : ([url, summary.title] as const);
+                        } catch {
+                            return undefined;
+                        }
+                    }),
+                );
+                for (const entry of fetched) {
+                    if (entry !== undefined) {
+                        discovered[entry[0]] = entry[1];
+                    }
+                }
+            }
+            const problemTitles = await resolveProblemTitles(platform, discovered, options);
+            const languageLabels = await resolveLanguageLabels(
+                platform,
+                results.map((outcome) => outcome.submission.language),
+                {
+                    ...cacheOptions(options),
+                    allowNetwork: apiKey !== undefined,
+                },
+            );
+            if (scope === "problem") {
+                scopeName = recordedProblemName(metadata, problemTitles);
+            }
+            return {
+                platform,
+                scope,
+                scopeLabel,
+                ...withNames(scopeName, problemTitles, languageLabels),
+                submissions: results,
+            };
         }
     }
 }

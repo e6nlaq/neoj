@@ -325,8 +325,19 @@ function parseJsonWithSchema<TSchema extends v.GenericSchema>(
 const problemNumberSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 const problemSummarySchema = v.object({
     No: problemNumberSchema,
+    Title: v.optional(v.nullable(v.string())),
     ContestId: v.optional(v.nullable(problemNumberSchema)),
 });
+
+/** A problem's public API summary, without reading the problem page. */
+export interface YukicoderProblemSummary {
+    /** The problem number. */
+    number: number;
+    /** The problem title, when the API reports one. */
+    title?: string;
+    /** The contest that owns the problem, when reported. */
+    contestId?: number;
+}
 
 /** The kind and number parsed from a yukicoder problem URL. */
 export interface YukicoderProblemRoute {
@@ -592,6 +603,18 @@ export class YukicoderClient {
         }
 
         return parseYukicoderContestPage(await response.text(), contestId);
+    }
+
+    /** Fetch a problem's public API summary without reading its page. */
+    async getProblemSummary(url: string): Promise<YukicoderProblemSummary> {
+        const route = parseYukicoderProblemRoute(url);
+        const summary = await fetchProblemSummary(route);
+        const title = summary.Title?.trim() ?? "";
+        return {
+            number: summary.No,
+            ...(title === "" ? {} : { title }),
+            ...(summary.ContestId == null ? {} : { contestId: summary.ContestId }),
+        };
     }
 
     /** Fetch a problem page and parse its samples. */

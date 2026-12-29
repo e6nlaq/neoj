@@ -259,6 +259,7 @@ const contest = await client.getContest(contestId);
 | ---------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------ |
 | `getContest(contestId)`                              | `Promise<ContestInfo>`                    | コンテストページの問題テーブルを取得。                 |
 | `getProblem(url)`                                    | `Promise<YukicoderProblem>`               | 問題ページを取得してサンプルをパース。                 |
+| `getProblemSummary(url)`                             | `Promise<YukicoderProblemSummary>`        | 公開 API から問題番号・タイトル・コンテストを取得。    |
 | `requestDeviceCode(clientName)`                      | `Promise<YukicoderDeviceCode>`            | デバイス認可フローを開始。                             |
 | `pollDeviceToken(deviceCode, options?)`              | `Promise<YukicoderDeviceToken>`           | ユーザーが承認するかコードが失効するまでポーリング。   |
 | `getLanguages()`                                     | `Promise<YukicoderLanguage[]>`            | 提出フォームで使われる公開言語一覧を取得。             |
@@ -281,7 +282,7 @@ const result = await client.submit(problemUrl, token.accessToken, "1", source);
 
 `pollDeviceToken()` は `authorization_pending` と `slow_down`（間隔を 5 秒加算）に従い、`access_denied`、`expired_token`、`invalid_grant`、`unsupported_grant_type` を具体的なメッセージで報告します。テスト時に実待機を避けるため `options.sleep` と `options.now` を渡せます。
 
-`getProblem()` は `/problems/no/<number>` と `/problems/<id>` の両方を受け付けます。提出 API には問題番号が必要なため、`submit()` は ID 形式の場合に先に `/v1/problems/<id>` で解決します。
+`getProblem()` は `/problems/no/<number>` と `/problems/<id>` の両方を受け付けます。提出 API には問題番号が必要なため、`submit()` は ID 形式の場合に先に `/v1/problems/<id>` で解決します。`getProblemSummary()` は問題ページを取得せず、同じ `/v1/problems/...` エンドポイントから概要だけを読み取ります。
 
 デバイスフローのトークンは提出専用です。アカウントの API キーはより広い権限を持つためパスワード同様に扱ってください。パッケージはどちらも `credential` 引数として受け付け、保存は行いません。
 

@@ -1,10 +1,13 @@
 import { Command, InvalidArgumentError } from "@commander-js/extra-typings";
 import { consola } from "consola";
 
+import { problemNameKey } from "@/lib/cache/names";
+import { displayWidth } from "@/lib/judge/judge";
 import { loadConfig, type Config } from "@/lib/project/config";
 import { readProblemMetadata } from "@/lib/project/problem-metadata";
 import { requireInitializedProject } from "@/lib/project/project";
 import { readSubmissionRecords } from "@/lib/project/submission-record";
+import { resolveLanguageLabels } from "@/lib/result/names";
 import {
     fetchLatestSubmissions,
     fetchTrackedSubmission,
@@ -12,8 +15,11 @@ import {
     isSubmissionPending,
     resolveSubmissionReference,
     trackedPlatformNames,
+    type LatestSubmissions,
     type TrackedSubmission,
 } from "@/lib/result/track";
+import { createAnsiStyles, supportsColor, type AnsiStyles } from "@/lib/util/ansi";
+import { maxValue } from "@/lib/util/numbers";
 import { createOscProgress, type OscSetting } from "@/lib/util/osc";
 import type { ProgressStream } from "@/lib/util/progress";
 
@@ -43,68 +49,233 @@ export function outcomeToJson(outcome: TrackedSubmission): Record<string, unknow
     };
 }
 
+function dashText(value: string | number | undefined): string {
+    return value === undefined || value === "" ? "-" : String(value);
+}
+
+function padTwoDigits(value: number): string {
+    return String(value).padStart(2, "0");
+}
+
+function formatSubmittedAt(value: string | undefined): string {
+    if (value === undefined || value === "") {
+        return "-";
+    }
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+        return value;
+    }
+    return `${date.getFullYear()}-${padTwoDigits(date.getMonth() + 1)}-${padTwoDigits(date.getDate())} ${padTwoDigits(date.getHours())}:${padTwoDigits(date.getMinutes())}:${padTwoDigits(date.getSeconds())}`;
+}
+
+function padEndDisplay(text: string, width: number): string {
+    return `${text}${" ".repeat(Math.max(0, width - displayWidth(text)))}`;
+}
+
+function styleVerdict(outcome: TrackedSubmission, styles: AnsiStyles): string {
+    const verdict = dashText(outcome.submission.verdict);
+    if (verdict === "-") {
+        return styles.dim(verdict);
+    }
+    if (outcome.pending) {
+        return styles.yellow(verdict);
+    }
+    return isAcceptedVerdict(verdict) ? styles.green(verdict) : styles.red(verdict);
+}
+
 /** Human-readable representation of one submission outcome. */
-export function formatOutcome(outcome: TrackedSubmission): string {
+export function formatOutcome(
+    outcome: TrackedSubmission,
+    options: { styles?: AnsiStyles; languageLabel?: string } = {},
+): string {
+    const styles = options.styles ?? createAnsiStyles(false);
     const { submission } = outcome;
-    const dash = (value: string | number | undefined): string =>
-        value === undefined || value === "" ? "-" : String(value);
-    return [
-        `Platform: ${trackedPlatformNames[outcome.platform]}`,
-        `ID: ${submission.id}`,
-        `URL: ${submission.url}`,
-        `Verdict: ${dash(submission.verdict)}`,
-        `Language: ${dash(submission.language)}`,
-        `Submitted: ${dash(submission.submittedAt)}`,
-        `Time: ${submission.timeMs === undefined ? "-" : `${submission.timeMs} ms`}`,
-        `Memory: ${submission.memoryKb === undefined ? "-" : `${submission.memoryKb} KB`}`,
-        `Problem: ${dash(outcome.problemUrl)}`,
-        `Contest: ${dash(outcome.contestUrl)}`,
-    ].join("\n");
+    const rows: Array<{ label: string; value: string; style?: (text: string) => string }> = [
+        { label: "Platform", value: trackedPlatformNames[outcome.platform] },
+        { label: "ID", value: submission.id },
+        { label: "URL", value: submission.url, style: (text) => styles.cyan(text) },
+        {
+            label: "Verdict",
+            value: dashText(submission.verdict),
+            style: () => styleVerdict(outcome, styles),
+        },
+        { label: "Language", value: dashText(options.languageLabel ?? submission.language) },
+        {
+            label: "Submitted",
+            value: formatSubmittedAt(submission.submittedAt),
+            style: (text) => styles.dim(text),
+        },
+        {
+            label: "Time",
+            value: submission.timeMs === undefined ? "-" : `${submission.timeMs} ms`,
+        },
+        {
+            label: "Memory",
+            value: submission.memoryKb === undefined ? "-" : `${submission.memoryKb} KB`,
+        },
+        {
+            label: "Problem",
+            value: dashText(outcome.problemUrl),
+            style: (text) => (text === "-" ? styles.dim(text) : styles.cyan(text)),
+        },
+        {
+            label: "Contest",
+            value: dashText(outcome.contestUrl),
+            style: (text) => (text === "-" ? styles.dim(text) : styles.cyan(text)),
+        },
+    ];
+    const labelWidth = maxValue(
+        rows.map((row) => displayWidth(row.label)),
+        0,
+    );
+    const bar = styles.dim("│");
+    return rows
+        .map((row) => {
+            const label = styles.bold(padEndDisplay(row.label, labelWidth));
+            const value = row.style === undefined ? row.value : row.style(row.value);
+            return `${label} ${bar} ${value}`;
+        })
+        .join("\n");
+}
+
+function problemFallbackLabel(outcome: TrackedSubmission): string {
+    const problemUrl = outcome.problemUrl;
+    if (problemUrl === undefined || problemUrl === "") {
+        return "-";
+    }
+    try {
+        const url = new URL(problemUrl);
+        if (outcome.platform === "yukicoder") {
+            const match = /^\/problems\/(?:no\/)?(\d+)\/?$/u.exec(url.pathname);
+            if (match?.[1] !== undefined) {
+                return `No. ${match[1]}`;
+            }
+        }
+        const segments = url.pathname.split("/").filter((segment) => segment.length > 0);
+        const last = segments.at(-1);
+        if (last !== undefined) {
+            try {
+                return decodeURIComponent(last);
+            } catch {
+                return last;
+            }
+        }
+    } catch {
+        // Fall through to the raw URL.
+    }
+    return problemUrl;
+}
+
+function problemCell(outcome: TrackedSubmission, titles: Readonly<Record<string, string>>): string {
+    const url = outcome.problemUrl;
+    if (url !== undefined && url !== "") {
+        const title = titles[problemNameKey(url)];
+        if (title !== undefined && title !== "") {
+            return title;
+        }
+    }
+    return problemFallbackLabel(outcome);
+}
+
+function languageCell(
+    outcome: TrackedSubmission,
+    labels: Readonly<Record<string, string>> | undefined,
+): string {
+    const raw = outcome.submission.language;
+    if (raw === undefined || raw === "") {
+        return "-";
+    }
+    return labels?.[raw] ?? raw;
 }
 
 /** Aligned table of the latest submissions for the current problem or contest. */
-export function formatOutcomeList(outcomes: readonly TrackedSubmission[]): string {
-    if (outcomes.length === 0) {
-        return "No submissions found.";
+export function formatOutcomeList(
+    result: LatestSubmissions,
+    options: { styles?: AnsiStyles } = {},
+): string {
+    const styles = options.styles ?? createAnsiStyles(false);
+    const scopeTitle = result.scope === "contest" ? "Contest submissions" : "Problem submissions";
+    const scopeName =
+        result.scopeName !== undefined && result.scopeName !== ""
+            ? result.scopeName
+            : result.scopeLabel;
+    const scopeSuffix = scopeName === undefined || scopeName === "" ? "" : ` (${scopeName})`;
+    const title = styles.bold(
+        `${trackedPlatformNames[result.platform]} · ${scopeTitle}${scopeSuffix}`,
+    );
+
+    if (result.submissions.length === 0) {
+        return `${title}\nNo submissions found.`;
     }
-    const dash = (value: string | undefined): string =>
-        value === undefined || value === "" ? "-" : value;
-    const rows = outcomes.map((outcome) => ({
-        id: dash(outcome.submission.id),
-        verdict: dash(outcome.submission.verdict),
-        language: dash(outcome.submission.language),
-        submittedAt: dash(outcome.submission.submittedAt),
-        url: dash(outcome.submission.url),
+
+    const problemTitles = result.problemTitles ?? {};
+    const contestScope = result.scope === "contest";
+    const rows = result.submissions.map((outcome) => ({
+        id: dashText(outcome.submission.id),
+        problem: contestScope ? problemCell(outcome, problemTitles) : "",
+        verdict: dashText(outcome.submission.verdict),
+        language: languageCell(outcome, result.languageLabels),
+        submittedAt: formatSubmittedAt(outcome.submission.submittedAt),
+        url: dashText(outcome.submission.url),
+        outcome,
     }));
-    const headers = {
-        id: "ID",
-        verdict: "VERDICT",
-        language: "LANGUAGE",
-        submittedAt: "SUBMITTED",
-        url: "URL",
-    };
-    const widths = {
-        id: Math.max(headers.id.length, ...rows.map((row) => row.id.length)),
-        verdict: Math.max(headers.verdict.length, ...rows.map((row) => row.verdict.length)),
-        language: Math.max(headers.language.length, ...rows.map((row) => row.language.length)),
-        submittedAt: Math.max(
-            headers.submittedAt.length,
-            ...rows.map((row) => row.submittedAt.length),
+    const columns: Array<{
+        key: "id" | "problem" | "verdict" | "language" | "submittedAt" | "url";
+        header: string;
+    }> = [
+        ...(contestScope
+            ? [{ key: "problem" as const, header: "PROBLEM" }]
+            : [{ key: "id" as const, header: "ID" }]),
+        { key: "verdict", header: "VERDICT" },
+        { key: "language", header: "LANGUAGE" },
+        { key: "submittedAt", header: "SUBMITTED" },
+        { key: "url", header: "URL" },
+    ];
+    const widths = columns.map((column) =>
+        maxValue(
+            rows.map((row) => displayWidth(row[column.key])),
+            displayWidth(column.header),
         ),
-    };
-    const formatRow = (row: typeof headers): string =>
-        `${row.id.padEnd(widths.id)}  ${row.verdict.padEnd(widths.verdict)}  ${row.language.padEnd(widths.language)}  ${row.submittedAt.padEnd(widths.submittedAt)}  ${row.url}`;
-    return [formatRow(headers), ...rows.map((row) => formatRow(row))].join("\n");
+    );
+    const bar = ` ${styles.dim("│")} `;
+    const headerLine = columns
+        .map((column, index) => styles.bold(padEndDisplay(column.header, widths[index] ?? 0)))
+        .join(bar);
+    const separator = styles.dim(widths.map((width) => "─".repeat(width)).join("─┼─"));
+    const rowLines = rows.map((row) => {
+        const cells: string[] = [];
+        let widthIndex = 0;
+        if (contestScope) {
+            cells.push(padEndDisplay(row.problem, widths[widthIndex++] ?? 0));
+        } else {
+            cells.push(padEndDisplay(row.id, widths[widthIndex++] ?? 0));
+        }
+        const verdict = styleVerdict(row.outcome, styles);
+        cells.push(
+            `${verdict}${" ".repeat(Math.max(0, (widths[widthIndex++] ?? 0) - displayWidth(row.verdict)))}`,
+        );
+        cells.push(padEndDisplay(row.language, widths[widthIndex++] ?? 0));
+        cells.push(styles.dim(padEndDisplay(row.submittedAt, widths[widthIndex++] ?? 0)));
+        cells.push(styles.cyan(row.url));
+        return cells.join(bar);
+    });
+
+    return [title, headerLine, separator, ...rowLines].join("\n");
 }
 
 /** Write a single outcome as JSON or human-readable text. */
 export function writeOutcome(
     outcome: TrackedSubmission,
-    options: { json: boolean; stdout: ProgressStream },
+    options: { json: boolean; stdout: ProgressStream; languageLabel?: string },
 ): void {
     const text = options.json
         ? JSON.stringify(outcomeToJson(outcome), null, 2)
-        : formatOutcome(outcome);
+        : formatOutcome(outcome, {
+              styles: createAnsiStyles(supportsColor(options.stdout)),
+              ...(options.languageLabel === undefined
+                  ? {}
+                  : { languageLabel: options.languageLabel }),
+          });
     options.stdout.write(`${text}\n`);
 }
 
@@ -124,6 +295,8 @@ export interface WatchSubmissionOptions {
     signal?: AbortSignal;
     /** Register a process SIGINT handler; defaults to true. */
     handleSignals?: boolean;
+    /** Overrides the global name cache location, mainly for tests. */
+    cacheDirectory?: string;
 }
 
 export interface WatchSubmissionResult {
@@ -240,7 +413,22 @@ export async function watchSubmission(
             }
             if (!isSubmissionPending(outcome)) {
                 osc.clear();
-                writeOutcome(outcome, { json: options.json === true, stdout });
+                let languageLabel: string | undefined;
+                if (options.json !== true && outcome.submission.language !== undefined) {
+                    const labels = await resolveLanguageLabels(
+                        outcome.platform,
+                        [outcome.submission.language],
+                        options.cacheDirectory === undefined
+                            ? {}
+                            : { cacheDirectory: options.cacheDirectory },
+                    );
+                    languageLabel = labels[outcome.submission.language];
+                }
+                writeOutcome(outcome, {
+                    json: options.json === true,
+                    stdout,
+                    ...(languageLabel === undefined ? {} : { languageLabel }),
+                });
                 return {
                     exitCode: isAcceptedVerdict(outcome.submission.verdict) ? 0 : 2,
                     outcome,
@@ -293,11 +481,14 @@ export interface RunResultOptions {
     timeoutSeconds?: number;
     json?: boolean;
     progress?: boolean;
+    problemOnly?: boolean;
     stdout?: ProgressStream;
     stderr?: ProgressStream;
     signal?: AbortSignal;
     sleep?: (milliseconds: number) => Promise<void>;
     now?: () => number;
+    /** Overrides the global name cache location, mainly for tests. */
+    cacheDirectory?: string;
 }
 
 export interface RunResultOutcome {
@@ -322,11 +513,21 @@ export async function runResult(options: RunResultOptions): Promise<RunResultOut
     if (options.argument === undefined) {
         const metadata = await readProblemMetadata(options.projectRoot);
         const records = await readSubmissionRecords(options.projectRoot);
-        const outcomes = await fetchLatestSubmissions({ metadata, records });
+        const latest = await fetchLatestSubmissions(
+            { metadata, records },
+            {
+                problemOnly: options.problemOnly === true,
+                ...(options.cacheDirectory === undefined
+                    ? {}
+                    : { cacheDirectory: options.cacheDirectory }),
+            },
+        );
         if (options.json === true) {
-            stdout.write(`${JSON.stringify(outcomes.map(outcomeToJson), null, 2)}\n`);
+            stdout.write(`${JSON.stringify(latest.submissions.map(outcomeToJson), null, 2)}\n`);
         } else {
-            stdout.write(`${formatOutcomeList(outcomes)}\n`);
+            stdout.write(
+                `${formatOutcomeList(latest, { styles: createAnsiStyles(supportsColor(stdout)) })}\n`,
+            );
         }
         return { exitCode: 0 };
     }
@@ -348,12 +549,28 @@ export async function runResult(options: RunResultOptions): Promise<RunResultOut
             now: options.now,
             signal: options.signal,
             handleSignals: options.signal === undefined,
+            ...(options.cacheDirectory === undefined
+                ? {}
+                : { cacheDirectory: options.cacheDirectory }),
         });
         return { exitCode: watched.exitCode, interrupted: watched.interrupted };
     }
 
     const outcome = await fetchTrackedSubmission(reference);
-    writeOutcome(outcome, { json: options.json === true, stdout });
+    let languageLabel: string | undefined;
+    if (options.json !== true && outcome.submission.language !== undefined) {
+        const labels = await resolveLanguageLabels(
+            outcome.platform,
+            [outcome.submission.language],
+            options.cacheDirectory === undefined ? {} : { cacheDirectory: options.cacheDirectory },
+        );
+        languageLabel = labels[outcome.submission.language];
+    }
+    writeOutcome(outcome, {
+        json: options.json === true,
+        stdout,
+        ...(languageLabel === undefined ? {} : { languageLabel }),
+    });
     return { exitCode: 0 };
 }
 
@@ -365,6 +582,7 @@ export function createResultCommand(): Command<[string | undefined]> {
         .option("--watch", "Wait until the submission verdict settles")
         .option("--timeout <seconds>", "Seconds to wait with --watch", parsePositiveSeconds)
         .option("--json", "Print machine-readable JSON")
+        .option("--problem", "List only the current problem's submissions instead of the contest")
         .option("--progress", "Show progress status and emit OSC 9;4 progress reports")
         .option("--no-progress", "Do not show progress status or emit OSC 9;4 reports")
         .action(async (argument, options) => {
@@ -385,6 +603,7 @@ export function createResultCommand(): Command<[string | undefined]> {
                         timeoutSeconds: options.timeout,
                         json: options.json,
                         progress: options.progress,
+                        problemOnly: options.problem,
                         stdout: process.stdout,
                         stderr: process.stderr,
                         signal: options.watch === true ? controller.signal : undefined,

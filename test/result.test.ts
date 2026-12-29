@@ -11,15 +11,18 @@ import {
     watchSubmission,
 } from "@/feature/result";
 import { saveAuth, setAuthStoreForTesting } from "@/lib/auth";
+import { rememberLanguageNames, rememberProblemTitles } from "@/lib/cache/names";
 import type { Config } from "@/lib/project/config";
 import { saveSubmissionRecord } from "@/lib/project/submission-record";
 import type { TrackedSubmission } from "@/lib/result/track";
+import { createAnsiStyles } from "@/lib/util/ansi";
 
 import { installMemoryAuthStore } from "./helpers/mock-auth-store";
 
 const originalFetch = globalThis.fetch;
 type FetchHandler = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
 let testRoot: string | undefined;
+let cacheRoot: string | undefined;
 
 function setFetch(handler: FetchHandler): void {
     globalThis.fetch = Object.assign(handler, { preconnect: originalFetch.preconnect });
@@ -74,8 +77,9 @@ const pending: TrackedSubmission = {
     pending: true,
 };
 
-beforeEach(() => {
+beforeEach(async () => {
     installMemoryAuthStore();
+    cacheRoot = await mkdtemp(join(tmpdir(), "neoj-result-cache-"));
 });
 
 afterEach(async () => {
@@ -84,6 +88,10 @@ afterEach(async () => {
     if (testRoot !== undefined) {
         await rm(testRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
         testRoot = undefined;
+    }
+    if (cacheRoot !== undefined) {
+        await rm(cacheRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+        cacheRoot = undefined;
     }
 });
 
@@ -119,26 +127,212 @@ describe("result output formatting", () => {
         });
     });
 
-    it("formats one outcome and lists with dashes for missing values", () => {
+    it("formats one outcome with vertical bars and dashes for missing values", () => {
         const text = formatOutcome(pending);
-        expect(text).toContain("Platform: yukicoder");
-        expect(text).toContain("Verdict: WJ");
-        expect(text).toContain("Language: -");
-        expect(text).toContain("Time: -");
-        expect(text).toContain("Problem: -");
+        expect(text).toMatch(/^Platform\s+│ yukicoder$/mu);
+        expect(text).toMatch(/^Verdict\s+│ WJ$/mu);
+        expect(text).toMatch(/^Language\s+│ -$/mu);
+        expect(text).toMatch(/^Time\s+│ -$/mu);
+        expect(text).toMatch(/^Problem\s+│ -$/mu);
+        expect(text).toMatch(/^Submitted\s+│ -$/mu);
+        expect(text).not.toContain("\u001B");
+    });
 
-        expect(formatOutcomeList([])).toBe("No submissions found.");
-        const list = formatOutcomeList([accepted, pending]);
-        const lines = list.split("\n");
-        expect(lines[0]).toContain("ID");
-        expect(lines[0]).toContain("VERDICT");
-        expect(lines[0]).toContain("LANGUAGE");
-        expect(lines[0]).toContain("SUBMITTED");
-        expect(lines[0]).toContain("URL");
-        expect(lines[1]).toContain("123");
-        expect(lines[1]).toContain("AC");
-        expect(lines[2]).toContain("266299");
-        expect(lines[2]).toContain("WJ");
+    it("formats submission times in the local time zone for human output", () => {
+        const local = new Date(accepted.submission.submittedAt!);
+        const pad = (value: number) => String(value).padStart(2, "0");
+        const expected = `${local.getFullYear()}-${pad(local.getMonth() + 1)}-${pad(local.getDate())} ${pad(local.getHours())}:${pad(local.getMinutes())}:${pad(local.getSeconds())}`;
+
+        expect(formatOutcome(accepted)).toMatch(new RegExp(`^Submitted\\s+│ ${expected}$`, "mu"));
+        const list = formatOutcomeList({
+            platform: "atcoder",
+            scope: "problem",
+            scopeLabel: "abc001_1",
+            submissions: [accepted],
+        });
+        expect(list.split("\n")[3]).toContain(expected);
+        expect(outcomeToJson(accepted).submission).toMatchObject({
+            submittedAt: "2024-01-02T03:04:05Z",
+        });
+    });
+
+    it("formats an empty list with a scope header", () => {
+        expect(
+            formatOutcomeList({
+                platform: "atcoder",
+                scope: "contest",
+                scopeLabel: "abc490",
+                submissions: [],
+            }),
+        ).toBe("AtCoder · Contest submissions (abc490)\nNo submissions found.");
+        expect(
+            formatOutcomeList({
+                platform: "yukicoder",
+                scope: "problem",
+                scopeLabel: "480",
+                submissions: [],
+            }),
+        ).toBe("yukicoder · Problem submissions (480)\nNo submissions found.");
+    });
+
+    it("prefers the display name in the list header", () => {
+        expect(
+            formatOutcomeList({
+                platform: "atcoder",
+                scope: "contest",
+                scopeLabel: "abc490",
+                scopeName: "AtCoder Beginner Contest 490",
+                submissions: [],
+            }),
+        ).toBe(
+            "AtCoder · Contest submissions (AtCoder Beginner Contest 490)\nNo submissions found.",
+        );
+        expect(
+            formatOutcomeList({
+                platform: "yukicoder",
+                scope: "problem",
+                scopeLabel: "480",
+                scopeName: "No.480 合計",
+                submissions: [],
+            }),
+        ).toBe("yukicoder · Problem submissions (No.480 合計)\nNo submissions found.");
+    });
+
+    it("formats the contest list with problem names instead of IDs", () => {
+        const result = {
+            platform: "atcoder" as const,
+            scope: "contest" as const,
+            scopeLabel: "abc001",
+            scopeName: "AtCoder Beginner Contest 001",
+            problemTitles: {
+                "https://atcoder.jp/contests/abc001/tasks/abc001_1": "A - Sample Problem",
+            },
+            languageLabels: { "C++ (GCC 12)": "C++ (GCC 12.2.0)" },
+            submissions: [accepted, pending],
+        };
+        const plain = formatOutcomeList(result);
+        const lines = plain.split("\n");
+        expect(lines[0]).toBe("AtCoder · Contest submissions (AtCoder Beginner Contest 001)");
+        expect(lines[1]).toContain("PROBLEM");
+        expect(lines[1]).not.toContain("ID");
+        expect(lines[1]).toContain("VERDICT");
+        expect(lines[1]).toContain("LANGUAGE");
+        expect(lines[1]).toContain("SUBMITTED");
+        expect(lines[1]).toContain("URL");
+        expect(lines[1]).toContain("│");
+        expect(lines[2]).toContain("─┼─");
+        expect(lines[3]).toContain("A - Sample Problem");
+        expect(lines[3]).toContain("C++ (GCC 12.2.0)");
+        expect(lines[3]).toContain("AC");
+        expect(lines[3]).toContain("│");
+        expect(lines[4]).toContain("WJ");
+        expect(lines[4]).toContain("-");
+        expect(plain).not.toContain("\u001B");
+
+        const colored = formatOutcomeList(result, { styles: createAnsiStyles(true) });
+        expect(colored).toContain("\u001B[32mAC\u001B[0m");
+        expect(colored).toContain("\u001B[33mWJ\u001B[0m");
+        expect(colored).toContain(
+            "\u001B[1mAtCoder · Contest submissions (AtCoder Beginner Contest 001)\u001B[0m",
+        );
+        expect(colored).toContain("│");
+    });
+
+    it("falls back to problem identifiers when a contest title is unavailable", () => {
+        const atCoder = formatOutcomeList({
+            platform: "atcoder",
+            scope: "contest",
+            scopeLabel: "abc001",
+            submissions: [accepted],
+        });
+        expect(atCoder.split("\n")[3]).toContain("abc001_1");
+
+        const mofe = formatOutcomeList({
+            platform: "mofe",
+            scope: "contest",
+            scopeLabel: "abc123",
+            submissions: [
+                {
+                    platform: "mofe",
+                    problemUrl: "https://mofecoder.com/contests/abc123/tasks/task_a",
+                    submission: {
+                        id: "1",
+                        url: "https://mofecoder.com/contests/abc123/submissions/1",
+                        verdict: "AC",
+                    },
+                    pending: false,
+                },
+            ],
+        });
+        expect(mofe.split("\n")[3]).toContain("task_a");
+
+        const shareOj = formatOutcomeList({
+            platform: "shareoj",
+            scope: "contest",
+            scopeLabel: "6hxOlRWKFEHO8PdlMXxVPN",
+            submissions: [
+                {
+                    platform: "shareoj",
+                    problemUrl: "https://www.share-oj.net/problems/04N9rxR9eGNCjAvBNfjU8Z",
+                    submission: {
+                        id: "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
+                        url: "https://www.share-oj.net/my/submissions/04N9rxR9eGNCjAvBNfjU8Z",
+                        verdict: "AC",
+                    },
+                    pending: false,
+                },
+            ],
+        });
+        expect(shareOj.split("\n")[3]).toContain("04N9rxR9eGNCjAvBNfjU8Z");
+
+        const yukicoder = formatOutcomeList({
+            platform: "yukicoder",
+            scope: "contest",
+            scopeLabel: "999",
+            submissions: [
+                {
+                    platform: "yukicoder",
+                    problemUrl: "https://yukicoder.me/problems/no/480",
+                    submission: {
+                        id: "7",
+                        url: "https://yukicoder.me/submissions/7",
+                        verdict: "AC",
+                    },
+                    pending: false,
+                },
+            ],
+        });
+        expect(yukicoder.split("\n")[3]).toContain("No. 480");
+    });
+
+    it("keeps the ID column for problem-scoped lists", () => {
+        const problemResult = {
+            platform: "atcoder" as const,
+            scope: "problem" as const,
+            scopeLabel: "abc001_1",
+            scopeName: "A - Sample Problem",
+            problemTitles: {
+                "https://atcoder.jp/contests/abc001/tasks/abc001_1": "A - Sample Problem",
+            },
+            languageLabels: { "C++ (GCC 12)": "C++ (GCC 12.2.0)" },
+            submissions: [accepted],
+        };
+        const lines = formatOutcomeList(problemResult).split("\n");
+        expect(lines[0]).toBe("AtCoder · Problem submissions (A - Sample Problem)");
+        expect(lines[1]).toContain("ID");
+        expect(lines[1]).not.toContain("PROBLEM");
+        expect(lines[3]).toContain("123");
+        expect(lines[3]).toContain("C++ (GCC 12.2.0)");
+    });
+
+    it("colors single outcomes only when styles are enabled", () => {
+        const colored = formatOutcome(accepted, { styles: createAnsiStyles(true) });
+        expect(colored).toContain("\u001B[32mAC\u001B[0m");
+        expect(colored).toContain("\u001B[36mhttps://atcoder.jp/contests/abc001\u001B[0m");
+        expect(formatOutcome(accepted)).not.toContain("\u001B");
+
+        const translated = formatOutcome(accepted, { languageLabel: "C++ (GCC 12.2.0)" });
+        expect(translated).toMatch(/^Language\s+│ C\+\+ \(GCC 12\.2\.0\)$/mu);
     });
 });
 
@@ -151,6 +345,7 @@ describe("watchSubmission", () => {
         let calls = 0;
 
         const result = await watchSubmission({
+            cacheDirectory: cacheRoot,
             fetch: async () => outcomes[calls++]!,
             stdout: stdout.stream,
             stderr: stderr.stream,
@@ -176,6 +371,7 @@ describe("watchSubmission", () => {
             submission: { ...accepted.submission, verdict: "WA" },
         };
         const result = await watchSubmission({
+            cacheDirectory: cacheRoot,
             fetch: async () => wrong,
             stdout: stdout.stream,
             stderr: stderr.stream,
@@ -184,12 +380,13 @@ describe("watchSubmission", () => {
         expect(result.exitCode).toBe(2);
         expect(result.outcome).toBe(wrong);
         expect(stderr.text()).toBe("");
-        expect(stdout.text()).toContain("Verdict: WA");
+        expect(stdout.text()).toMatch(/^Verdict\s+│ WA$/mu);
     });
 
     it("prints JSON once when settled in JSON mode", async () => {
         const stdout = createCapture();
         const result = await watchSubmission({
+            cacheDirectory: cacheRoot,
             fetch: async () => accepted,
             json: true,
             stdout: stdout.stream,
@@ -199,13 +396,14 @@ describe("watchSubmission", () => {
         expect(result.exitCode).toBe(0);
         expect(JSON.parse(stdout.text())).toEqual(outcomeToJson(accepted));
         expect(stdout.text().match(/"platform"/gu)).toHaveLength(1);
-        expect(stdout.text()).not.toContain("Platform:");
+        expect(stdout.text()).not.toContain("Platform");
     });
 
     it("backs off to at most ten seconds and stops at the timeout", async () => {
         const delays: number[] = [];
         let clock = 0;
         const result = watchSubmission({
+            cacheDirectory: cacheRoot,
             fetch: async () => pending,
             timeoutSeconds: 16,
             sleep: async (milliseconds) => {
@@ -230,6 +428,7 @@ describe("watchSubmission", () => {
         const delays: number[] = [];
         let calls = 0;
         const result = await watchSubmission({
+            cacheDirectory: cacheRoot,
             fetch: async () => {
                 calls += 1;
                 return calls <= 4 ? pending : accepted;
@@ -250,6 +449,7 @@ describe("watchSubmission", () => {
         controller.abort();
         let called = false;
         const result = await watchSubmission({
+            cacheDirectory: cacheRoot,
             fetch: async () => {
                 called = true;
                 return accepted;
@@ -267,6 +467,7 @@ describe("watchSubmission", () => {
         const stdout = createCapture();
         let fetchCalls = 0;
         const promise = watchSubmission({
+            cacheDirectory: cacheRoot,
             fetch: async () => {
                 fetchCalls += 1;
                 return pending;
@@ -288,6 +489,7 @@ describe("watchSubmission", () => {
     it("returns 130 when aborted during a fetch", async () => {
         const controller = new AbortController();
         const result = await watchSubmission({
+            cacheDirectory: cacheRoot,
             fetch: async () => {
                 controller.abort();
                 return accepted;
@@ -303,6 +505,7 @@ describe("watchSubmission", () => {
         const stderr = createCapture({ isTTY: true });
         let calls = 0;
         const result = await watchSubmission({
+            cacheDirectory: cacheRoot,
             fetch: async () => (++calls === 1 ? pending : accepted),
             osc: true,
             sleep: async () => {},
@@ -317,6 +520,7 @@ describe("watchSubmission", () => {
         const quiet = createCapture({ isTTY: true });
         let quietCalls = 0;
         await watchSubmission({
+            cacheDirectory: cacheRoot,
             fetch: async () => (++quietCalls === 1 ? pending : accepted),
             osc: true,
             progress: false,
@@ -341,10 +545,22 @@ describe("runResult", () => {
 
     it("validates --timeout and --watch arguments before reading the project", async () => {
         const root = await createRoot(yukicoderProblem);
-        await expect(runResult({ projectRoot: root, config, timeoutSeconds: 5 })).rejects.toThrow(
-            "--timeout requires --watch.",
-        );
-        await expect(runResult({ projectRoot: root, config, watch: true })).rejects.toThrow(
+        await expect(
+            runResult({
+                projectRoot: root,
+                config,
+                cacheDirectory: join(root, "cache"),
+                timeoutSeconds: 5,
+            }),
+        ).rejects.toThrow("--timeout requires --watch.");
+        await expect(
+            runResult({
+                projectRoot: root,
+                config,
+                cacheDirectory: join(root, "cache"),
+                watch: true,
+            }),
+        ).rejects.toThrow(
             "--watch requires a submission ID or URL. Run without arguments to list recent submissions instead.",
         );
     });
@@ -355,11 +571,14 @@ describe("runResult", () => {
         const empty = await runResult({
             projectRoot: root,
             config,
+            cacheDirectory: join(root, "cache"),
             stdout: stdout.stream,
             stderr: createCapture().stream,
         });
         expect(empty.exitCode).toBe(0);
-        expect(stdout.text()).toBe("No submissions found.\n");
+        expect(stdout.text()).toBe(
+            "yukicoder · Problem submissions (480)\nNo submissions found.\n",
+        );
 
         for (let index = 1; index <= 6; index += 1) {
             await saveSubmissionRecord(root, {
@@ -375,20 +594,52 @@ describe("runResult", () => {
         const listed = await runResult({
             projectRoot: root,
             config,
+            cacheDirectory: join(root, "cache"),
             stdout: table.stream,
             stderr: createCapture().stream,
         });
         expect(listed.exitCode).toBe(0);
         const lines = table.text().trimEnd().split("\n");
-        expect(lines).toHaveLength(6);
-        expect(lines[0]).toContain("ID");
-        expect(lines[1]).toMatch(/^6\s/u);
-        expect(lines[5]).toMatch(/^2\s/u);
+        expect(lines).toHaveLength(8);
+        expect(lines[0]).toBe("yukicoder · Problem submissions (480)");
+        expect(lines[1]).toContain("ID");
+        expect(lines[2]).toContain("┼");
+        expect(lines[3]).toMatch(/^6\s/u);
+        expect(lines[7]).toMatch(/^2\s/u);
+
+        const originalNoColor = process.env.NO_COLOR;
+        const originalForceColor = process.env.FORCE_COLOR;
+        delete process.env.NO_COLOR;
+        delete process.env.FORCE_COLOR;
+        try {
+            const colorTty = createCapture({ isTTY: true });
+            await runResult({
+                projectRoot: root,
+                config,
+                cacheDirectory: join(root, "cache"),
+                stdout: colorTty.stream,
+                stderr: createCapture().stream,
+            });
+            expect(colorTty.text()).toContain("\u001B[1m");
+            expect(colorTty.text()).toContain("│");
+        } finally {
+            if (originalNoColor === undefined) {
+                delete process.env.NO_COLOR;
+            } else {
+                process.env.NO_COLOR = originalNoColor;
+            }
+            if (originalForceColor === undefined) {
+                delete process.env.FORCE_COLOR;
+            } else {
+                process.env.FORCE_COLOR = originalForceColor;
+            }
+        }
 
         const json = createCapture();
         const listedJson = await runResult({
             projectRoot: root,
             config,
+            cacheDirectory: join(root, "cache"),
             json: true,
             stdout: json.stream,
             stderr: createCapture().stream,
@@ -417,6 +668,48 @@ describe("runResult", () => {
         });
     });
 
+    it("uses cached problem and language names without network when offline", async () => {
+        const root = await createRoot(yukicoderProblem);
+        const cacheDirectory = join(root, "cache");
+        await rememberProblemTitles(
+            "yukicoder",
+            { "https://yukicoder.me/problems/no/480": "No.480 合計" },
+            { cacheDirectory },
+        );
+        await rememberLanguageNames(
+            "yukicoder",
+            { "5001": { name: "C++", detail: "17" } },
+            { cacheDirectory },
+        );
+        await saveSubmissionRecord(root, {
+            platform: "yukicoder",
+            id: "7",
+            url: "https://yukicoder.me/submissions/7",
+            problemUrl: "https://yukicoder.me/problems/no/480",
+            submittedAt: "2024-01-02T00:00:00Z",
+            language: "5001",
+        });
+        let networkCalled = false;
+        setFetch(async () => {
+            networkCalled = true;
+            throw new Error("offline");
+        });
+        const stdout = createCapture();
+        const result = await runResult({
+            projectRoot: root,
+            config,
+            cacheDirectory,
+            stdout: stdout.stream,
+            stderr: createCapture().stream,
+        });
+        expect(result.exitCode).toBe(0);
+        expect(networkCalled).toBe(false);
+        const lines = stdout.text().trimEnd().split("\n");
+        expect(lines[0]).toBe("yukicoder · Problem submissions (No.480 合計)");
+        expect(lines[1]).toContain("ID");
+        expect(lines[3]).toContain("C++ (17)");
+    });
+
     it("prints a single tracked submission as JSON", async () => {
         const root = await createRoot(yukicoderProblem);
         await saveAuth("yukicoder", { method: "api-key", apiKey: "api-key" });
@@ -437,6 +730,7 @@ describe("runResult", () => {
         const result = await runResult({
             projectRoot: root,
             config,
+            cacheDirectory: join(root, "cache"),
             argument: "266299",
             json: true,
             stdout: stdout.stream,
@@ -476,6 +770,7 @@ describe("runResult", () => {
         const result = await runResult({
             projectRoot: root,
             config,
+            cacheDirectory: join(root, "cache"),
             argument: "https://yukicoder.me/submissions/266299",
             watch: true,
             json: true,
@@ -510,6 +805,7 @@ describe("runResult", () => {
         const result = await runResult({
             projectRoot: root,
             config: { progress: { osc: true } } as Config,
+            cacheDirectory: join(root, "cache"),
             argument: "266299",
             watch: true,
             progress: false,
@@ -520,6 +816,6 @@ describe("runResult", () => {
         expect(result.exitCode).toBe(0);
         expect(submissionCalls).toBe(2);
         expect(stderr.text()).toBe("");
-        expect(stdout.text()).toContain("Verdict: AC");
+        expect(stdout.text()).toMatch(/^Verdict\s+│ AC$/mu);
     });
 });

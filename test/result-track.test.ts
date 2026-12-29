@@ -1,12 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { decodeShareOjShortId, encodeShareOjShortId } from "@neoj/api/shareoj";
 
 import { saveAuth, setAuthStoreForTesting } from "@/lib/auth";
+import { readLanguageNames, readProblemTitles } from "@/lib/cache/names";
 import type { ProblemMetadata } from "@/lib/project/problem-metadata";
 import type { SubmissionRecord } from "@/lib/project/submission-record";
 import {
-    fetchLatestSubmissions,
+    fetchLatestSubmissions as fetchLatestSubmissionsRaw,
     fetchTrackedSubmission,
     isAcceptedVerdict,
     isSubmissionPending,
@@ -52,13 +56,24 @@ const atCoderListHtml = `<table id="submission-table2"><thead><tr>
     </tr>
 </tbody></table>`;
 
-beforeEach(() => {
+let cacheRoot: string;
+
+function fetchLatestSubmissions(
+    ...args: Parameters<typeof fetchLatestSubmissionsRaw>
+): ReturnType<typeof fetchLatestSubmissionsRaw> {
+    const [context, options = {}] = args;
+    return fetchLatestSubmissionsRaw(context, { cacheDirectory: cacheRoot, ...options });
+}
+
+beforeEach(async () => {
     installMemoryAuthStore();
+    cacheRoot = await mkdtemp(join(tmpdir(), "neoj-result-track-"));
 });
 
-afterEach(() => {
+afterEach(async () => {
     globalThis.fetch = originalFetch;
     setAuthStoreForTesting(undefined);
+    await rm(cacheRoot, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
 });
 
 function record(overrides: Partial<SubmissionRecord> = {}): SubmissionRecord {
@@ -620,29 +635,47 @@ describe("fetchLatestSubmissions", () => {
             return new Response(atCoderListHtml, { status: 200 });
         });
 
-        const taskList = await fetchLatestSubmissions({
-            metadata: { url: "https://atcoder.jp/contests/abc001/tasks/abc001_1" },
-            records: [],
-        });
-        expect(taskList).toHaveLength(1);
-        expect(taskList[0]).toMatchObject({
+        const taskUrl = "https://atcoder.jp/contests/abc001/tasks/abc001_1";
+        const taskList = await fetchLatestSubmissions(
+            { metadata: { url: taskUrl }, records: [] },
+            { problemOnly: true },
+        );
+        expect(taskList.platform).toBe("atcoder");
+        expect(taskList.scope).toBe("problem");
+        expect(taskList.scopeLabel).toBe("abc001_1");
+        expect(taskList.submissions).toHaveLength(1);
+        expect(taskList.submissions[0]).toMatchObject({
             platform: "atcoder",
             submission: { id: "200", verdict: "AC" },
             pending: false,
         });
 
+        // A problem URL alone resolves its contest, so the list is contest-wide by default.
+        const derivedContest = await fetchLatestSubmissions({
+            metadata: { url: taskUrl },
+            records: [],
+        });
+        expect(derivedContest.scope).toBe("contest");
+        expect(derivedContest.scopeLabel).toBe("abc001");
+        expect(derivedContest.submissions[0]).toMatchObject({
+            contestUrl: "https://atcoder.jp/contests/abc001",
+        });
+
         const contestList = await fetchLatestSubmissions({
             metadata: {
-                url: "https://atcoder.jp/contests/abc001/tasks/abc001_1",
+                url: taskUrl,
                 contestUrl: "https://atcoder.jp/contests/abc001",
             },
             records: [],
         });
-        expect(contestList[0]).toMatchObject({
+        expect(contestList.scope).toBe("contest");
+        expect(contestList.scopeLabel).toBe("abc001");
+        expect(contestList.submissions[0]).toMatchObject({
             contestUrl: "https://atcoder.jp/contests/abc001",
         });
         expect(requests.filter((url) => url.includes("/submissions/me"))).toEqual([
             "https://atcoder.jp/contests/abc001/submissions/me?f.Task=abc001_1",
+            "https://atcoder.jp/contests/abc001/submissions/me",
             "https://atcoder.jp/contests/abc001/submissions/me",
         ]);
     });
@@ -667,12 +700,27 @@ describe("fetchLatestSubmissions", () => {
             });
         });
 
-        const submissions = await fetchLatestSubmissions({
-            metadata: { url: "https://mofecoder.com/contests/abc123/tasks/task_a" },
+        const problemUrl = "https://mofecoder.com/contests/abc123/tasks/task_a";
+        const contestList = await fetchLatestSubmissions({
+            metadata: { url: problemUrl },
             records: [],
         });
-        expect(submissions).toHaveLength(1);
-        expect(submissions[0]).toMatchObject({
+        expect(contestList.scope).toBe("contest");
+        expect(contestList.scopeLabel).toBe("abc123");
+        expect(contestList.submissions).toHaveLength(2);
+        expect(contestList.submissions[0]).toMatchObject({
+            platform: "mofe",
+            submission: { id: "2", verdict: "WJ" },
+        });
+
+        const problemList = await fetchLatestSubmissions(
+            { metadata: { url: problemUrl }, records: [] },
+            { problemOnly: true },
+        );
+        expect(problemList.scope).toBe("problem");
+        expect(problemList.scopeLabel).toBe("task_a");
+        expect(problemList.submissions).toHaveLength(1);
+        expect(problemList.submissions[0]).toMatchObject({
             platform: "mofe",
             submission: { id: "1", verdict: "AC" },
         });
@@ -690,14 +738,24 @@ describe("fetchLatestSubmissions", () => {
         const recordBody = (id: string, problemId: string, contestId?: string) => ({
             id,
             problemId,
+            problemTitle: "Sample Problem A",
             ...(contestId === undefined ? {} : { contestId }),
             status: "DONE",
             runtime: "cpp23-gcc",
             createdAt: "2024-01-02T03:04:05Z",
             result: { verdict: "AC", cpuTimeMs: 5, memoryBytes: 1024 },
         });
-        setFetch(async () =>
-            jsonResponse({
+        setFetch(async (input) => {
+            const url = String(input);
+            if (
+                url === `https://api.share-oj.net/contests/${decodeShareOjShortId(contestShortId)}`
+            ) {
+                return jsonResponse({
+                    title: "Sample Contest",
+                    problems: [{ id: problemUuid, title: "Sample Problem A" }],
+                });
+            }
+            return jsonResponse({
                 items: [
                     recordBody(
                         "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
@@ -706,16 +764,22 @@ describe("fetchLatestSubmissions", () => {
                     ),
                     recordBody("11111111-1111-4111-8111-111111111111", otherProblemUuid),
                 ],
-            }),
-        );
+            });
+        });
 
         const problemUrl = `https://www.share-oj.net/problems/${encodeShareOjShortId(problemUuid)}`;
         const byProblem = await fetchLatestSubmissions({
             metadata: { url: problemUrl },
             records: [],
         });
-        expect(byProblem).toHaveLength(1);
-        expect(byProblem[0]?.submission.id).toBe("02515831-bafa-45f1-8ab7-ff8ffd7b5c13");
+        expect(byProblem.scope).toBe("problem");
+        expect(byProblem.scopeLabel).toBe(encodeShareOjShortId(problemUuid));
+        expect(byProblem.scopeName).toBe("Sample Problem A");
+        expect(byProblem.problemTitles?.[problemUrl]).toBe("Sample Problem A");
+        expect(byProblem.submissions).toHaveLength(1);
+        expect(byProblem.submissions[0]?.submission.id).toBe(
+            "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
+        );
 
         const byContest = await fetchLatestSubmissions({
             metadata: {
@@ -724,10 +788,40 @@ describe("fetchLatestSubmissions", () => {
             },
             records: [],
         });
-        expect(byContest).toHaveLength(1);
-        expect(byContest[0]?.contestUrl).toBe(
+        expect(byContest.scope).toBe("contest");
+        expect(byContest.scopeLabel).toBe(contestShortId);
+        expect(byContest.scopeName).toBe("Sample Contest");
+        expect(byContest.problemTitles?.[problemUrl]).toBe("A - Sample Problem A");
+        expect(byContest.submissions).toHaveLength(1);
+        expect(byContest.submissions[0]?.contestUrl).toBe(
             `https://www.share-oj.net/contests/${contestShortId}`,
         );
+
+        const byContestProblemOnly = await fetchLatestSubmissions(
+            {
+                metadata: {
+                    url: problemUrl,
+                    contestUrl: `https://www.share-oj.net/contests/${contestShortId}`,
+                },
+                records: [],
+            },
+            { problemOnly: true },
+        );
+        expect(byContestProblemOnly.scope).toBe("problem");
+        expect(byContestProblemOnly.scopeName).toBe("A - Sample Problem A");
+
+        const byContestProblemUrl = await fetchLatestSubmissions({
+            metadata: { url: `https://www.share-oj.net/contests/${contestShortId}/A` },
+            records: [],
+        });
+        expect(byContestProblemUrl.scope).toBe("contest");
+        expect(byContestProblemUrl.scopeLabel).toBe(contestShortId);
+        expect(byContestProblemUrl.submissions).toHaveLength(1);
+        expect(
+            byContestProblemUrl.problemTitles?.[
+                `https://www.share-oj.net/contests/${contestShortId}/A`
+            ],
+        ).toBe("A - Sample Problem A");
     });
 
     it("lists recorded yukicoder submissions with and without enrichment", async () => {
@@ -746,9 +840,17 @@ describe("fetchLatestSubmissions", () => {
             metadata: { url: "https://yukicoder.me/problems/no/480" },
             records,
         });
-        expect(withoutKey).toHaveLength(5);
-        expect(withoutKey.map((entry) => entry.submission.id)).toEqual(["1", "2", "3", "4", "5"]);
-        expect(withoutKey[0]).toMatchObject({
+        expect(withoutKey.scope).toBe("problem");
+        expect(withoutKey.scopeLabel).toBe("480");
+        expect(withoutKey.submissions).toHaveLength(5);
+        expect(withoutKey.submissions.map((entry) => entry.submission.id)).toEqual([
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+        ]);
+        expect(withoutKey.submissions[0]).toMatchObject({
             submission: { verdict: "-", url: "https://yukicoder.me/submissions/1" },
         });
 
@@ -773,12 +875,190 @@ describe("fetchLatestSubmissions", () => {
             metadata: { url: "https://yukicoder.me/problems/no/480" },
             records,
         });
-        expect(enriched).toHaveLength(5);
-        expect(enriched[0]?.submission.verdict).toBe("AC");
-        expect(enriched[0]?.submission.language).toBe("5001");
+        expect(enriched.submissions).toHaveLength(5);
+        expect(enriched.submissions[0]?.submission.verdict).toBe("AC");
+        expect(enriched.submissions[0]?.submission.language).toBe("5001");
         // A failed lookup keeps the saved record with a dash verdict.
-        expect(enriched[1]).toMatchObject({
+        expect(enriched.submissions[1]).toMatchObject({
             submission: { id: "2", verdict: "-", language: "5001" },
         });
+
+        const contestList = await fetchLatestSubmissions({
+            metadata: {
+                url: "https://yukicoder.me/problems/no/480",
+                contestUrl: "https://yukicoder.me/contests/999",
+            },
+            records: [
+                record({
+                    platform: "yukicoder",
+                    id: "7",
+                    url: "https://yukicoder.me/submissions/7",
+                    problemUrl: "https://yukicoder.me/problems/no/480",
+                    contestUrl: "https://yukicoder.me/contests/999",
+                }),
+            ],
+        });
+        expect(contestList.scope).toBe("contest");
+        expect(contestList.scopeLabel).toBe("999");
+        expect(contestList.submissions.map((entry) => entry.submission.id)).toEqual(["7"]);
+
+        const problemOnly = await fetchLatestSubmissions(
+            {
+                metadata: {
+                    url: "https://yukicoder.me/problems/no/480",
+                    contestUrl: "https://yukicoder.me/contests/999",
+                },
+                records: [
+                    record({
+                        platform: "yukicoder",
+                        id: "7",
+                        url: "https://yukicoder.me/submissions/7",
+                        problemUrl: "https://yukicoder.me/problems/no/480",
+                        contestUrl: "https://yukicoder.me/contests/999",
+                    }),
+                ],
+            },
+            { problemOnly: true },
+        );
+        expect(problemOnly.scope).toBe("problem");
+        expect(problemOnly.scopeLabel).toBe("480");
+    });
+
+    it("uses contest names and problem titles for AtCoder lists", async () => {
+        await saveAuth("atcoder", { revelSession: "session" });
+        const contestPage = `<html><head>
+            <title>Tasks - AtCoder Beginner Contest 001 - AtCoder</title>
+        </head><body><table>
+            <tr>
+                <td><a href="/contests/abc001/tasks/abc001_1">A</a></td>
+                <td><a href="/contests/abc001/tasks/abc001_1">Sample Problem</a></td>
+            </tr>
+        </table></body></html>`;
+        setFetch(async (input) => {
+            const url = String(input);
+            if (url === "https://atcoder.jp/settings") {
+                return new Response("<html></html>", { status: 200 });
+            }
+            if (url.endsWith("/contests/abc001/tasks")) {
+                return new Response(contestPage, { status: 200 });
+            }
+            return new Response(atCoderListHtml, { status: 200 });
+        });
+
+        const result = await fetchLatestSubmissions({
+            metadata: { url: "https://atcoder.jp/contests/abc001/tasks/abc001_1" },
+            records: [],
+        });
+        expect(result.scopeName).toBe("AtCoder Beginner Contest 001");
+        expect(result.problemTitles?.["https://atcoder.jp/contests/abc001/tasks/abc001_1"]).toBe(
+            "A - Sample Problem",
+        );
+        expect(await readProblemTitles("atcoder", { cacheDirectory: cacheRoot })).toEqual({
+            "https://atcoder.jp/contests/abc001/tasks/abc001_1": "A - Sample Problem",
+        });
+
+        const problemOnly = await fetchLatestSubmissions(
+            {
+                metadata: { url: "https://atcoder.jp/contests/abc001/tasks/abc001_1" },
+                records: [],
+            },
+            { problemOnly: true },
+        );
+        expect(problemOnly.scopeName).toBe("A - Sample Problem");
+    });
+
+    it("uses contest names, problem titles, and language labels for MOFE lists", async () => {
+        await saveAuth("mofe", {
+            accessToken: "tok",
+            client: "client-id",
+            uid: "uid",
+            expiry: String(Math.floor(Date.now() / 1000) + 3600),
+        });
+        setFetch(async (input) => {
+            const url = String(input);
+            if (url === "https://api.mofecoder.com/api/auth/validate_token") {
+                return new Response(null, { status: 200 });
+            }
+            if (url === "https://api.mofecoder.com/api/languages") {
+                return jsonResponse([{ key: "cpp23", name: "C++23", active: true, legacy: false }]);
+            }
+            if (url === "https://api.mofecoder.com/api/contests/abc123") {
+                return jsonResponse({
+                    name: "MOFE Sample Contest",
+                    tasks: [{ slug: "task_a", position: "A", name: "Task A Title" }],
+                });
+            }
+            return jsonResponse({
+                data: [{ id: 1, status: "AC", lang: "cpp23", task: { slug: "task_a" } }],
+            });
+        });
+
+        const result = await fetchLatestSubmissions({
+            metadata: { url: "https://mofecoder.com/contests/abc123/tasks/task_a" },
+            records: [],
+        });
+        expect(result.scopeName).toBe("MOFE Sample Contest");
+        expect(result.problemTitles?.["https://mofecoder.com/contests/abc123/tasks/task_a"]).toBe(
+            "A - Task A Title",
+        );
+        expect(result.languageLabels?.["cpp23"]).toBe("C++23");
+        expect(await readLanguageNames("mofe", { cacheDirectory: cacheRoot })).toEqual({
+            cpp23: { name: "C++23" },
+        });
+    });
+
+    it("enriches yukicoder problem names and languages through the official API only", async () => {
+        await saveAuth("yukicoder", { method: "api-key", apiKey: "api-key" });
+        const requests: string[] = [];
+        setFetch(async (input) => {
+            const url = String(input);
+            requests.push(url);
+            if (url === "https://yukicoder.me/api/v1/statuses") {
+                return jsonResponse([{ id: "AC", category: "success" }]);
+            }
+            if (url === "https://yukicoder.me/api/v1/languages") {
+                return jsonResponse([{ Id: 5001, Name: "C++", Ver: "17" }]);
+            }
+            if (url.startsWith("https://yukicoder.me/api/v1/problems/")) {
+                return jsonResponse({ No: 480, Title: "No.480 合計" });
+            }
+            if (url === "https://yukicoder.me/api/v1/submissions/1") {
+                return jsonResponse({
+                    submissionId: 1,
+                    problemId: 480,
+                    langId: 5001,
+                    status: "AC",
+                    date: "2024-01-02 03:04:05",
+                });
+            }
+            return new Response("not found", { status: 404 });
+        });
+
+        const metadata = { url: "https://yukicoder.me/problems/no/480" };
+        const result = await fetchLatestSubmissions({
+            metadata,
+            records: [
+                record({
+                    platform: "yukicoder",
+                    id: "1",
+                    url: "https://yukicoder.me/submissions/1",
+                    problemUrl: metadata.url,
+                    contestUrl: undefined,
+                    language: "5001",
+                }),
+            ],
+        });
+        expect(result.scope).toBe("problem");
+        expect(result.scopeName).toBe("No.480 合計");
+        expect(result.problemTitles?.[metadata.url]).toBe("No.480 合計");
+        expect(result.languageLabels?.["5001"]).toBe("C++ (17)");
+        expect(await readProblemTitles("yukicoder", { cacheDirectory: cacheRoot })).toEqual({
+            "https://yukicoder.me/problems/no/480": "No.480 合計",
+            "https://yukicoder.me/problems/480": "No.480 合計",
+        });
+        expect(await readLanguageNames("yukicoder", { cacheDirectory: cacheRoot })).toEqual({
+            "5001": { name: "C++", detail: "17" },
+        });
+        expect(requests.every((url) => url.startsWith("https://yukicoder.me/api/v1/"))).toBe(true);
     });
 });

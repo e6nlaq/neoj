@@ -13,6 +13,7 @@ import {
     type LanguageTarget,
     type PlatformLanguage,
 } from "@/feature/languages";
+import { readLanguageNames } from "@/lib/cache/names";
 import type { Config } from "@/lib/project/config";
 
 let testRoot: string | undefined;
@@ -357,6 +358,7 @@ describe("runLanguages", () => {
             const result = await runLanguages({
                 config: createConfig(),
                 cwd: root,
+                cacheDirectory: join(root, "cache"),
                 platform: "mofe",
                 stdout: stdout.stream,
             });
@@ -384,6 +386,7 @@ describe("runLanguages", () => {
         const result = await runLanguages({
             config: createConfig(),
             cwd: root,
+            cacheDirectory: join(root, "cache"),
             stdout: stdout.stream,
             dependencies: {
                 createTarget: async (input) => {
@@ -411,6 +414,7 @@ describe("runLanguages", () => {
         const result = await runLanguages({
             config: createConfig(),
             cwd: root,
+            cacheDirectory: join(root, "cache"),
             platform: "yukicoder",
             stdout: stdout.stream,
             dependencies: {
@@ -437,6 +441,7 @@ describe("runLanguages", () => {
         const result = await runLanguages({
             config: createConfig(),
             cwd: root,
+            cacheDirectory: join(root, "cache"),
             platform: "atcoder",
             stdout: createCapture().stream,
             dependencies: {
@@ -465,6 +470,7 @@ describe("runLanguages", () => {
         const result = await runLanguages({
             config: createConfig(),
             cwd: root,
+            cacheDirectory: join(root, "cache"),
             platform: "codeforces",
             stdout: stdout.stream,
             dependencies: {
@@ -492,6 +498,7 @@ describe("runLanguages", () => {
         const result = await runLanguages({
             config: createConfig(),
             cwd: root,
+            cacheDirectory: join(root, "cache"),
             platform: "codeforces",
             stdout: stdout.stream,
             dependencies: {
@@ -520,6 +527,7 @@ describe("runLanguages", () => {
         const result = await runLanguages({
             config: createConfig(),
             cwd: root,
+            cacheDirectory: join(root, "cache"),
             platform: "atcoder",
             stdout: createCapture().stream,
             dependencies: {
@@ -539,6 +547,7 @@ describe("runLanguages", () => {
         await runLanguages({
             config: createConfig(),
             cwd: root,
+            cacheDirectory: join(root, "cache"),
             filter: "python",
             stdout: stdout.stream,
             dependencies: { createTarget: async (input) => createFakeTarget(input) },
@@ -551,10 +560,19 @@ describe("runLanguages", () => {
         await runLanguages({
             config: createConfig(),
             cwd: root,
+            cacheDirectory: join(root, "cache"),
             filter: "rust",
             stdout: empty.stream,
             dependencies: { createTarget: async (input) => createFakeTarget(input) },
         });
         expect(empty.text()).toContain('No languages matched "rust".');
+        expect(
+            await readLanguageNames("yukicoder", {
+                cacheDirectory: join(root, "cache"),
+            }),
+        ).toEqual({
+            "5001": { name: "C++ 20", detail: "C++" },
+            "5002": { name: "Python", detail: "Python" },
+        });
     });
 });

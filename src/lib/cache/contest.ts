@@ -32,6 +32,11 @@ export interface ContestCacheOptions {
     onWarning?: (message: string) => void;
 }
 
+export interface ContestCacheReadOptions {
+    /** The base cache directory; defaults to the OS cache directory for neoj. */
+    cacheDirectory?: string;
+}
+
 /**
  * Encode a contest ID as a file name.
  *
@@ -170,6 +175,20 @@ function errorMessage(error: unknown): string {
 }
 
 export type FetchContest = (route: ContestRoute) => Promise<ContestInfo>;
+
+/**
+ * Read a cached contest without checking its age or fetching a fresh copy.
+ *
+ * Used by commands that must not contact a platform just to display a cached
+ * name, such as yukicoder result headers.
+ */
+export async function readCachedContest(
+    route: Pick<ContestRoute, "platform" | "id">,
+    options: ContestCacheReadOptions = {},
+): Promise<ContestInfo | undefined> {
+    const cached = await readCache(contestCachePath(route, options.cacheDirectory));
+    return cached?.contest;
+}
 
 /**
  * Load a contest's problem list, using the OS cache when possible.
