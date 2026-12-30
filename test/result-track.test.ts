@@ -1054,7 +1054,6 @@ describe("fetchLatestSubmissions", () => {
         expect(result.languageLabels?.["5001"]).toBe("C++ (17)");
         expect(await readProblemTitles("yukicoder", { cacheDirectory: cacheRoot })).toEqual({
             "https://yukicoder.me/problems/no/480": "No.480 合計",
-            "https://yukicoder.me/problems/480": "No.480 合計",
         });
         expect(await readLanguageNames("yukicoder", { cacheDirectory: cacheRoot })).toEqual({
             "5001": { name: "C++", detail: "17" },

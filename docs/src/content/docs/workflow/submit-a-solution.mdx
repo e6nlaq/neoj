@@ -307,7 +307,10 @@ neoj result https://atcoder.jp/contests/abc300/submissions/12345678 --watch
 ```
 
 Submission watching waits after submitting until the verdict settles and
-prints the result once. Enable it with `submit.watch = true` in `neoj.toml` for
+prints the result once. While waiting, a spinner on a terminal shows
+`Waiting for submission <id>... (<verdict>)` (plain status lines when output is
+not a terminal), and the result table appears after a blank line with the
+problem name and resolved language label. Enable it with `submit.watch = true` in `neoj.toml` for
 `neoj submit` and `neoj test --submit`, or pass `--watch` to `neoj submit`;
 `--no-watch` overrides the setting for one run. With `neoj test --hot --submit`,
 an Accepted verdict ends the watcher with exit code `0`, while a non-Accepted
@@ -329,7 +332,8 @@ newest first, with a header naming the contest or problem and falling back to
 its ID or slug. Contest lists show a `PROBLEM` column instead of the submission
 ID, while `--problem` and problem-only lists keep `ID`. Problem names use the
 same `label - title` form as `neoj contest` (for example `A - Sample Problem`).
-Problem names and language labels are shared across projects through the global
+A single lookup shows that name in `Problem` (falling back to the identifier)
+and keeps the URL in `Problem URL`. Problem names and language labels are shared across projects through the global
 OS cache and are displayed in the same form as `neoj languages`; when a lookup fails or the
 cache is unavailable, the list falls back to the identifier or raw value
 without failing. On AtCoder, MOFE, and ShareOJ the contest is derived from the

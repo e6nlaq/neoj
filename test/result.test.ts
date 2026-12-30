@@ -325,6 +325,18 @@ describe("result output formatting", () => {
         expect(lines[3]).toContain("C++ (GCC 12.2.0)");
     });
 
+    it("shows the problem name above the problem URL", () => {
+        const named = formatOutcome(accepted, { problemName: "A - Sample Problem" });
+        expect(named).toMatch(/^Problem\s+│ A - Sample Problem$/mu);
+        expect(named).toMatch(
+            /^Problem URL\s+│ https:\/\/atcoder\.jp\/contests\/abc001\/tasks\/abc001_1$/mu,
+        );
+
+        const fallback = formatOutcome(accepted);
+        expect(fallback).toMatch(/^Problem\s+│ abc001_1$/mu);
+        expect(fallback).toContain("https://atcoder.jp/contests/abc001/tasks/abc001_1");
+    });
+
     it("colors single outcomes only when styles are enabled", () => {
         const colored = formatOutcome(accepted, { styles: createAnsiStyles(true) });
         expect(colored).toContain("\u001B[32mAC\u001B[0m");
@@ -361,6 +373,71 @@ describe("watchSubmission", () => {
         expect(stderr.text()).toBe("Waiting for submission 266299... (WJ)\n");
         expect(stdout.text()).toBe(`${formatOutcome(accepted)}\n`);
         expect(calls).toBe(3);
+    });
+
+    it("uses a spinner for the waiting status on a terminal", async () => {
+        const stdout = createCapture();
+        const stderr = createCapture({ isTTY: true });
+        let calls = 0;
+        const result = await watchSubmission({
+            cacheDirectory: cacheRoot,
+            fetch: async () => (++calls === 1 ? pending : accepted),
+            stdout: stdout.stream,
+            stderr: stderr.stream,
+            progress: true,
+            sleep: async () => {},
+            handleSignals: false,
+        });
+
+        expect(result.exitCode).toBe(0);
+        expect(stderr.text()).toContain("Waiting for submission 266299... (WJ)");
+        expect(stderr.text()).toContain("\u001B[?25l");
+        expect(stderr.text()).toContain("\u001B[?25h");
+        expect(stdout.text()).toBe(`${formatOutcome(accepted)}\n`);
+    });
+
+    it("adds a blank line before the outcome only when requested", async () => {
+        const stdout = createCapture();
+        await watchSubmission({
+            cacheDirectory: cacheRoot,
+            fetch: async () => accepted,
+            stdout: stdout.stream,
+            stderr: createCapture().stream,
+            blankLineBeforeOutcome: true,
+            handleSignals: false,
+        });
+        expect(stdout.text()).toBe(`\n${formatOutcome(accepted)}\n`);
+    });
+
+    it("uses the recorded problem name when it matches the watched problem", async () => {
+        const stdout = createCapture();
+        const result = await watchSubmission({
+            cacheDirectory: cacheRoot,
+            fetch: async () => accepted,
+            problemUrl: accepted.problemUrl,
+            problemName: "A - Sample Problem",
+            stdout: stdout.stream,
+            stderr: createCapture().stream,
+            handleSignals: false,
+        });
+        expect(result.exitCode).toBe(0);
+        expect(stdout.text()).toMatch(/^Problem\s+│ A - Sample Problem$/mu);
+        expect(stdout.text()).toMatch(/^Problem URL\s+│ https:\/\/atcoder\.jp/mu);
+    });
+
+    it("does not apply a recorded problem name to a different problem", async () => {
+        const stdout = createCapture();
+        await watchSubmission({
+            cacheDirectory: cacheRoot,
+            fetch: async () => accepted,
+            problemUrl: "https://atcoder.jp/contests/abc999/tasks/abc999_a",
+            problemName: "B - Other Problem",
+            stdout: stdout.stream,
+            stderr: createCapture().stream,
+            handleSignals: false,
+        });
+        expect(stdout.text()).toMatch(/^Problem\s+│ abc001_1$/mu);
+        expect(stdout.text()).not.toContain("B - Other Problem");
     });
 
     it("reports exit code 2 for a settled non-Accepted verdict", async () => {

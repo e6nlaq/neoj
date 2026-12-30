@@ -1,7 +1,7 @@
 import { Command, InvalidArgumentError } from "@commander-js/extra-typings";
 import { consola } from "consola";
 
-import { problemNameKey } from "@/lib/cache/names";
+import { problemNameKey, readProblemTitles } from "@/lib/cache/names";
 import { displayWidth } from "@/lib/judge/judge";
 import { loadConfig, type Config } from "@/lib/project/config";
 import { readProblemMetadata } from "@/lib/project/problem-metadata";
@@ -22,6 +22,7 @@ import { createAnsiStyles, supportsColor, type AnsiStyles } from "@/lib/util/ans
 import { maxValue } from "@/lib/util/numbers";
 import { createOscProgress, type OscSetting } from "@/lib/util/osc";
 import type { ProgressStream } from "@/lib/util/progress";
+import { createSpinner, type Spinner } from "@/lib/util/spinner";
 
 function parsePositiveSeconds(value: string): number {
     const parsed = Number(value);
@@ -83,13 +84,58 @@ function styleVerdict(outcome: TrackedSubmission, styles: AnsiStyles): string {
     return isAcceptedVerdict(verdict) ? styles.green(verdict) : styles.red(verdict);
 }
 
+function problemNameFromOptions(
+    outcome: TrackedSubmission,
+    problemName: string | undefined,
+): string {
+    const trimmed = problemName?.trim();
+    if (trimmed !== undefined && trimmed !== "") {
+        return trimmed;
+    }
+    return problemFallbackLabel(outcome);
+}
+
+async function resolveOutcomeProblemName(
+    outcome: TrackedSubmission,
+    options: {
+        recordedUrl?: string;
+        recordedTitle?: string;
+        cacheDirectory?: string;
+    } = {},
+): Promise<string | undefined> {
+    const url = outcome.problemUrl;
+    if (url === undefined || url === "") {
+        return undefined;
+    }
+    const titles = await readProblemTitles(
+        outcome.platform,
+        options.cacheDirectory === undefined ? {} : { cacheDirectory: options.cacheDirectory },
+    );
+    const cached = titles[problemNameKey(url)]?.trim();
+    if (cached !== undefined && cached !== "") {
+        return cached;
+    }
+    if (
+        options.recordedUrl !== undefined &&
+        options.recordedTitle !== undefined &&
+        problemNameKey(options.recordedUrl) === problemNameKey(url)
+    ) {
+        const recorded = options.recordedTitle.trim();
+        if (recorded !== "") {
+            return recorded;
+        }
+    }
+    return undefined;
+}
+
 /** Human-readable representation of one submission outcome. */
 export function formatOutcome(
     outcome: TrackedSubmission,
-    options: { styles?: AnsiStyles; languageLabel?: string } = {},
+    options: { styles?: AnsiStyles; languageLabel?: string; problemName?: string } = {},
 ): string {
     const styles = options.styles ?? createAnsiStyles(false);
     const { submission } = outcome;
+    const problemName = problemNameFromOptions(outcome, options.problemName);
     const rows: Array<{ label: string; value: string; style?: (text: string) => string }> = [
         { label: "Platform", value: trackedPlatformNames[outcome.platform] },
         { label: "ID", value: submission.id },
@@ -115,6 +161,11 @@ export function formatOutcome(
         },
         {
             label: "Problem",
+            value: dashText(problemName),
+            style: (text) => (text === "-" ? styles.dim(text) : text),
+        },
+        {
+            label: "Problem URL",
             value: dashText(outcome.problemUrl),
             style: (text) => (text === "-" ? styles.dim(text) : styles.cyan(text)),
         },
@@ -266,7 +317,12 @@ export function formatOutcomeList(
 /** Write a single outcome as JSON or human-readable text. */
 export function writeOutcome(
     outcome: TrackedSubmission,
-    options: { json: boolean; stdout: ProgressStream; languageLabel?: string },
+    options: {
+        json: boolean;
+        stdout: ProgressStream;
+        languageLabel?: string;
+        problemName?: string;
+    },
 ): void {
     const text = options.json
         ? JSON.stringify(outcomeToJson(outcome), null, 2)
@@ -275,6 +331,7 @@ export function writeOutcome(
               ...(options.languageLabel === undefined
                   ? {}
                   : { languageLabel: options.languageLabel }),
+              ...(options.problemName === undefined ? {} : { problemName: options.problemName }),
           });
     options.stdout.write(`${text}\n`);
 }
@@ -297,6 +354,13 @@ export interface WatchSubmissionOptions {
     handleSignals?: boolean;
     /** Overrides the global name cache location, mainly for tests. */
     cacheDirectory?: string;
+    /** Recorded problem URL/title that may name the watched submission's problem. */
+    problemUrl?: string;
+    problemName?: string;
+    /** Known language display labels keyed by the raw platform value. */
+    languageLabels?: Readonly<Record<string, string>>;
+    /** Print a blank line before the settled result table. */
+    blankLineBeforeOutcome?: boolean;
 }
 
 export interface WatchSubmissionResult {
@@ -345,6 +409,24 @@ export async function watchSubmission(
         setting: options.progress === false ? false : (options.osc ?? "auto"),
         stream: stderr,
     });
+    const progressEnabled = options.progress !== false;
+    let waitingSpinner: Spinner | undefined;
+    const stopWaiting = (): void => {
+        waitingSpinner?.stop();
+        waitingSpinner = undefined;
+    };
+    const showWaiting = (outcome: TrackedSubmission): void => {
+        if (!progressEnabled) {
+            return;
+        }
+        const message = `Waiting for submission ${outcome.submission.id}... (${outcome.submission.verdict})`;
+        waitingSpinner ??= createSpinner({ text: message, stream: stderr, enabled: true });
+        if (waitingSpinner.enabled) {
+            waitingSpinner.setText(message);
+        } else {
+            stderr.write(`${message}\n`);
+        }
+    };
 
     let interrupted = false;
     let wake: (() => void) | undefined;
@@ -412,9 +494,17 @@ export async function watchSubmission(
                 return { exitCode: 130, interrupted: true };
             }
             if (!isSubmissionPending(outcome)) {
+                stopWaiting();
                 osc.clear();
-                let languageLabel: string | undefined;
-                if (options.json !== true && outcome.submission.language !== undefined) {
+                let languageLabel =
+                    outcome.submission.language === undefined
+                        ? undefined
+                        : options.languageLabels?.[outcome.submission.language];
+                if (
+                    options.json !== true &&
+                    languageLabel === undefined &&
+                    outcome.submission.language !== undefined
+                ) {
                     const labels = await resolveLanguageLabels(
                         outcome.platform,
                         [outcome.submission.language],
@@ -424,10 +514,28 @@ export async function watchSubmission(
                     );
                     languageLabel = labels[outcome.submission.language];
                 }
+                const problemName =
+                    options.json === true
+                        ? undefined
+                        : await resolveOutcomeProblemName(outcome, {
+                              ...(options.problemUrl === undefined
+                                  ? {}
+                                  : { recordedUrl: options.problemUrl }),
+                              ...(options.problemName === undefined
+                                  ? {}
+                                  : { recordedTitle: options.problemName }),
+                              ...(options.cacheDirectory === undefined
+                                  ? {}
+                                  : { cacheDirectory: options.cacheDirectory }),
+                          });
+                if (options.json !== true && options.blankLineBeforeOutcome === true) {
+                    stdout.write("\n");
+                }
                 writeOutcome(outcome, {
                     json: options.json === true,
                     stdout,
                     ...(languageLabel === undefined ? {} : { languageLabel }),
+                    ...(problemName === undefined ? {} : { problemName }),
                 });
                 return {
                     exitCode: isAcceptedVerdict(outcome.submission.verdict) ? 0 : 2,
@@ -439,11 +547,7 @@ export async function watchSubmission(
             osc.indeterminate();
             if (outcome.submission.verdict !== lastReportedVerdict) {
                 lastReportedVerdict = outcome.submission.verdict;
-                if (options.progress !== false) {
-                    stderr.write(
-                        `Waiting for submission ${outcome.submission.id}... (${outcome.submission.verdict})\n`,
-                    );
-                }
+                showWaiting(outcome);
             }
 
             if (timeoutMs !== undefined) {
@@ -464,6 +568,7 @@ export async function watchSubmission(
             delayMs = Math.min(maximumPollDelayMs, delayMs * 2);
         }
     } finally {
+        stopWaiting();
         osc.clear();
         if (options.signal !== undefined) {
             options.signal.removeEventListener("abort", abortListener);
@@ -549,6 +654,8 @@ export async function runResult(options: RunResultOptions): Promise<RunResultOut
             now: options.now,
             signal: options.signal,
             handleSignals: options.signal === undefined,
+            ...(metadata?.url === undefined ? {} : { problemUrl: metadata.url }),
+            ...(metadata?.title === undefined ? {} : { problemName: metadata.title }),
             ...(options.cacheDirectory === undefined
                 ? {}
                 : { cacheDirectory: options.cacheDirectory }),
@@ -566,10 +673,21 @@ export async function runResult(options: RunResultOptions): Promise<RunResultOut
         );
         languageLabel = labels[outcome.submission.language];
     }
+    const problemName =
+        options.json === true
+            ? undefined
+            : await resolveOutcomeProblemName(outcome, {
+                  ...(metadata?.url === undefined ? {} : { recordedUrl: metadata.url }),
+                  ...(metadata?.title === undefined ? {} : { recordedTitle: metadata.title }),
+                  ...(options.cacheDirectory === undefined
+                      ? {}
+                      : { cacheDirectory: options.cacheDirectory }),
+              });
     writeOutcome(outcome, {
         json: options.json === true,
         stdout,
         ...(languageLabel === undefined ? {} : { languageLabel }),
+        ...(problemName === undefined ? {} : { problemName }),
     });
     return { exitCode: 0 };
 }

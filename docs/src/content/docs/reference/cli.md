@@ -540,11 +540,14 @@ ID—such as clipboard or browser fallback submissions and blank workspaces—ca
 be recorded or tracked.
 
 Submission watching waits after submitting until the judge verdict settles and
-prints the result like `neoj result --watch`. It is enabled by `submit.watch = true`
-in `neoj.toml` (default `false`) or by `--watch`, and `--no-watch` overrides the
-setting for one run. Pending checks poll every 2 seconds with backoff up to 10
-seconds, indefinitely unless `--timeout <seconds>` is given; `--timeout` can be
-used whenever watching is enabled. The exit status is `0` for `AC`, `2` for any
+prints the result like `neoj result --watch`. While the verdict is pending, a
+spinner on a terminal shows `Waiting for submission <id>... (<verdict>)`; when
+output is not a terminal, the same message is printed as status lines. After the
+verdict settles, the result table is printed after a blank line. It is enabled
+by `submit.watch = true` in `neoj.toml` (default `false`) or by `--watch`, and
+`--no-watch` overrides the setting for one run. Pending checks poll every 2
+seconds with backoff up to 10 seconds, indefinitely unless `--timeout <seconds>`
+is given; `--timeout` can be used whenever watching is enabled. The exit status is `0` for `AC`, `2` for any
 other settled verdict, `1` for a timeout or fetch error, and `130` on Ctrl-C.
 Watching fails when the submission cannot be tracked: an unsupported platform
 such as Codeforces, a blank workspace, or a submission with no ID (for example
@@ -646,9 +649,11 @@ also need a contest to build the submission URL; without one, pass the URL.
 Numeric IDs are never reinterpreted for a different platform.
 
 A single lookup prints `Platform`, `ID`, `URL`, `Verdict`, `Language`,
-`Submitted`, `Time`, `Memory`, `Problem`, and `Contest` as a `Label │ Value`
-list, with `-` for missing values and the same verdict coloring on a terminal.
-`Language` uses the display name when known, while `Problem` and `Contest`
+`Submitted`, `Time`, `Memory`, `Problem`, `Problem URL`, and `Contest` as a
+`Label │ Value` list, with `-` for missing values and the same verdict coloring
+on a terminal. `Language` uses the display name when known. `Problem` shows the
+problem display name resolved from the recorded title or the global cache and
+falls back to the identifier from the URL, while `Problem URL` and `Contest`
 remain URLs. `Submitted` uses the local time zone, as in the list output.
 `--json` prints one object:
 
@@ -682,7 +687,9 @@ result was fetched, even if the verdict is still pending.
 
 With `--watch`, the command polls every 2 seconds and backs off to 10 seconds
 until the verdict settles, then prints the result once; `--watch --json` prints
-one object at that point. It exits with `0` for `AC`, `2` for any other settled
+one object at that point. While waiting, a spinner shows the submission status
+on a terminal, or plain status lines when output is not a terminal;
+`--no-progress` hides it. It exits with `0` for `AC`, `2` for any other settled
 verdict, `1` for a fetch error or timeout, and `130` on Ctrl-C.
 
 AtCoder, MOFE, and ShareOJ use the saved account session. yukicoder reads a

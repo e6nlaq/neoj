@@ -43,6 +43,7 @@ import { getYukicoderAuth, isYukicoderLoggedIn, loginToYukicoder } from "@/featu
 import { findProblemSource } from "@/feature/problem-sources";
 import { watchSubmission } from "@/feature/result";
 import { readAuth } from "@/lib/auth";
+import { formatLanguageName } from "@/lib/cache/names";
 import {
     detectLanguage,
     expandTokens,
@@ -370,6 +371,14 @@ export async function waitBeforeSubmit(
 }
 
 /** List platform languages in a form suitable for a configuration error. */
+function languageCandidateLabel(language: SubmitLanguageCandidate): string {
+    const detail = (language.version ?? language.group)?.trim();
+    return formatLanguageName({
+        name: language.name,
+        ...(detail === undefined || detail === "" ? {} : { detail }),
+    });
+}
+
 export function formatLanguageCandidates(languages: readonly SubmitLanguageCandidate[]): string {
     if (languages.length === 0) {
         return "  (the platform returned no languages)";
@@ -1321,6 +1330,13 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         return { status: "copied" };
     }
 
+    const submitLanguageLabels: Record<string, string> = {};
+    const collectLanguageLabels = (languages: readonly SubmitLanguageCandidate[]): void => {
+        for (const candidate of languages) {
+            submitLanguageLabels[candidate.id] = languageCandidateLabel(candidate);
+        }
+    };
+
     /**
      * Record a successful submission and, with `--watch`, wait for its verdict.
      *
@@ -1377,6 +1393,10 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
             osc: oscSetting,
             signal: options.signal,
             handleSignals: options.signal === undefined,
+            problemUrl: problemUrl!,
+            ...(metadata?.title === undefined ? {} : { problemName: metadata.title }),
+            languageLabels: submitLanguageLabels,
+            blankLineBeforeOutcome: true,
             ...(dependencies.sleep === undefined ? {} : { sleep: dependencies.sleep }),
         });
         return {
@@ -1630,7 +1650,11 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
                     language,
                     target.platform,
                     platformLanguage,
-                    () => target.getLanguages(),
+                    async () => {
+                        const candidates = await target.getLanguages();
+                        collectLanguageLabels(candidates);
+                        return candidates;
+                    },
                 );
 
                 return await target.submit(content, languageId);
@@ -1658,6 +1682,13 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
 
         let tracked: { verdict?: TrackedSubmission; exitCode?: number } = {};
         if (isTrackedPlatform(target.platform)) {
+            if (watch === true && target.platform !== "atcoder") {
+                try {
+                    collectLanguageLabels(await target.getLanguages());
+                } catch {
+                    // Fall back to the cached or fetched labels used by the watcher.
+                }
+            }
             tracked = await finishTrackedSubmission({
                 platform: target.platform,
                 submissionId: result.submissionId,

@@ -83,6 +83,18 @@ describe("createSpinner", () => {
         spinner.stop();
         expect(capture.chunks).toEqual([]);
     });
+
+    it("replaces the message while running", () => {
+        const capture = createCapture(true);
+        const spinner = createSpinner({ text: "Working…", stream: capture.stream });
+
+        capture.chunks.length = 0;
+        spinner.setText("Still working…");
+        expect(capture.text()).toContain("Still working…");
+        expect(capture.text()).not.toContain("Working…");
+
+        spinner.stop();
+    });
 });
 
 describe("withSpinner", () => {

@@ -40,7 +40,14 @@ export function nameCachePath(cacheDirectory = envPaths("neoj").cache): string {
 export function problemNameKey(value: string): string {
     const trimmed = value.trim();
     try {
-        return new URL(trimmed).href.replace(/\/+$/u, "");
+        const url = new URL(trimmed);
+        if (url.hostname.toLowerCase() === "yukicoder.me") {
+            const match = /^\/problems\/(?:no\/)?(\d+)\/?$/u.exec(url.pathname);
+            if (match?.[1] !== undefined) {
+                return `https://yukicoder.me/problems/no/${match[1]}`;
+            }
+        }
+        return url.href.replace(/\/+$/u, "");
     } catch {
         return trimmed.replace(/\/+$/u, "");
     }

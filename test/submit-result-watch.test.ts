@@ -111,7 +111,7 @@ function createConfig(overrides: Partial<Config["submit"]> = {}): Config {
 }
 
 async function createProject(
-    options: { problemUrl?: string; contestUrl?: string } = {},
+    options: { problemUrl?: string; contestUrl?: string; title?: string } = {},
 ): Promise<string> {
     testRoot = await mkdtemp(join(tmpdir(), "neoj-submit-watch-test-"));
     await Bun.write(join(testRoot, "neoj.toml"), "");
@@ -124,6 +124,7 @@ async function createProject(
             `${JSON.stringify({
                 url: options.problemUrl,
                 ...(options.contestUrl === undefined ? {} : { contestUrl: options.contestUrl }),
+                ...(options.title === undefined ? {} : { title: options.title }),
             })}\n`,
         );
     }
@@ -563,6 +564,7 @@ describe("submit --watch", () => {
     it("waits for the verdict, saves the record, and returns the watch exit code", async () => {
         const root = await createProject({
             problemUrl: "https://yukicoder.me/problems/no/480",
+            title: "No.480 合計",
         });
         await saveAuth("yukicoder", { method: "api-key", apiKey: "api-key" });
         let submissionCalls = 0;
@@ -612,6 +614,9 @@ describe("submit --watch", () => {
             submission: { id: "266299", verdict: "AC", language: "5001" },
         });
         expect(stdout.text()).toMatch(/^Verdict\s+│ AC$/mu);
+        expect(stdout.text()).toMatch(/^Language\s+│ C\+\+ 20$/mu);
+        expect(stdout.text()).toMatch(/^Problem\s+│ No\.480 合計$/mu);
+        expect(stdout.text()).toContain("\n\nPlatform");
         expect(stderr.text()).toBe("Waiting for submission 266299... (WJ)\n");
         const records = await readSubmissionRecords(root);
         expect(records).toHaveLength(1);

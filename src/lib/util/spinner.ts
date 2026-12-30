@@ -18,6 +18,8 @@ export interface SpinnerOptions {
 export interface Spinner {
     /** Whether the spinner actually draws anything. */
     readonly enabled: boolean;
+    /** Replace the message shown next to the animated frame. */
+    setText(text: string): void;
     /** Remove the spinner line and stop animating. */
     stop(): void;
 }
@@ -33,7 +35,11 @@ export function createSpinner(options: SpinnerOptions): Spinner {
     const stream = options.stream ?? process.stderr;
     const enabled = options.enabled !== false && stream.isTTY === true;
     if (!enabled) {
-        return { enabled: false, stop() {} };
+        return {
+            enabled: false,
+            setText() {},
+            stop() {},
+        };
     }
 
     const styles = createAnsiStyles(supportsColor(stream));
@@ -57,6 +63,12 @@ export function createSpinner(options: SpinnerOptions): Spinner {
 
     return {
         enabled: true,
+        setText(text) {
+            if (stopped) {
+                return;
+            }
+            spinner.setText(styles.dim(text));
+        },
         stop() {
             if (stopped) {
                 return;
