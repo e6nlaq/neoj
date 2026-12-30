@@ -591,6 +591,15 @@ export const configSchema = v.pipe(
                         ),
                         true,
                     ),
+                    watch: v.optional(
+                        v.pipe(
+                            v.boolean(),
+                            v.description(
+                                "Wait until the submission verdict settles after neoj submit or neoj test --submit. neoj submit --watch and --no-watch override it.",
+                            ),
+                        ),
+                        false,
+                    ),
                     fallback: v.optional(
                         v.pipe(
                             v.union([v.literal(false), v.picklist(fallbackModes)]),
@@ -668,6 +677,7 @@ export const configSchema = v.pipe(
                 confirm: true,
                 wait: 3,
                 open: true,
+                watch: false,
                 preview_lines: 5,
                 presubmit_timeout: 30,
                 presubmit_output_limit: 8,

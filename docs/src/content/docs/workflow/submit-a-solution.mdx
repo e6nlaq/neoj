@@ -128,6 +128,7 @@ The confirmation prompt, the wait, and the browser behavior come from the
 confirm = true
 wait = 3
 open = true
+watch = false
 fallback = "clip"
 preview_lines = 5
 check_limit = true
@@ -305,14 +306,19 @@ neoj result 12345678
 neoj result https://atcoder.jp/contests/abc300/submissions/12345678 --watch
 ```
 
-`neoj submit --watch` waits after submitting until the verdict settles and
-prints the result once. Pending checks poll every 2 seconds with backoff up to
-10 seconds, indefinitely unless `--timeout <seconds>` is given. The exit status
-is `0` for `AC`, `2` for any other settled verdict, `1` for a timeout or fetch
-error, and `130` on Ctrl-C. `--watch` fails when the submission cannot be
-tracked: an unsupported platform such as Codeforces, a blank workspace, or a
-submission with no ID (for example `submit.fallback = "clip"`). Submit in the
-browser and use `neoj result <submission URL> --watch` instead.
+Submission watching waits after submitting until the verdict settles and
+prints the result once. Enable it with `submit.watch = true` in `neoj.toml` for
+`neoj submit` and `neoj test --submit`, or pass `--watch` to `neoj submit`;
+`--no-watch` overrides the setting for one run. With `neoj test --hot --submit`,
+an Accepted verdict ends the watcher with exit code `0`, while a non-Accepted
+verdict or a submission error keeps it running for the next file change.
+Pending checks poll every 2 seconds with backoff up to 10 seconds, indefinitely
+unless `--timeout <seconds>` is given on `neoj submit`. The exit status is `0`
+for `AC`, `2` for any other settled verdict, `1` for a timeout or fetch error,
+and `130` on Ctrl-C. Watching fails when the submission cannot be tracked: an
+unsupported platform such as Codeforces, a blank workspace, or a submission
+with no ID (for example `submit.fallback = "clip"`). Submit in the browser and
+use `neoj result <submission URL> --watch` instead.
 
 `neoj result` shows one result or lists your latest five submissions. With a
 URL, the platform comes from the URL. With a bare ID, a matching saved record
@@ -344,7 +350,7 @@ submissions recorded in `.neoj/submissions.json` and shows `-` for the verdict.
 See the [CLI reference](../../reference/cli/#result) for the JSON schema and all
 options.
 
-`neoj test` (including each `test --watch` run), `neoj generate`, the
+`neoj test` (including each `test --hot` run), `neoj generate`, the
 `neoj submit` wait countdown, `submit --watch`, and `result --watch` report
 progress to the terminal, including OSC 9;4 progress reports on supported
 terminals. Set `[progress].osc` to `"auto"` (default), `true`, or `false` in

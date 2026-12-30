@@ -53,6 +53,7 @@ function createConfig(overrides: Partial<Config["submit"]> = {}): Config {
             confirm: true,
             wait: 3,
             open: true,
+            watch: false,
             preview_lines: 5,
             presubmit_timeout: 30,
             presubmit_output_limit: 8,
@@ -454,7 +455,18 @@ describe("submit --watch", () => {
                 stdout: createCapture().stream,
                 stderr: createCapture().stream,
             }),
-        ).rejects.toThrow("--timeout requires --watch.");
+        ).rejects.toThrow("--timeout requires --watch or submit.watch = true.");
+        await expect(
+            runSubmit({
+                projectRoot: root,
+                config: createConfig({ watch: true }),
+                cwd: root,
+                timeoutSeconds: 5,
+                watch: false,
+                stdout: createCapture().stream,
+                stderr: createCapture().stream,
+            }),
+        ).rejects.toThrow("--timeout requires --watch or submit.watch = true.");
         await expect(
             runSubmit({
                 projectRoot: root,
@@ -466,6 +478,17 @@ describe("submit --watch", () => {
                 stderr: createCapture().stream,
             }),
         ).rejects.toThrow("--watch cannot be combined with --dry-run.");
+        await expect(
+            runSubmit({
+                projectRoot: root,
+                config: createConfig({ watch: true }),
+                cwd: root,
+                dryRun: true,
+                yes: true,
+                stdout: createCapture().stream,
+                stderr: createCapture().stream,
+            }),
+        ).resolves.toEqual({ status: "dry-run" });
 
         const blank = await createProject();
         await expect(
@@ -494,6 +517,47 @@ describe("submit --watch", () => {
                 stderr: createCapture().stream,
             }),
         ).rejects.toThrow("Submission results are not supported for Codeforces.");
+    });
+
+    it("waits for the verdict when submit.watch is enabled", async () => {
+        const root = await createProject({
+            problemUrl: "https://yukicoder.me/problems/no/480",
+        });
+        await saveAuth("yukicoder", { method: "api-key", apiKey: "api-key" });
+        setFetch(async (input) => {
+            if (String(input).endsWith("/statuses")) {
+                return jsonResponse([{ id: "AC", category: "success" }]);
+            }
+            return jsonResponse({
+                submissionId: 266299,
+                problemId: 480,
+                status: "AC",
+                langId: 5001,
+            });
+        });
+
+        const result = await runSubmit({
+            projectRoot: root,
+            config: createConfig({ wait: 0, open: false, watch: true }),
+            cwd: root,
+            waitSeconds: 0,
+            yes: true,
+            timeoutSeconds: 5,
+            stdout: createCapture().stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                createTarget: async () =>
+                    createFakeTarget({
+                        platform: "yukicoder",
+                        submissionId: "266299",
+                        submissionUrl: "https://yukicoder.me/submissions/266299",
+                    }),
+                sleep: async () => {},
+            },
+        });
+        expect(result.status).toBe("submitted");
+        expect(result.exitCode).toBe(0);
+        expect(result.verdict?.submission.verdict).toBe("AC");
     });
 
     it("waits for the verdict, saves the record, and returns the watch exit code", async () => {

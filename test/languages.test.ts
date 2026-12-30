@@ -50,6 +50,7 @@ function createConfig(): Config {
             confirm: true,
             wait: 3,
             open: true,
+            watch: false,
             preview_lines: 5,
             presubmit_timeout: 30,
             presubmit_output_limit: 8,

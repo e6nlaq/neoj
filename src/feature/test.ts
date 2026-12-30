@@ -16,6 +16,7 @@ import {
 import { findProjectConfig, requireInitializedProject } from "@/lib/project/project";
 import { resolveProjectDirectory } from "@/lib/project/project-path";
 import { resolveTestcaseDirectory } from "@/lib/project/testcase";
+import { isAcceptedVerdict } from "@/lib/result/track";
 import { watchTargets, type WatchFactory, type WatchTarget } from "@/lib/util/file-watch";
 import type { ProgressStream } from "@/lib/util/progress";
 
@@ -108,6 +109,8 @@ export interface SubmitAfterTestInvocation {
     language?: string;
     /** `false` disables progress and OSC 9;4 for the submission. */
     progress?: boolean;
+    /** Aborts a submission watch, for example when a hot run is interrupted. */
+    signal?: AbortSignal;
 }
 
 export type SubmitAfterTestFunction = (
@@ -146,6 +149,11 @@ export async function maybeSubmitAfterTests(
     return await submit(invocation);
 }
 
+/** Whether a watched submission settled as Accepted. */
+export function isAcceptedSubmissionResult(result: SubmitResult | undefined): boolean {
+    return result?.verdict !== undefined && isAcceptedVerdict(result.verdict.submission.verdict);
+}
+
 export interface ResolveTestWatchTargetsOptions {
     projectRoot: string;
     config: Config;
@@ -156,7 +164,7 @@ export interface ResolveTestWatchTargetsOptions {
 }
 
 /**
- * Directories and files that `neoj test --watch` monitors.
+ * Directories and files that `neoj test --hot` monitors.
  *
  * The solution sources, test cases, and configuration are watched. The
  * interactor or checker source is added only when that mode is requested, and
@@ -234,6 +242,8 @@ export interface RunWatchedTestsOptions {
     targets: readonly WatchTarget[];
     /** Clear the screen before each run when stdout is a terminal. */
     clearOnRun?: boolean;
+    /** Stop the watcher cleanly with exit code 0 when a run returns true. */
+    shouldStop?: (result: unknown) => boolean;
     stdout?: ProgressStream & { isTTY?: boolean };
     stderr?: ProgressStream;
     /** Quiet period after a file event before rerunning; defaults to 200 ms. */
@@ -272,6 +282,7 @@ export async function runWatchedTests(
     const clearOnRun = options.clearOnRun === true;
 
     let stopped = false;
+    let completed = false;
     let ready = false;
     let running = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -330,7 +341,7 @@ export async function runWatchedTests(
     }
 
     try {
-        while (!stopped) {
+        while (!stopped && !completed) {
             if (clearOnRun && stdout.isTTY === true) {
                 // Clear the screen and home the cursor without clearing scrollback.
                 stdout.write("\u001B[2J\u001B[H");
@@ -340,7 +351,10 @@ export async function runWatchedTests(
             const controller = new AbortController();
             current = controller;
             try {
-                await options.run(controller.signal);
+                const result = await options.run(controller.signal);
+                if (!stopped && options.shouldStop?.(result) === true) {
+                    completed = true;
+                }
             } catch (error) {
                 if (!stopped && !controller.signal.aborted) {
                     reportError(error);
@@ -352,7 +366,7 @@ export async function runWatchedTests(
                 }
             }
 
-            if (stopped) {
+            if (stopped || completed) {
                 break;
             }
             while (!stopped && !ready) {
@@ -414,13 +428,10 @@ export function createTestCommand(): Command<[string | undefined]> {
         .option("--no-show-line-numbers", "Do not number the lines")
         .option("-v, --verbose", "Print input and output for passing cases too")
         .option("-s, --submit", "Submit the solution when every test case passes")
-        .option("--watch", "Re-run tests when sources, test cases, or configuration change")
-        .option("--no-clear", "Do not clear the screen between --watch runs")
+        .option("--hot", "Re-run tests when sources, test cases, or configuration change")
+        .option("--no-clear", "Do not clear the screen between --hot runs")
         .action(async (source, options) => {
             try {
-                if (options.watch === true && options.submit === true) {
-                    throw new Error("--watch cannot be combined with --submit.");
-                }
                 const projectRoot = await requireInitializedProject(process.cwd());
                 const config = await loadConfig();
                 warnIfErrorIgnored(options);
@@ -457,10 +468,10 @@ export function createTestCommand(): Command<[string | undefined]> {
                     return await runTests(runOptions);
                 };
 
-                if (options.watch !== true) {
+                if (options.hot !== true) {
                     const result = await execute(config, undefined);
                     process.exitCode = result.exitCode;
-                    await maybeSubmitAfterTests(result, options.submit, {
+                    const submitted = await maybeSubmitAfterTests(result, options.submit, {
                         projectRoot,
                         config,
                         cwd: process.cwd(),
@@ -468,6 +479,9 @@ export function createTestCommand(): Command<[string | undefined]> {
                         language: options.language,
                         progress: options.progress,
                     });
+                    if (submitted?.exitCode !== undefined) {
+                        process.exitCode = submitted.exitCode;
+                    }
                     return;
                 }
 
@@ -484,9 +498,20 @@ export function createTestCommand(): Command<[string | undefined]> {
                     stdout: process.stdout,
                     stderr: process.stderr,
                     handleSignals: true,
+                    shouldStop: (accepted) => accepted === true,
                     run: async (signal) => {
                         const currentConfig = await loadConfig();
-                        await execute(currentConfig, signal);
+                        const result = await execute(currentConfig, signal);
+                        const submitted = await maybeSubmitAfterTests(result, options.submit, {
+                            projectRoot,
+                            config: currentConfig,
+                            cwd: process.cwd(),
+                            source,
+                            language: options.language,
+                            progress: options.progress,
+                            signal,
+                        });
+                        return isAcceptedSubmissionResult(submitted);
                     },
                 });
                 process.exitCode = watched.exitCode;

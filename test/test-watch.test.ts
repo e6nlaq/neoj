@@ -211,6 +211,26 @@ describe("runWatchedTests", () => {
         expect(fake.handles.every((handle) => handle.closed)).toBe(true);
     });
 
+    it("stops cleanly with exit code 0 when shouldStop accepts the run result", async () => {
+        const fake = createFakeWatch();
+        let runs = 0;
+        const result = await runWatchedTests({
+            targets: [{ directory: "src", recursive: true }],
+            watch: fake.watch,
+            handleSignals: false,
+            shouldStop: (value) => value === "accepted",
+            run: async () => {
+                runs += 1;
+                return "accepted";
+            },
+            stdout: createCapture().stream,
+            stderr: createCapture().stream,
+        });
+        expect(result).toEqual({ exitCode: 0 });
+        expect(runs).toBe(1);
+        expect(fake.handles.every((handle) => handle.closed)).toBe(true);
+    });
+
     it("debounces file changes and reruns after the first run finishes", async () => {
         const controller = new AbortController();
         const fake = createFakeWatch();

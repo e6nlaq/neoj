@@ -355,6 +355,11 @@
                     "description": "Open the submission page in the browser after a successful submit.",
                     "default": true
                 },
+                "watch": {
+                    "type": "boolean",
+                    "description": "Wait until the submission verdict settles after neoj submit or neoj test --submit. neoj submit --watch and --no-watch override it.",
+                    "default": false
+                },
                 "fallback": {
                     "anyOf": [
                         {
@@ -414,6 +419,7 @@
                 "confirm": true,
                 "wait": 3,
                 "open": true,
+                "watch": false,
                 "preview_lines": 5,
                 "presubmit_timeout": 30,
                 "presubmit_output_limit": 8,

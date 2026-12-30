@@ -70,6 +70,7 @@ submit = { atcoder = "6082", yukicoder = "python3", shareoj = "python314", codef
 confirm = true
 wait = 3
 open = true
+watch = false
 fallback = "clip"
 preview_lines = 5
 presubmit_timeout = 30

@@ -1188,11 +1188,13 @@ export interface SubmitResult {
 
 export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult> {
     const platformLanguage = options.platformLanguage?.trim();
+    const watch =
+        options.dryRun === true ? false : (options.watch ?? options.config.submit.watch === true);
     if (options.dryRun === true && platformLanguage !== undefined && platformLanguage !== "") {
         throw new Error("--dry-run cannot be combined with --platform-language.");
     }
-    if (options.timeoutSeconds !== undefined && options.watch !== true) {
-        throw new Error("--timeout requires --watch.");
+    if (options.timeoutSeconds !== undefined && watch !== true) {
+        throw new Error("--timeout requires --watch or submit.watch = true.");
     }
     if (options.watch === true && options.dryRun === true) {
         throw new Error("--watch cannot be combined with --dry-run.");
@@ -1224,7 +1226,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     }
 
     if (
-        options.watch === true &&
+        watch === true &&
         (platform === undefined ||
             problemUrl === undefined ||
             metadata === undefined ||
@@ -1232,7 +1234,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     ) {
         throw trackingUnavailableError();
     }
-    if (options.watch === true && !isTrackedPlatform(platform!)) {
+    if (watch === true && !isTrackedPlatform(platform!)) {
         throw new Error(
             `Submission results are not supported for ${problemSource!.displayName}. Supported platforms are AtCoder, MOFE, ShareOJ, and yukicoder.`,
         );
@@ -1331,7 +1333,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         submissionUrl: string;
     }): Promise<{ verdict?: TrackedSubmission; exitCode?: number }> => {
         if (input.submissionId === undefined) {
-            if (options.watch === true) {
+            if (watch === true) {
                 throw trackingUnavailableError();
             }
             return {};
@@ -1354,7 +1356,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
             );
         }
 
-        if (options.watch !== true) {
+        if (watch !== true) {
             return {};
         }
 
@@ -1553,7 +1555,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
             return await submitThroughBridge(targetPlatform);
         }
 
-        if (options.watch === true) {
+        if (watch === true) {
             throw trackingUnavailableError();
         }
         await wait();
@@ -1661,7 +1663,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
                 submissionId: result.submissionId,
                 submissionUrl: result.submissionUrl,
             });
-        } else if (options.watch === true) {
+        } else if (watch === true) {
             throw new Error(
                 `Submission results are not supported for ${target.displayName}. Supported platforms are AtCoder, MOFE, ShareOJ, and yukicoder.`,
             );
@@ -1731,8 +1733,13 @@ export function createSubmitCommand(): Command<[string | undefined]> {
             "Submit through the neoj userscript when the platform blocks automated submission",
         )
         .option("--no-browser", "Copy the source instead of using the browser userscript")
-        .option("--watch", "Wait until the submission verdict settles")
-        .option("--timeout <seconds>", "Seconds to wait with --watch", parsePositiveSeconds)
+        .option("--watch", "Wait until the submission verdict settles (overrides submit.watch)")
+        .option("--no-watch", "Do not wait for the submission verdict (overrides submit.watch)")
+        .option(
+            "--timeout <seconds>",
+            "Seconds to wait with submission watching",
+            parsePositiveSeconds,
+        )
         .option("--progress", "Draw progress and emit OSC 9;4 progress reports")
         .option("--no-progress", "Do not draw progress or emit OSC 9;4 progress reports")
         .action(async (source, options) => {

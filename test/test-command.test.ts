@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
+import type { SubmitResult } from "@/feature/submit";
 import {
+    isAcceptedSubmissionResult,
     maybeSubmitAfterTests,
     parseErrorExponent,
     warnIfErrorIgnored,
@@ -53,6 +55,41 @@ describe("maybeSubmitAfterTests", () => {
         expect(calls).toEqual([invocation]);
         expect(infos).toEqual([]);
         expect(result).toEqual({ status: "submitted" });
+    });
+
+    it("forwards the abort signal to the submission", async () => {
+        calls = [];
+        infos = [];
+        const controller = new AbortController();
+        const invocationWithSignal = { ...invocation, signal: controller.signal };
+
+        await maybeSubmitAfterTests({ exitCode: 0 }, true, invocationWithSignal, submit, info);
+
+        expect(calls).toEqual([invocationWithSignal]);
+    });
+});
+
+describe("isAcceptedSubmissionResult", () => {
+    const withVerdict = (verdict: string): SubmitResult => ({
+        status: "submitted",
+        exitCode: verdict === "AC" ? 0 : 2,
+        verdict: {
+            platform: "atcoder",
+            pending: false,
+            submission: {
+                id: "1",
+                url: "https://atcoder.jp/contests/abc300/submissions/1",
+                verdict,
+            },
+        },
+    });
+
+    it("recognizes only an Accepted verdict", () => {
+        expect(isAcceptedSubmissionResult(withVerdict("AC"))).toBe(true);
+        expect(isAcceptedSubmissionResult(withVerdict("Accepted"))).toBe(true);
+        expect(isAcceptedSubmissionResult(withVerdict("WA"))).toBe(false);
+        expect(isAcceptedSubmissionResult({ status: "submitted" })).toBe(false);
+        expect(isAcceptedSubmissionResult(undefined)).toBe(false);
     });
 });
 

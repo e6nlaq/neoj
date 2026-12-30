@@ -373,9 +373,11 @@ by `[test.judge]` receives the solution's output and decides the verdict.
 With `-s`/`--submit`, a run in which every executed case passed continues into
 `neoj submit` with the same source and language. The submission follows the
 normal `neoj submit` behavior: the preview, the confirmation prompt, the
-presubmit command, and the `submit.*` settings all apply unchanged. When any
-case fails, nothing is submitted and `neoj test` still exits with the usual
-status. A failed submission is reported as an error, so the exit status is `1`.
+presubmit command, and the `submit.*` settings all apply unchanged. In
+particular, `submit.watch` controls whether the command waits for the verdict.
+When any case fails, nothing is submitted and `neoj test` still exits with the
+usual status. A failed submission is reported as an error, so the exit status
+is `1`.
 
 | Option                                           | Description                                                                   |
 | ------------------------------------------------ | ----------------------------------------------------------------------------- |
@@ -397,18 +399,21 @@ status. A failed submission is reported as an error, so the exit status is `1`.
 | `--show-line-numbers` / `--no-show-line-numbers` | Number the rows of the input and output tables.                               |
 | `-v`, `--verbose`                                | Print input and output for passing cases too.                                 |
 | `-s`, `--submit`                                 | Submit the solution when every test case passes.                              |
-| `--watch`                                        | Rerun the tests when watched files change.                                    |
-| `--no-clear`                                     | Do not clear the screen between `--watch` runs.                               |
+| `--hot`                                          | Re-run tests when watched files change.                                       |
+| `--no-clear`                                     | Do not clear the screen between `--hot` runs.                                 |
 
-With `--watch`, the command runs the tests once immediately and reruns them
+With `--hot`, the command runs the tests once immediately and reruns them
 after a short debounce (about 200 ms) whenever a watched file changes. It
 watches `source.folder`, the test-case directory, the nearest project
 `neoj.toml`, and `~/.neoj.toml`; when `-i` or `-j` is passed, the interactor or
 checker source is watched as well. `.neoj/` is never watched. A failing run
 keeps the watcher active. On a terminal the screen is cleared before each run
-without removing the scrollback; `--no-clear` appends instead. `--watch` cannot
-be combined with `--submit`. Each run reports progress as usual and clears the
-progress indicator while waiting for the next change.
+without removing the scrollback; `--no-clear` appends instead. `--hot` can be
+combined with `--submit`. When submission watching is enabled through
+`submit.watch` and the verdict is Accepted, the watcher stops and exits with
+`0`; a non-Accepted verdict or a submission error keeps it running for the next
+file change. Each run reports progress as usual and clears the progress
+indicator while waiting for the next change.
 
 See [Build and run the sample tests](../../workflow/build-and-run-tests/).
 
@@ -469,21 +474,21 @@ the text to the clipboard instead of submitting. `submit.fallback` does not
 apply, a failed copy exits with `1`, and `--platform-language` is rejected.
 `--wait`, `--no-wait`, `--open`, `--no-open`, and `--yes` are ignored.
 
-| Option                           | Description                                                  |
-| -------------------------------- | ------------------------------------------------------------ |
-| `-l`, `--language <key>`         | Use this `[languages.<key>]` entry instead of detecting one. |
-| `-p`, `--platform-language <id>` | Submit as this platform language ID.                         |
-| `--yes`                          | Skip the confirmation prompt. The wait still runs.           |
-| `--wait <seconds>`               | Override `submit.wait` for one run.                          |
-| `--no-wait`                      | Submit immediately, as if `--wait 0` were given.             |
-| `--no-presubmit`                 | Submit the source file without running `presubmit`.          |
-| `--dry-run`                      | Show the preview without contacting the platform.            |
-| `--ignore-limit`                 | Send the source even if it exceeds the platform's limit.     |
-| `--open` / `--no-open`           | Open or do not open the submission page afterwards.          |
-| `--browser` / `--no-browser`     | Force the userscript or copy the source instead.             |
-| `--watch`                        | Wait until the submission verdict settles.                   |
-| `--timeout <seconds>`            | Seconds to wait with `--watch`; requires `--watch`.          |
-| `--progress` / `--no-progress`   | Draw or hide progress and OSC 9;4 progress reports.          |
+| Option                           | Description                                                                  |
+| -------------------------------- | ---------------------------------------------------------------------------- |
+| `-l`, `--language <key>`         | Use this `[languages.<key>]` entry instead of detecting one.                 |
+| `-p`, `--platform-language <id>` | Submit as this platform language ID.                                         |
+| `--yes`                          | Skip the confirmation prompt. The wait still runs.                           |
+| `--wait <seconds>`               | Override `submit.wait` for one run.                                          |
+| `--no-wait`                      | Submit immediately, as if `--wait 0` were given.                             |
+| `--no-presubmit`                 | Submit the source file without running `presubmit`.                          |
+| `--dry-run`                      | Show the preview without contacting the platform.                            |
+| `--ignore-limit`                 | Send the source even if it exceeds the platform's limit.                     |
+| `--open` / `--no-open`           | Open or do not open the submission page afterwards.                          |
+| `--browser` / `--no-browser`     | Force the userscript or copy the source instead.                             |
+| `--watch` / `--no-watch`         | Wait or do not wait for the verdict; overrides `submit.watch`.               |
+| `--timeout <seconds>`            | Seconds to wait while watching; requires `--watch` or `submit.watch = true`. |
+| `--progress` / `--no-progress`   | Draw or hide progress and OSC 9;4 progress reports.                          |
 
 The command runs these steps in order: the language's `presubmit` command, the
 size check, a preview, the confirmation prompt (default **No**), the wait, and
@@ -534,16 +539,19 @@ a bare ID. A failed record write only prints a warning. Submissions without an
 ID—such as clipboard or browser fallback submissions and blank workspaces—cannot
 be recorded or tracked.
 
-With `--watch`, the command waits after submitting until the judge verdict
-settles and prints the result like `neoj result --watch`. Pending checks poll
-every 2 seconds with backoff up to 10 seconds, indefinitely unless
-`--timeout <seconds>` is given. The exit status is `0` for `AC`, `2` for any
+Submission watching waits after submitting until the judge verdict settles and
+prints the result like `neoj result --watch`. It is enabled by `submit.watch = true`
+in `neoj.toml` (default `false`) or by `--watch`, and `--no-watch` overrides the
+setting for one run. Pending checks poll every 2 seconds with backoff up to 10
+seconds, indefinitely unless `--timeout <seconds>` is given; `--timeout` can be
+used whenever watching is enabled. The exit status is `0` for `AC`, `2` for any
 other settled verdict, `1` for a timeout or fetch error, and `130` on Ctrl-C.
-`--watch` fails when the submission cannot be tracked: an unsupported platform
+Watching fails when the submission cannot be tracked: an unsupported platform
 such as Codeforces, a blank workspace, or a submission with no ID (for example
 `submit.fallback = "clip"`). Submit in the browser and run
 `neoj result <submission URL> --watch` for those cases. `neoj test --submit`
-does not pass the watch options to the submission.
+also honors `submit.watch`; with `--hot`, an Accepted verdict ends the watcher
+with exit code `0`.
 
 `--dry-run` performs no network request, login, language-ID lookup, or clipboard
 copy; it runs the presubmit command and prints the preview and size. It cannot be
@@ -812,10 +820,12 @@ saved so far.
 `neoj test` uses three values: `0` when every case passed, `1` for a compile,
 configuration, or environment error, and `2` when at least one case failed
 (`WA`, `TLE`, `MLE`, `OLE`, `IE`, or `RE`). Cases without an expected output are
-reported as `UNJUDGED` and do not change the exit status. With `--watch`, the
+reported as `UNJUDGED` and do not change the exit status. With `--hot`, the
 command keeps running after failures until Ctrl-C, which exits with `130`;
-option and configuration errors still exit with `1`. Combining `--watch` with
-`--submit` is an error.
+option and configuration errors still exit with `1`. With `--hot --submit`,
+an Accepted verdict ends the watcher with `0` when submission watching is
+enabled. A passing `--submit` run with `submit.watch = true` uses the
+submission watch exit status.
 
 `neoj run` exits with the program's own exit code. A configuration, compile, or
 start error sets `1`, and a program killed by a signal also sets `1` after a
@@ -824,9 +834,10 @@ one-line notice (hidden by `--silent`).
 `neoj submit` exits with `0` after a successful submission, after copying the
 source in a blank workspace, and when the confirmation or the login is cancelled.
 Configuration, presubmit, network, and
-platform errors set `1`. With `--watch`, the settled verdict decides the status:
-`0` for `AC`, `2` for any other settled verdict, `1` for a timeout or fetch
-error, and `130` on Ctrl-C.
+platform errors set `1`. When watching is enabled by `--watch` or
+`submit.watch = true`, the settled verdict decides the status: `0` for `AC`,
+`2` for any other settled verdict, `1` for a timeout or fetch error, and `130`
+on Ctrl-C.
 
 `neoj result` exits with `0` after printing a fetched result or the submission
 list, even when the verdict is still pending. Fetch, configuration, missing

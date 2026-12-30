@@ -73,7 +73,9 @@ the browser; neoj never solves or bypasses it.
 your latest submissions, and `neoj submit --watch` / `neoj result --watch` poll
 until the verdict settles (AtCoder, MOFE, ShareOJ, and yukicoder; yukicoder
 result lookups require an account API key from `neoj login yukicoder --method
-api-key`). `neoj test --watch` reruns the sample tests when watched files
+api-key`). Set `submit.watch = true` to watch after every `neoj submit` and
+`neoj test --submit`; with `neoj test --hot --submit`, an Accepted verdict ends
+the watcher. `neoj test --hot` reruns the sample tests when watched files
 change. `neoj test`, `neoj generate`, and the submission result commands also
 report progress with OSC 9;4 on supported terminals, controlled by
 `[progress].osc` in `neoj.toml` (`"auto"`, `true`, or `false`).
