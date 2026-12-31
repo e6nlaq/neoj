@@ -399,6 +399,12 @@ describe("ShareOjClient", () => {
             ["not an object", "has an invalid download reference."],
             [{ url: "http://api.share-oj.net/files/input.bin" }, "has a non-HTTPS download URL."],
             [{ url: "https://example.com/files/input.bin" }, "has a download URL outside ShareOJ."],
+            [
+                {
+                    url: "https://judge-dev.s3.dualstack.ap-northeast-1.amazonaws.com.evil.com/files/input.bin",
+                },
+                "has a download URL outside ShareOJ.",
+            ],
             [{ url: "https://api.share-oj.net/files/input.bin", size: -1 }, "has an invalid size."],
             [
                 { url: "https://api.share-oj.net/files/input.bin", sha256: "bad" },
@@ -504,6 +510,42 @@ describe("ShareOjClient", () => {
             { url: "https://api.share-oj.net/files/old.bin", redirect: "manual" },
             { url: "https://www.share-oj.net/files/new.bin", redirect: "manual" },
         ]);
+    });
+
+    it("downloads sample files from ShareOJ's Amazon S3 storage", async () => {
+        const expected = "12\n";
+        const sha256 = new Bun.CryptoHasher("sha256").update(expected).digest("hex");
+        const s3Url =
+            "https://judge-dev-test-data-9dd87175a2f9a8c7e6ccc96145.s3.dualstack.ap-northeast-1.amazonaws.com/test-files/output.txt?X-Amz-Signature=abc";
+        setFetch(async (input) => {
+            const url = String(input);
+            if (url === "https://api.share-oj.net/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13") {
+                return jsonResponse({ id: "x", title: "S3 Sample" });
+            }
+            if (url.endsWith("/samples")) {
+                return jsonResponse({
+                    items: [
+                        {
+                            name: "sample.txt",
+                            input: "3 4\n",
+                            output: "",
+                            outputFile: {
+                                url: s3Url,
+                                size: expected.length,
+                                sha256,
+                            },
+                        },
+                    ],
+                });
+            }
+            if (url === s3Url) {
+                return new Response(expected, { status: 200 });
+            }
+            throw new Error(`Unexpected fetch: ${url}`);
+        });
+
+        const problem = await new ShareOjClient().getProblem(problemUrl);
+        expect(problem.samples).toEqual([{ input: "3 4", output: "12" }]);
     });
 
     it("rejects sample file redirects that leave HTTPS or ShareOJ", async () => {
