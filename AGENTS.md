@@ -46,6 +46,15 @@ Build `neoj` as a modern, feature-rich alternative to `oj`, the competitive-prog
 - Keep interactive prompt imports lazy inside the action or prompt function. `createProgram()` is shared with completion generation, so a static `@inquirer/prompts` import makes completions load the prompt library and depend on test mocks for every export.
 - Update `docs/src/content/docs/shell-and-editor/shell-completions.md`, `docs/src/content/docs/reference/cli.md`, and the README in the same change that alters the completion command, supported shells, or candidates.
 
+## Documentation Guidelines
+
+- **Separate developer and user docs**: Keep `docs/src/content/docs/reference/api-client.md` and `docs/src/content/docs/contributing.mdx` (and their `ja/` counterparts) for API and contributor details. Keep all other docs (`start/`, `workflow/`, `accounts/`, `platforms.mdx`, `shell-and-editor/`, `reference/cli.md`, `reference/configuration.md`, `README.md`) focused on the user perspective: what users can do, how to configure and run commands, practical caveats, and troubleshooting.
+- **Keep internal implementation out of user-facing docs**: Do not include internal API endpoint paths (e.g., `GET /api/v1/...`), raw HTTP status codes (`401`/`403`/`422`/`429`), protocol internals (e.g., OSC escape state numbers, JSON envelope fields, loopback server headers/routes), internal registry/module names, or persistence internals (e.g., atomic writes, internal JSON schemas) unless directly required for user action (such as browser cookie names for login or removing a token file to rotate it).
+- **Document judge programs with runnable examples**: Keep `argv`, `stdin`/`stdout`/`stderr`, exit codes, limits, placeholders, and runnable examples for `gen`, `naive`, `interactor`, and `checker` in `docs/src/content/docs/workflow/judge-programs.mdx` and its `ja/` counterpart.
+- **Keep English and Japanese in sync**: Whenever updating commands, flags, defaults, platform support, or docs, update both `docs/src/content/docs/` and `docs/src/content/docs/ja/` in the same change. Ensure summary tables (`platforms.mdx`, `README.md`) match the detailed sections.
+- **Write clear, scannable prose**: Prefer short paragraphs and bullet lists over dense walls of text. In Japanese docs, write natural, direct Japanese without literal translations or inconsistent terminology.
+- **Validate docs before finishing**: Run `bun run format` and `bun run docs:build` after doc changes. In `.mdx` files, use self-closing tags such as `<br />`.
+
 ## Validation
 
 Run the relevant checks before finishing changes:
