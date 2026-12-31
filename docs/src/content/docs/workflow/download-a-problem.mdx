@@ -31,7 +31,7 @@ Supported URLs and notes per platform:
 - **Codeforces**: Accepts both `/contest/<contest-id>/problem/<index>` and `/problemset/problem/<contest-id>/<index>` URLs and treats them as the same problem (sharing one stash). No login is needed for public problems. Gym, group, and acmsguru URLs are not supported.
 - **MOFE**: Accepts `https://mofecoder.com/contests/<contestSlug>/tasks/<taskSlug>` (and `www.mofecoder.com`). A valid saved session is used automatically; otherwise downloads continue anonymously.
 - **ShareOJ**: Accepts both problem URLs (`/problems/<id>`) and contest problem URLs (`/contests/<contest-id>/<label>`), treating them as the same problem. No login is needed. Samples shown in the problem statement are downloaded both during and after a contest (problems cannot be resolved before a contest starts).
-- **yukicoder**: Accepts both `/problems/no/<number>` and `/problems/<problem-id>` URLs (note that the same number can refer to different problems in each form). Only public problems can be downloaded; private problems are not supported.
+- **yukicoder**: Accepts both `/problems/no/<number>` and `/problems/<problem-id>` URLs (note that the same number can refer to different problems in each form). Public problems can be downloaded without logging in. To download private problems, log in first with `neoj login yukicoder --method api-key`; the saved API key is sent automatically. Device tokens are not sent.
 - **AOJ**: Accepts the v1 URL (`description.jsp?id=<id>`), v2 `/problems/<id>`, and v2 course URLs (`/courses/lesson/.../<id>`). All three forms identify the same problem and keep your stash and working files.[^aoj-language]
 
 ## Download from the browser

@@ -7,11 +7,14 @@ import type { AtCoderProblem } from "@neoj/api/atcoder";
 import { AtCoderProblemRequestError } from "@neoj/api/atcoder";
 
 import { downloadProblem, formatSamples, getProblemWithLoginHint } from "@/feature/download";
+import { saveAuth, setAuthStoreForTesting } from "@/lib/auth";
 import { loadConfig } from "@/lib/project/config";
 import { readProblemMetadata, saveProblemMetadata } from "@/lib/project/problem-metadata";
 import { findStash, saveStash } from "@/lib/project/stash";
 import { downloadSamples } from "@/lib/project/testcase";
 import { createAnsiStyles } from "@/lib/util/ansi";
+
+import { installMemoryAuthStore } from "./helpers/mock-auth-store";
 
 let testRoot: string | undefined;
 const originalCwd = process.cwd();
@@ -477,35 +480,39 @@ describe("downloadProblem", () => {
         process.env.HOME = homeDirectory;
         process.env.LOCALAPPDATA = join(projectRoot, "local-app-data");
         process.chdir(projectRoot);
+        installMemoryAuthStore();
+        await saveAuth("yukicoder", { method: "api-key", apiKey: "ysb_secret" });
 
+        const authorizations: Array<string | null> = [];
         const originalFetch = globalThis.fetch;
         Object.defineProperty(globalThis, "fetch", {
             configurable: true,
             writable: true,
-            value: async () =>
-                new Response(
-                    `<html>
-                    <head><title> No.480 合計 - yukicoder</title></head>
-                    <body>
-                        <div id="content" data-problem-id="1480">
-                            <div class="sample">
-                                <div class="paragraph">
-                                    <h6>入力</h6><pre>3</pre>
-                                    <h6>出力</h6><pre>6</pre>
-                                </div>
-                            </div>
-                            <div class="sample">
-                                <div class="paragraph">
-                                    <h6>入力</h6><pre>1</pre>
-                                    <h6>出力</h6><pre>1</pre>
-                                </div>
-                            </div>
-                        </div>
-                        <event-timer start-time="2017-02-10T22:20:00+09:00" end-time="2017-02-11T00:20:00+09:00"></event-timer>
-                    </body>
-                </html>`,
-                    { status: 200 },
-                ),
+            value: async (input: string | URL | Request, init?: RequestInit) => {
+                const url = String(input);
+                authorizations.push(new Headers(init?.headers).get("Authorization"));
+                if (url.endsWith("/samples")) {
+                    return new Response(
+                        JSON.stringify({
+                            samples: [
+                                { name: "サンプル1", input: "3\n", output: "6\n" },
+                                { name: "サンプル2", input: "1\n", output: "1\n" },
+                            ],
+                        }),
+                        { status: 200, headers: { "Content-Type": "application/json" } },
+                    );
+                }
+                return new Response(
+                    JSON.stringify({
+                        No: 480,
+                        ProblemId: 1480,
+                        Title: "合計",
+                        ContestId: 157,
+                        Date: "2017-02-10T22:20:00+09:00",
+                    }),
+                    { status: 200, headers: { "Content-Type": "application/json" } },
+                );
+            },
         });
         try {
             await downloadProblem("https://yukicoder.me/problems/no/480");
@@ -515,7 +522,9 @@ describe("downloadProblem", () => {
                 writable: true,
                 value: originalFetch,
             });
+            setAuthStoreForTesting(undefined);
         }
+        expect(authorizations).toEqual(["Bearer ysb_secret", "Bearer ysb_secret"]);
 
         await expect(
             readdir(join(projectRoot, "test")).then((entries) => entries.sort()),

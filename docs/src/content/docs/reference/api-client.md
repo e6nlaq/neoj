@@ -317,13 +317,13 @@ the OS cache directory.
 
 ## yukicoder
 
-`YukicoderClient` talks to the public yukicoder API and the problem pages.
+`YukicoderClient` talks to the public yukicoder API and contest pages.
 
 | Member                                               | Returns                                   | Description                                                           |
 | ---------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------- |
 | `getContest(contestId)`                              | `Promise<ContestInfo>`                    | Fetches a contest page's problem table.                               |
-| `getProblem(url)`                                    | `Promise<YukicoderProblem>`               | Fetches a problem page and parses its samples.                        |
-| `getProblemSummary(url)`                             | `Promise<YukicoderProblemSummary>`        | Reads the problem number, title, and contest from the public API.     |
+| `getProblem(url, credential?)`                       | `Promise<YukicoderProblem>`               | Fetches the title and samples from the public API.                    |
+| `getProblemSummary(url, credential?)`                | `Promise<YukicoderProblemSummary>`        | Reads the problem number, title, and contest from the public API.     |
 | `requestDeviceCode(clientName)`                      | `Promise<YukicoderDeviceCode>`            | Starts the device authorization flow.                                 |
 | `pollDeviceToken(deviceCode, options?)`              | `Promise<YukicoderDeviceToken>`           | Polls until the user approves or the code expires.                    |
 | `getLanguages()`                                     | `Promise<YukicoderLanguage[]>`            | The public language list used by the submission form.                 |
@@ -349,10 +349,23 @@ seconds to the interval), and reports `access_denied`, `expired_token`,
 `invalid_grant`, and `unsupported_grant_type` with actionable messages. Pass
 `options.sleep` and `options.now` in tests to avoid real waiting.
 
-`getProblem()` accepts both `/problems/no/<number>` and `/problems/<id>`. The
-submission API needs the problem number, so `submit()` resolves the ID form
-through `/v1/problems/<id>` first. `getProblemSummary()` reads the same
-`/v1/problems/...` endpoint without fetching the problem page.
+`getProblem()` accepts both `/problems/no/<number>` and `/problems/<id>`. It
+reads the title from `/v1/problems/...` and the samples from
+`/v1/problems/.../samples`, and returns the title prefixed with the problem
+number (such as `No.480 合計`). The submission API needs the problem number, so
+`submit()` resolves the ID form through `/v1/problems/<id>` first.
+`getProblemSummary()` reads the same `/v1/problems/...` endpoint. For an
+unpublished problem the API reports no problem number, so `getProblem()`
+returns the title without a `No.<n>` prefix and `getProblemSummary()` omits
+`number` and `contestId`.
+
+`getProblem()`, `getProblemSummary()`, and `fetchYukicoderContestUrl()` accept
+an optional account API key as their `credential` argument and send it as
+`Authorization: Bearer <key>` to the problem API (`/v1/problems/...`), so
+private problems can be read. Without a key they request the problem
+anonymously; a 404 or 403 includes a hint to run
+`neoj login yukicoder --method api-key`, and a rejected key (401 or 403) asks
+you to log in again. `getContest()` reads HTML and does not send credentials.
 
 The device-flow token is submit-only. An account API key has broader access and
 should be treated like a password; the package accepts either as the
@@ -369,18 +382,17 @@ client never falls back to a public submission page. `getStatuses()` supplies
 
 ### yukicoder helpers
 
-| Function                                     | Description                                                                               |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `parseYukicoderContestUrl(value)`            | Validates `/contests/<numericId>`; returns `{ id, url }`.                                 |
-| `parseYukicoderContestPage(html, id)`        | Parses a contest page into `ContestInfo`.                                                 |
-| `parseYukicoderProblemUrl(value)`            | Validates a `/problems/no/<n>` or `/problems/<id>` URL.                                   |
-| `parseYukicoderProblem(html, url)`           | Parses a problem page into `YukicoderProblem` (title and samples).                        |
-| `parseYukicoderProblemRoute(value)`          | Returns `{ kind: "no" \| "id", number }`.                                                 |
-| `normalizeYukicoderCredential(value)`        | Removes an optional `Bearer ` prefix and rejects header-unsafe values.                    |
-| `isYukicoderJudgingStatus(statuses, status)` | Whether the status ID belongs to the `judging` category; unknown statuses return `false`. |
-| `buildYukicoderSubmissionsUrl(value)`        | Your submissions for the problem.                                                         |
-| `fetchYukicoderContestUrl(value)`            | Resolves the contest page through the public API; fails for standalone problems.          |
-| `parseYukicoderAuthUser(value)`              | Reads `{ id, name }` from an `/v1/authUser` body, dropping malformed fields.              |
+| Function                                       | Description                                                                               |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `parseYukicoderContestUrl(value)`              | Validates `/contests/<numericId>`; returns `{ id, url }`.                                 |
+| `parseYukicoderContestPage(html, id)`          | Parses a contest page into `ContestInfo`.                                                 |
+| `parseYukicoderProblemUrl(value)`              | Validates a `/problems/no/<n>` or `/problems/<id>` URL.                                   |
+| `parseYukicoderProblemRoute(value)`            | Returns `{ kind: "no" \| "id", number }`.                                                 |
+| `normalizeYukicoderCredential(value)`          | Removes an optional `Bearer ` prefix and rejects header-unsafe values.                    |
+| `isYukicoderJudgingStatus(statuses, status)`   | Whether the status ID belongs to the `judging` category; unknown statuses return `false`. |
+| `buildYukicoderSubmissionsUrl(value)`          | Your submissions for the problem.                                                         |
+| `fetchYukicoderContestUrl(value, credential?)` | Resolves the contest page through the public API; fails for standalone problems.          |
+| `parseYukicoderAuthUser(value)`                | Reads `{ id, name }` from an `/v1/authUser` body, dropping malformed fields.              |
 
 ## MOFE
 

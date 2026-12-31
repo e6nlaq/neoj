@@ -28,7 +28,7 @@ neoj d https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN/A
 - **Codeforces**: `/contest/<contest-id>/problem/<index>` と `/problemset/problem/<contest-id>/<index>` の両方に対応しており、同じ問題として扱われます（スタッシュも共有されます）。公開問題のダウンロードにログインは不要です。Gym、グループ、acmsguru の URL には対応していません。
 - **MOFE**: `https://mofecoder.com/contests/<contestSlug>/tasks/<taskSlug>`（`www.mofecoder.com` も可）に対応しています。ログイン済みであればセッションが自動で使われ、未ログインでもそのままダウンロードできます。
 - **ShareOJ**: 問題ページの URL（`/problems/<id>`）と、コンテスト問題 URL（`/contests/<contest-id>/<label>`）の両方に対応しており、同じ問題として扱われます。ログインは不要です。コンテスト開催中・終了後を問わず、問題文に表示されているサンプルを取得します（コンテスト開始前は取得できません）。
-- **yukicoder**: `/problems/no/<number>` と `/problems/<problem-id>` の両方に対応しています（同じ数値でも形式によって別の問題を指す場合があります）。ダウンロードできるのは公開問題のみで、非公開問題には対応していません。
+- **yukicoder**: `/problems/no/<number>` と `/problems/<problem-id>` の両方に対応しています（同じ数値でも形式によって別の問題を指す場合があります）。公開問題はログインなしでダウンロードできます。非公開問題をダウンロードする場合は、事前に `neoj login yukicoder --method api-key` でログインしてください。保存済みの API キーは自動で送信されます（デバイストークンは送信されません）。
 - **AOJ**: v1 URL（`description.jsp?id=<id>`）、v2 の `/problems/<id>`、v2 のコース URL（`/courses/lesson/.../<id>`）の 3 形式に対応しています。どの形式でダウンロードしても同じ問題として扱われ、スタッシュや作業ファイルは維持されます。[^aoj-language]
 
 ## ブラウザからダウンロードする

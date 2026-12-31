@@ -18,6 +18,7 @@ import {
 import { buildYukicoderSubmissionsUrl, fetchYukicoderContestUrl } from "@neoj/api/yukicoder";
 import { consola } from "consola";
 
+import { readYukicoderApiKey } from "@/feature/login/yukicoder";
 import { findProblemSource } from "@/feature/problem-sources";
 import {
     describeNoProblemUrl,
@@ -68,7 +69,10 @@ export async function resolveOpenUrl(
             if (target === "submissions") {
                 return buildYukicoderSubmissionsUrl(problemUrl).href;
             }
-            return (await (options.fetchContestUrl ?? fetchYukicoderContestUrl)(problemUrl)).href;
+            if (options.fetchContestUrl !== undefined) {
+                return (await options.fetchContestUrl(problemUrl)).href;
+            }
+            return (await fetchYukicoderContestUrl(problemUrl, await readYukicoderApiKey())).href;
         case "aoj":
             throw new TypeError(
                 'AOJ does not support "neoj open --contest" or "neoj open --submissions" yet.',

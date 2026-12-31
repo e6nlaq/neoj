@@ -1,4 +1,4 @@
-import { parse, type HTMLElement } from "node-html-parser";
+import { parse } from "node-html-parser";
 import * as v from "valibot";
 
 import type { ContestInfo, ContestProblem } from "./contest.js";
@@ -233,10 +233,13 @@ export interface PollDeviceTokenOptions {
     now?: () => number;
 }
 
-/** A non-2xx response from a yukicoder problem page. */
+/** A non-2xx response from the yukicoder problem API. */
 export class YukicoderProblemRequestError extends Error {
-    constructor(readonly status: number) {
-        super(`yukicoder problem request failed (${status}).`);
+    constructor(
+        readonly status: number,
+        message = `yukicoder problem request failed (${status}).`,
+    ) {
+        super(message);
         this.name = "YukicoderProblemRequestError";
     }
 }
@@ -324,15 +327,23 @@ function parseJsonWithSchema<TSchema extends v.GenericSchema>(
 
 const problemNumberSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 const problemSummarySchema = v.object({
-    No: problemNumberSchema,
+    No: v.nullable(problemNumberSchema),
     Title: v.optional(v.nullable(v.string())),
     ContestId: v.optional(v.nullable(problemNumberSchema)),
+});
+const problemSamplesSchema = v.object({
+    samples: v.array(
+        v.object({
+            input: v.string(),
+            output: v.string(),
+        }),
+    ),
 });
 
 /** A problem's public API summary, without reading the problem page. */
 export interface YukicoderProblemSummary {
-    /** The problem number. */
-    number: number;
+    /** The problem number, when the problem is published. */
+    number?: number;
     /** The problem title, when the API reports one. */
     title?: string;
     /** The contest that owns the problem, when reported. */
@@ -364,30 +375,100 @@ export function parseYukicoderProblemRoute(value: string): YukicoderProblemRoute
     return { kind: match[1] === undefined ? "id" : "no", number };
 }
 
-async function fetchProblemSummary(route: YukicoderProblemRoute) {
-    const path = route.kind === "no" ? `no/${route.number}` : String(route.number);
-    const response = await request(`${API_ORIGIN}/v1/problems/${path}`, {
-        headers: { "User-Agent": USER_AGENT },
+function problemApiPath(route: YukicoderProblemRoute): string {
+    return route.kind === "no" ? `no/${route.number}` : String(route.number);
+}
+
+function problemRequestHeaders(credential: string | undefined): Record<string, string> {
+    const headers: Record<string, string> = { "User-Agent": USER_AGENT };
+    if (credential !== undefined) {
+        headers.Authorization = `Bearer ${normalizeYukicoderCredential(credential)}`;
+    }
+    return headers;
+}
+
+function problemRequestError(
+    status: number,
+    credential: string | undefined,
+): YukicoderProblemRequestError {
+    if (credential === undefined) {
+        if (status === 403 || status === 404) {
+            return new YukicoderProblemRequestError(
+                status,
+                `yukicoder problem request failed (${status}). If this is an unpublished problem, run "neoj login yukicoder --method api-key" and try again.`,
+            );
+        }
+    } else if (status === 401 || status === 403) {
+        return new YukicoderProblemRequestError(
+            status,
+            `yukicoder rejected the problem request (${status}). Run "neoj login yukicoder --method api-key" and try again.`,
+        );
+    } else if (status === 404) {
+        return new YukicoderProblemRequestError(
+            status,
+            "yukicoder problem request failed (404). The problem was not found or is not available to this account.",
+        );
+    }
+    return new YukicoderProblemRequestError(status);
+}
+
+async function fetchProblemSummary(route: YukicoderProblemRoute, credential?: string) {
+    const response = await request(`${API_ORIGIN}/v1/problems/${problemApiPath(route)}`, {
+        headers: problemRequestHeaders(credential),
     });
     if (!response.ok) {
-        throw new YukicoderProblemRequestError(response.status);
+        throw problemRequestError(response.status, credential);
     }
 
-    return parseJsonWithSchema(
-        await readJson(response, "problem"),
-        problemSummarySchema,
-        "problem",
+    const body = await readJson(response, "problem");
+    if (Array.isArray(body)) {
+        // yukicoder returns all public problems for an unknown `/no/<n>` number.
+        throw problemRequestError(404, credential);
+    }
+
+    return parseJsonWithSchema(body, problemSummarySchema, "problem");
+}
+
+function normalizeSample(value: string): string {
+    return value.trim().replaceAll("\r\n", "\n");
+}
+
+async function fetchProblemSamples(
+    route: YukicoderProblemRoute,
+    credential?: string,
+): Promise<ProblemSample[]> {
+    const response = await request(`${API_ORIGIN}/v1/problems/${problemApiPath(route)}/samples`, {
+        headers: problemRequestHeaders(credential),
+    });
+    if (!response.ok) {
+        throw problemRequestError(response.status, credential);
+    }
+
+    const parsed = parseJsonWithSchema(
+        await readJson(response, "problem samples"),
+        problemSamplesSchema,
+        "problem samples",
     );
+    return parsed.samples.map((sample) => ({
+        input: normalizeSample(sample.input),
+        output: normalizeSample(sample.output),
+    }));
 }
 
 /** Resolve either URL form to the problem No. used by the submission API. */
-async function resolveProblemNumber(value: string): Promise<number> {
+async function resolveProblemNumber(value: string, credential?: string): Promise<number> {
     const route = parseYukicoderProblemRoute(value);
     if (route.kind === "no") {
         return route.number;
     }
 
-    return (await fetchProblemSummary(route)).No;
+    const number = (await fetchProblemSummary(route, credential)).No;
+    if (number === null) {
+        throw new Error(
+            "This yukicoder problem is not published yet and has no problem number for submission.",
+        );
+    }
+    return number;
 }
 
 /** Your own submissions for a problem URL. */
@@ -505,86 +586,13 @@ export function parseYukicoderContestPage(html: string, contestId: string): Cont
  * The contest ID is not part of the problem URL, so it comes from the public
  * yukicoder API. Problems that are not part of a contest cannot be resolved.
  */
-export async function fetchYukicoderContestUrl(value: string): Promise<URL> {
-    const problem = await fetchProblemSummary(parseYukicoderProblemRoute(value));
+export async function fetchYukicoderContestUrl(value: string, credential?: string): Promise<URL> {
+    const problem = await fetchProblemSummary(parseYukicoderProblemRoute(value), credential);
     if (problem.ContestId === null || problem.ContestId === undefined) {
         throw new Error("This yukicoder problem does not belong to a contest.");
     }
 
     return new URL(`/contests/${problem.ContestId}`, YUKICODER_ORIGIN);
-}
-
-function normalizePre(value: string): string {
-    return value.trim().replaceAll("\r\n", "\n");
-}
-
-function findPreAfter(element: HTMLElement): HTMLElement | undefined {
-    let sibling = element.nextElementSibling;
-    while (sibling) {
-        if (sibling.tagName === "PRE") {
-            return sibling;
-        }
-        if (sibling.tagName === "H6") {
-            return undefined;
-        }
-        sibling = sibling.nextElementSibling;
-    }
-
-    return undefined;
-}
-
-function parseSamples(document: HTMLElement): ProblemSample[] {
-    return document.querySelectorAll(".sample").map((element, index) => {
-        const paragraph = element.querySelector(".paragraph") ?? element;
-        const sample: { input?: string; output?: string } = {};
-
-        for (const heading of paragraph.querySelectorAll("h6")) {
-            const pre = findPreAfter(heading);
-            if (pre === undefined) {
-                continue;
-            }
-
-            const label = heading.textContent.trim();
-            if (/^(入力|input|sample input)$/i.test(label)) {
-                sample.input = normalizePre(pre.textContent);
-            } else if (/^(出力|output|sample output)$/i.test(label)) {
-                sample.output = normalizePre(pre.textContent);
-            }
-        }
-
-        const preElements = paragraph.querySelectorAll("pre");
-        if (sample.input === undefined && preElements[0] !== undefined) {
-            sample.input = normalizePre(preElements[0].textContent);
-        }
-        if (sample.output === undefined && preElements[1] !== undefined) {
-            sample.output = normalizePre(preElements[1].textContent);
-        }
-
-        if (sample.input === undefined || sample.output === undefined) {
-            throw new Error(`yukicoder sample ${index + 1} is missing its input or output.`);
-        }
-
-        return { input: sample.input, output: sample.output };
-    });
-}
-
-/** Parse a problem page into a title and its samples. */
-export function parseYukicoderProblem(html: string, url: string): YukicoderProblem {
-    const document = parse(html);
-    if (!document.querySelector("#content[data-problem-id]")) {
-        throw new Error("yukicoder problem was not found in the response.");
-    }
-
-    const title = document.querySelector("title")?.textContent.trim();
-    if (!title) {
-        throw new Error("yukicoder problem title was not found in the response.");
-    }
-
-    return {
-        url,
-        title,
-        samples: parseSamples(document),
-    };
 }
 
 /** yukicoder problem, login, language, and submission requests. */
@@ -606,28 +614,35 @@ export class YukicoderClient {
     }
 
     /** Fetch a problem's public API summary without reading its page. */
-    async getProblemSummary(url: string): Promise<YukicoderProblemSummary> {
+    async getProblemSummary(url: string, credential?: string): Promise<YukicoderProblemSummary> {
         const route = parseYukicoderProblemRoute(url);
-        const summary = await fetchProblemSummary(route);
+        const summary = await fetchProblemSummary(route, credential);
         const title = summary.Title?.trim() ?? "";
         return {
-            number: summary.No,
+            ...(summary.No == null ? {} : { number: summary.No }),
             ...(title === "" ? {} : { title }),
             ...(summary.ContestId == null ? {} : { contestId: summary.ContestId }),
         };
     }
 
-    /** Fetch a problem page and parse its samples. */
-    async getProblem(url: string): Promise<YukicoderProblem> {
+    /** Fetch a problem's title and samples from the public API. */
+    async getProblem(url: string, credential?: string): Promise<YukicoderProblem> {
         const problemUrl = parseYukicoderProblemUrl(url);
-        const response = await request(problemUrl.href, {
-            headers: { "User-Agent": USER_AGENT },
-        });
-        if (!response.ok) {
-            throw new YukicoderProblemRequestError(response.status);
+        const route = parseYukicoderProblemRoute(problemUrl.href);
+        const [summary, samples] = await Promise.all([
+            fetchProblemSummary(route, credential),
+            fetchProblemSamples(route, credential),
+        ]);
+        const title = summary.Title?.trim();
+        if (title === undefined || title === "") {
+            throw new Error("yukicoder problem title was not found in the response.");
         }
 
-        return parseYukicoderProblem(await response.text(), problemUrl.href);
+        return {
+            url: problemUrl.href,
+            title: summary.No == null ? title : `No.${summary.No} ${title}`,
+            samples,
+        };
     }
 
     /** Start the device flow with the client name shown to the user. */
@@ -859,7 +874,7 @@ export class YukicoderClient {
         source: string,
     ): Promise<YukicoderSubmissionResult> {
         const normalized = normalizeYukicoderCredential(credential);
-        const number = await resolveProblemNumber(problemUrl);
+        const number = await resolveProblemNumber(problemUrl, normalized);
         const body = new FormData();
         body.set("lang", languageId);
         body.set("source", source);
