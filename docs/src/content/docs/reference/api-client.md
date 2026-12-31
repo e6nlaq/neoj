@@ -196,6 +196,8 @@ no arguments.
 | `getLanguages(url)`                      | `Promise<AtCoderLanguage[]>`                    | Languages accepted for the task.                                                                  |
 | `getLanguagesForContest(contestId)`      | `Promise<AtCoderLanguage[]>`                    | Languages of a contest, without a downloaded task.                                                |
 | `getLatestSubmission(url)`               | `Promise<AtCoderSubmissionResult \| undefined>` | The newest submission for the task, or `undefined` when the list cannot be read.                  |
+| `getSubmission(url)`                     | `Promise<AtCoderSubmission>`                    | Fetches one submission page with its verdict, language, time, and memory.                         |
+| `getMySubmissions(query, options?)`      | `Promise<AtCoderSubmission[]>`                  | Lists your submissions for a contest (and optional task), newest first.                           |
 | `submit(url, languageId, source, page?)` | `Promise<AtCoderSubmissionResult>`              | Posts the source. Pass a cached page to skip the extra request.                                   |
 
 ```ts
@@ -223,22 +225,37 @@ page where a browser can submit instead (no submission was created).
 `getLatestSubmission(url)` reads the task's newest visible submission, which a
 caller can poll to confirm a browser submission.
 
+`getSubmission()` and `getMySubmissions()` read the logged-in account's pages
+and require the session cookie. They use `redirect: "manual"`, so a redirect to
+`/login` throws an error instead of returning the sign-in page. `getSubmission()`
+takes a `/contests/<contestId>/submissions/<id>` URL, because AtCoder submission
+IDs are only unique within a contest. `getMySubmissions()` takes an
+`AtCoderMySubmissionsQuery` (`contestId` and an optional `taskId`) and an
+optional `limit`; results are newest first. Each `AtCoderSubmission` carries
+`id`, `contestId`, `url`, optional `problemUrl`, `language`, `submittedAt`,
+`timeMs`, and `memoryKb`, plus `pending`.
+
 ### AtCoder helpers
 
-| Function                                        | Description                                                                   |
-| ----------------------------------------------- | ----------------------------------------------------------------------------- |
-| `parseAtCoderContestUrl(value)`                 | Validates `/contests/<id>` or `/contests/<id>/tasks`; returns `{ id, url }`.  |
-| `parseAtCoderContestPage(html, contestId)`      | Parses a tasks page into `ContestInfo`.                                       |
-| `parseAtCoderProblemUrl(value)`                 | Validates `/contests/<contestId>/tasks/<taskId>` and returns the URL.         |
-| `parseAtCoderProblem(html, url)`                | Parses a problem page into `AtCoderProblem` (title, samples, contest window). |
-| `parseAtCoderTask(value)`                       | Returns `{ contestId, taskId }` for a task URL.                               |
-| `normalizeRevelSession(value)`                  | Removes an optional `REVEL_SESSION=` prefix and validates the value.          |
-| `parseAtCoderUsername(html)`                    | Reads the account name from a page; `undefined` when unreadable.              |
-| `buildAtCoderContestUrl(value)`                 | The contest page of a task URL.                                               |
-| `buildAtCoderSubmissionsUrl(value)`             | Your submissions for the task.                                                |
-| `buildAtCoderSubmitUrl(value)`                  | The submission form with `taskScreenName` preselected.                        |
-| `parseAtCoderSubmitPage(html, submitUrl, task)` | Parses a submission form into `AtCoderSubmitPage`.                            |
-| `parseAtCoderLatestSubmission(html, contestId)` | Reads the newest submission ID from a submissions page.                       |
+| Function                                                                      | Description                                                                              |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `parseAtCoderContestUrl(value)`                                               | Validates `/contests/<id>` or `/contests/<id>/tasks`; returns `{ id, url }`.             |
+| `parseAtCoderContestPage(html, contestId)`                                    | Parses a tasks page into `ContestInfo`.                                                  |
+| `parseAtCoderProblemUrl(value)`                                               | Validates `/contests/<contestId>/tasks/<taskId>` and returns the URL.                    |
+| `parseAtCoderProblem(html, url)`                                              | Parses a problem page into `AtCoderProblem` (title, samples, contest window).            |
+| `parseAtCoderTask(value)`                                                     | Returns `{ contestId, taskId }` for a task URL.                                          |
+| `normalizeRevelSession(value)`                                                | Removes an optional `REVEL_SESSION=` prefix and validates the value.                     |
+| `parseAtCoderUsername(html)`                                                  | Reads the account name from a page; `undefined` when unreadable.                         |
+| `parseAtCoderSubmissionUrl(value)`                                            | Validates `/contests/<id>/submissions/<id>`; returns `{ contestId, submissionId, url }`. |
+| `buildAtCoderSubmissionUrl(contestId, submissionId)`                          | The canonical submission page URL.                                                       |
+| `parseAtCoderSubmissionDetail(html, contestId, submissionId, submissionUrl?)` | Parses a submission page into `AtCoderSubmission`.                                       |
+| `parseAtCoderSubmissionList(html, contestId, taskId?)`                        | Parses a submissions list page into `AtCoderSubmission[]`.                               |
+| `isAtCoderPendingVerdict(verdict)`                                            | Whether the verdict is `WJ`, `WR`, `JUDGING`, or `WAITING`.                              |
+| `buildAtCoderContestUrl(value)`                                               | The contest page of a task URL.                                                          |
+| `buildAtCoderSubmissionsUrl(value)`                                           | Your submissions for the task.                                                           |
+| `buildAtCoderSubmitUrl(value)`                                                | The submission form with `taskScreenName` preselected.                                   |
+| `parseAtCoderSubmitPage(html, submitUrl, task)`                               | Parses a submission form into `AtCoderSubmitPage`.                                       |
+| `parseAtCoderLatestSubmission(html, contestId)`                               | Reads the newest submission ID from a submissions page.                                  |
 
 `login()` uses a redirect from `/settings` to `/login` as the signed-out signal.
 A page that renders a sign-in form with HTTP 200 would not be detected; the
@@ -302,16 +319,19 @@ the OS cache directory.
 
 `YukicoderClient` talks to the public yukicoder API and the problem pages.
 
-| Member                                               | Returns                                   | Description                                                       |
-| ---------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------- |
-| `getContest(contestId)`                              | `Promise<ContestInfo>`                    | Fetches a contest page's problem table.                           |
-| `getProblem(url)`                                    | `Promise<YukicoderProblem>`               | Fetches a problem page and parses its samples.                    |
-| `requestDeviceCode(clientName)`                      | `Promise<YukicoderDeviceCode>`            | Starts the device authorization flow.                             |
-| `pollDeviceToken(deviceCode, options?)`              | `Promise<YukicoderDeviceToken>`           | Polls until the user approves or the code expires.                |
-| `getLanguages()`                                     | `Promise<YukicoderLanguage[]>`            | The public language list used by the submission form.             |
-| `submit(problemUrl, credential, languageId, source)` | `Promise<YukicoderSubmissionResult>`      | Submits source and returns the new submission.                    |
-| `getAuthUser(credential)`                            | `Promise<YukicoderAuthUser \| undefined>` | Reads the account; `undefined` means the credential was rejected. |
-| `checkCredential(credential)`                        | `Promise<boolean>`                        | Whether the API accepts the credential.                           |
+| Member                                               | Returns                                   | Description                                                           |
+| ---------------------------------------------------- | ----------------------------------------- | --------------------------------------------------------------------- |
+| `getContest(contestId)`                              | `Promise<ContestInfo>`                    | Fetches a contest page's problem table.                               |
+| `getProblem(url)`                                    | `Promise<YukicoderProblem>`               | Fetches a problem page and parses its samples.                        |
+| `getProblemSummary(url)`                             | `Promise<YukicoderProblemSummary>`        | Reads the problem number, title, and contest from the public API.     |
+| `requestDeviceCode(clientName)`                      | `Promise<YukicoderDeviceCode>`            | Starts the device authorization flow.                                 |
+| `pollDeviceToken(deviceCode, options?)`              | `Promise<YukicoderDeviceToken>`           | Polls until the user approves or the code expires.                    |
+| `getLanguages()`                                     | `Promise<YukicoderLanguage[]>`            | The public language list used by the submission form.                 |
+| `submit(problemUrl, credential, languageId, source)` | `Promise<YukicoderSubmissionResult>`      | Submits source and returns the new submission.                        |
+| `getStatuses()`                                      | `Promise<YukicoderStatus[]>`              | Lists the judge status IDs and categories from `/v1/statuses`.        |
+| `getSubmission(submissionId, credential)`            | `Promise<YukicoderSubmissionInfo>`        | Reads one submission through the official `/v1/submissions/{id}` API. |
+| `getAuthUser(credential)`                            | `Promise<YukicoderAuthUser \| undefined>` | Reads the account; `undefined` means the credential was rejected.     |
+| `checkCredential(credential)`                        | `Promise<boolean>`                        | Whether the API accepts the credential.                               |
 
 ```ts
 import { YukicoderClient } from "@neoj/api/yukicoder";
@@ -331,25 +351,36 @@ seconds to the interval), and reports `access_denied`, `expired_token`,
 
 `getProblem()` accepts both `/problems/no/<number>` and `/problems/<id>`. The
 submission API needs the problem number, so `submit()` resolves the ID form
-through `/v1/problems/<id>` first.
+through `/v1/problems/<id>` first. `getProblemSummary()` reads the same
+`/v1/problems/...` endpoint without fetching the problem page.
 
 The device-flow token is submit-only. An account API key has broader access and
 should be treated like a password; the package accepts either as the
 `credential` argument and never stores it.
 
+`getSubmission()` reads `/v1/submissions/{id}` with a Bearer credential. The
+endpoint is limited to yukicoder supporters and accepts an account API key, not
+a device-flow token. The response is normalized into `YukicoderSubmissionInfo`
+(`id`, optional `problemId`, `problemUrl`, `languageId`, `firstStatus`,
+`timeMs`, `score`, `submittedAt`, and the current `verdict` from `status`). A
+401 or 403 throws `YukicoderSubmissionRequestError` with its `status`; the
+client never falls back to a public submission page. `getStatuses()` supplies
+`YukicoderStatus` entries with `id`, `category`, and an optional `description`.
+
 ### yukicoder helpers
 
-| Function                              | Description                                                                      |
-| ------------------------------------- | -------------------------------------------------------------------------------- |
-| `parseYukicoderContestUrl(value)`     | Validates `/contests/<numericId>`; returns `{ id, url }`.                        |
-| `parseYukicoderContestPage(html, id)` | Parses a contest page into `ContestInfo`.                                        |
-| `parseYukicoderProblemUrl(value)`     | Validates a `/problems/no/<n>` or `/problems/<id>` URL.                          |
-| `parseYukicoderProblem(html, url)`    | Parses a problem page into `YukicoderProblem` (title and samples).               |
-| `parseYukicoderProblemRoute(value)`   | Returns `{ kind: "no" \| "id", number }`.                                        |
-| `normalizeYukicoderCredential(value)` | Removes an optional `Bearer ` prefix and rejects header-unsafe values.           |
-| `buildYukicoderSubmissionsUrl(value)` | Your submissions for the problem.                                                |
-| `fetchYukicoderContestUrl(value)`     | Resolves the contest page through the public API; fails for standalone problems. |
-| `parseYukicoderAuthUser(value)`       | Reads `{ id, name }` from an `/v1/authUser` body, dropping malformed fields.     |
+| Function                                     | Description                                                                               |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `parseYukicoderContestUrl(value)`            | Validates `/contests/<numericId>`; returns `{ id, url }`.                                 |
+| `parseYukicoderContestPage(html, id)`        | Parses a contest page into `ContestInfo`.                                                 |
+| `parseYukicoderProblemUrl(value)`            | Validates a `/problems/no/<n>` or `/problems/<id>` URL.                                   |
+| `parseYukicoderProblem(html, url)`           | Parses a problem page into `YukicoderProblem` (title and samples).                        |
+| `parseYukicoderProblemRoute(value)`          | Returns `{ kind: "no" \| "id", number }`.                                                 |
+| `normalizeYukicoderCredential(value)`        | Removes an optional `Bearer ` prefix and rejects header-unsafe values.                    |
+| `isYukicoderJudgingStatus(statuses, status)` | Whether the status ID belongs to the `judging` category; unknown statuses return `false`. |
+| `buildYukicoderSubmissionsUrl(value)`        | Your submissions for the problem.                                                         |
+| `fetchYukicoderContestUrl(value)`            | Resolves the contest page through the public API; fails for standalone problems.          |
+| `parseYukicoderAuthUser(value)`              | Reads `{ id, name }` from an `/v1/authUser` body, dropping malformed fields.              |
 
 ## MOFE
 
@@ -357,14 +388,16 @@ should be treated like a password; the package accepts either as the
 contests, authentication, languages, and submissions. Auth headers are passed to
 each call as `MofeAuthHeaders` (`accessToken`, `client`, `uid`) and never stored.
 
-| Member                                   | Returns                   | Description                                                                               |
-| ---------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------- |
-| `getProblem(url, auth?)`                 | `Promise<MofeProblem>`    | Fetches a task's samples and derives its `<contestSlug>_<taskSlug>` key.                  |
-| `getContest(contestSlug, auth?)`         | `Promise<ContestInfo>`    | Fetches the contest's tasks with their displayed positions and titles.                    |
-| `login(name, password)`                  | `Promise<MofeTokens>`     | Signs in through `/api/auth/sign_in` and returns the session headers, including `expiry`. |
-| `validateToken(auth)`                    | `Promise<boolean>`        | Checks `/api/auth/validate_token`; `false` means HTTP 401.                                |
-| `getLanguages()`                         | `Promise<MofeLanguage[]>` | Lists every language from `/api/languages`, including inactive and legacy entries.        |
-| `submit(url, auth, languageKey, source)` | `Promise<MofeSubmission>` | Posts `source` as `text/plain` with `?lang=<key>` and returns the submission page URL.    |
+| Member                                          | Returns                         | Description                                                                               |
+| ----------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------- |
+| `getProblem(url, auth?)`                        | `Promise<MofeProblem>`          | Fetches a task's samples and derives its `<contestSlug>_<taskSlug>` key.                  |
+| `getContest(contestSlug, auth?)`                | `Promise<ContestInfo>`          | Fetches the contest's tasks with their displayed positions and titles.                    |
+| `login(name, password)`                         | `Promise<MofeTokens>`           | Signs in through `/api/auth/sign_in` and returns the session headers, including `expiry`. |
+| `validateToken(auth)`                           | `Promise<boolean>`              | Checks `/api/auth/validate_token`; `false` means HTTP 401.                                |
+| `getLanguages()`                                | `Promise<MofeLanguage[]>`       | Lists every language from `/api/languages`, including inactive and legacy entries.        |
+| `getSubmission(url, auth?)`                     | `Promise<MofeSubmissionInfo>`   | Fetches one submission and its judge status.                                              |
+| `getMySubmissions(contestSlug, auth, options?)` | `Promise<MofeSubmissionInfo[]>` | Lists the signed-in account's submissions for a contest, newest first.                    |
+| `submit(url, auth, languageKey, source)`        | `Promise<MofeSubmission>`       | Posts `source` as `text/plain` with `?lang=<key>` and returns the submission page URL.    |
 
 ```ts
 import { MofeClient } from "@neoj/api/mofe";
@@ -396,6 +429,13 @@ an ID, `submissionUrl` points to `/contests/<contestSlug>/submissions/me`; with
 one, it points to `/contests/<contestSlug>/submissions/<id>`. MOFE may answer a
 successful submission with an empty body.
 
+`getSubmission()` accepts a submission page URL and an optional auth header
+table; the response is normalized into `MofeSubmissionInfo` (`id`, `contestSlug`,
+`url`, optional `problemUrl`, `language`, `submittedAt`, `timeMs`, `memoryKb`,
+and `judgeStatus`, plus `verdict` and `pending`). `getMySubmissions()` requires
+auth and takes `{ taskSlug?, limit? }`; the task filter is applied on the client
+after fetching the contest list.
+
 `MofeApiError` carries `status`, the parsed `body` (or raw text), `code`,
 `detail`, and `retryAfterSeconds` parsed from an integer `Retry-After` header.
 Submission error statuses are interpreted by the CLI: 403 and 422 explain what to
@@ -403,17 +443,19 @@ check on the website, and 425 and 429 report the wait time.
 
 ### MOFE helpers
 
-| Function                                       | Description                                                               |
-| ---------------------------------------------- | ------------------------------------------------------------------------- |
-| `parseMofeProblemRoute(value)`                 | Validates `/contests/<contestSlug>/tasks/<taskSlug>`; returns both slugs. |
-| `parseMofeProblemUrl(value)`                   | Validates a problem URL and returns its canonical `URL`.                  |
-| `buildMofeProblemUrl(contestSlug, taskSlug)`   | The canonical problem page URL.                                           |
-| `parseMofeContestUrl(value)`                   | Validates `/contests/<contestSlug>` or `/tasks`; returns `{ id, url }`.   |
-| `buildMofeContestUrl(contestSlug)`             | The contest page.                                                         |
-| `buildMofeSubmissionsUrl(contestSlug)`         | Your submissions for a contest.                                           |
-| `buildMofeSubmissionUrl(contestSlug, id)`      | One submission of a contest.                                              |
-| `deriveMofeProblemSlug(contestSlug, taskSlug)` | The stable problem slug `<contestSlug>_<taskSlug>`.                       |
-| `parseMofeRetryAfterSeconds(response)`         | Reads an integer `Retry-After` header in seconds, or `undefined`.         |
+| Function                                       | Description                                                                                                                                 |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parseMofeProblemRoute(value)`                 | Validates `/contests/<contestSlug>/tasks/<taskSlug>`; returns both slugs.                                                                   |
+| `parseMofeProblemUrl(value)`                   | Validates a problem URL and returns its canonical `URL`.                                                                                    |
+| `buildMofeProblemUrl(contestSlug, taskSlug)`   | The canonical problem page URL.                                                                                                             |
+| `parseMofeContestUrl(value)`                   | Validates `/contests/<contestSlug>` or `/tasks`; returns `{ id, url }`.                                                                     |
+| `buildMofeContestUrl(contestSlug)`             | The contest page.                                                                                                                           |
+| `parseMofeSubmissionUrl(value)`                | Validates `/contests/<contestSlug>/submissions/<id>`; returns `{ contestSlug, submissionId, url }`. The `/submissions/me` list is rejected. |
+| `buildMofeSubmissionsUrl(contestSlug)`         | Your submissions for a contest.                                                                                                             |
+| `buildMofeSubmissionUrl(contestSlug, id)`      | One submission of a contest.                                                                                                                |
+| `isMofePendingStatus(status)`                  | Whether a status or judge status means the judge has not finished.                                                                          |
+| `deriveMofeProblemSlug(contestSlug, taskSlug)` | The stable problem slug `<contestSlug>_<taskSlug>`.                                                                                         |
+| `parseMofeRetryAfterSeconds(response)`         | Reads an integer `Retry-After` header in seconds, or `undefined`.                                                                           |
 
 All URL parsers accept `https://mofecoder.com` and `https://www.mofecoder.com`
 and canonicalize to the non-`www` origin. Slugs must match
@@ -424,18 +466,20 @@ and canonicalize to the non-`www` origin. Slugs must match
 `ShareOjClient` uses the official ShareOJ API for problems, authentication,
 runtimes, and submissions. Tokens are passed to each call and never stored.
 
-| Member                                              | Returns                                        | Description                                                                                   |
-| --------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `getContest(contestShortId)`                        | `Promise<ContestInfo>`                         | Fetches a contest's problem list through the public API.                                      |
-| `getProblem(url)`                                   | `Promise<ShareOjProblem>`                      | Fetches a direct or contest problem with its samples and `key`.                               |
-| `login(username, password)`                         | `Promise<ShareOjTokens \| ShareOjChallenge>`   | Starts an email + password login.                                                             |
-| `continueChallenge(username, challenge, responses)` | `Promise<ShareOjTokens \| ShareOjChallenge>`   | Answers an MFA or new-password challenge.                                                     |
-| `refresh(refreshToken)`                             | `Promise<ShareOjTokens>`                       | Exchanges a refresh token for new tokens.                                                     |
-| `getMe(token)`                                      | `Promise<string \| undefined>`                 | Checks an access token against `/auth/me` and returns the user ID.                            |
-| `getMyProfile(token)`                               | `Promise<ShareOjProfile \| null \| undefined>` | Reads the public profile; `null` means no profile exists, `undefined` an unreadable response. |
-| `getRuntimeStatus()`                                | `Promise<ShareOjRuntimeStatus>`                | The runtimes and whether the judge is in maintenance.                                         |
-| `getRuntimes()`                                     | `Promise<ShareOjRuntime[]>`                    | The runtimes accepted for submissions.                                                        |
-| `submit(token, request)`                            | `Promise<ShareOjSubmission>`                   | Submits source; the server accepts it with HTTP 202.                                          |
+| Member                                              | Returns                                        | Description                                                                                     |
+| --------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `getContest(contestShortId)`                        | `Promise<ContestInfo>`                         | Fetches a contest's problem list through the public API.                                        |
+| `getProblem(url)`                                   | `Promise<ShareOjProblem>`                      | Fetches a direct or contest problem with its samples and `key`.                                 |
+| `login(username, password)`                         | `Promise<ShareOjTokens \| ShareOjChallenge>`   | Starts an email + password login.                                                               |
+| `continueChallenge(username, challenge, responses)` | `Promise<ShareOjTokens \| ShareOjChallenge>`   | Answers an MFA or new-password challenge.                                                       |
+| `refresh(refreshToken)`                             | `Promise<ShareOjTokens>`                       | Exchanges a refresh token for new tokens.                                                       |
+| `getMe(token)`                                      | `Promise<string \| undefined>`                 | Checks an access token against `/auth/me` and returns the user ID.                              |
+| `getMyProfile(token)`                               | `Promise<ShareOjProfile \| null \| undefined>` | Reads the public profile; `null` means no profile exists, `undefined` an unreadable response.   |
+| `getRuntimeStatus()`                                | `Promise<ShareOjRuntimeStatus>`                | The runtimes, replacement/compatibility aliases, and whether the judge is in maintenance.       |
+| `getRuntimes()`                                     | `Promise<ShareOjRuntime[]>`                    | The runtimes accepted for submissions.                                                          |
+| `getMySubmissions(token, options?)`                 | `Promise<ShareOjSubmissionInfo[]>`             | Lists the signed-in user's submissions, newest first; the server returns at most the newest 50. |
+| `getSubmission(token, submissionId)`                | `Promise<ShareOjSubmissionInfo>`               | Fetches one of the signed-in user's submissions and its judge status.                           |
+| `submit(token, request)`                            | `Promise<ShareOjSubmission>`                   | Submits source; the server accepts it with HTTP 202.                                            |
 
 ```ts
 import { decodeShareOjShortId, ShareOjClient } from "@neoj/api/shareoj";
@@ -461,6 +505,14 @@ short ID, or a contest problem URL (`/contests/<id>/<label>`). A contest URL is
 resolved through `/contests/<uuid>`, so the returned `key` carries the short ID
 of the underlying problem; the contest URL itself cannot be mapped offline.
 
+`getMySubmissions()` returns `ShareOjSubmissionInfo` records from
+`/my/submissions` (at most the newest 50, without source code); it has no
+contest or problem filter, so callers filter the records themselves.
+`options.limit` slices the returned list. `getSubmission()` reads the full
+record for one submission via `/my/submissions/{uuid}` and accepts either a UUID
+or a 22-character short ID. Both require an access token; a 401 is reported as
+`ShareOjApiError` with `status: 401` so callers can refresh and retry.
+
 Samples are either inline text or file references. A file must use HTTPS on a
 ShareOJ origin, and redirects are followed only when every hop stays on HTTPS
 and a ShareOJ origin. The downloaded bytes are checked against the reported
@@ -474,24 +526,27 @@ A statement without sample headings yields an empty `samples` array.
 
 ### ShareOJ helpers
 
-| Function                                                     | Description                                                  |
-| ------------------------------------------------------------ | ------------------------------------------------------------ |
-| `parseShareOjProblemUrl(value)`                              | Validates `https://www.share-oj.net/problems/<shortId>`.     |
-| `parseShareOjContestUrl(value)`                              | Validates `/contests/<shortId>`; returns `{ id, url }`.      |
-| `parseShareOjContestDetail(value, shortId)`                  | Maps an API contest body to `ContestInfo`.                   |
-| `parseShareOjContestProblemUrl(value)`                       | Returns `{ contestShortId, label }`.                         |
-| `parseShareOjProblemId(value)`                               | Normalizes a problem URL, UUID, or short ID to the API UUID. |
-| `parseShareOjUuid(value)`                                    | Trims, lowercases, and validates a UUID.                     |
-| `decodeShareOjShortId(shortId)`                              | Converts a 22-character short ID to a UUID.                  |
-| `encodeShareOjShortId(uuid)`                                 | Converts a UUID to a 22-character short ID.                  |
-| `parseShareOjProblemLabel(label)`                            | Converts `A`, `B`, ..., `AA` to a zero-based index.          |
-| `encodeShareOjProblemLabel(index)`                           | Converts a zero-based index to a contest label.              |
-| `parseShareOjMarkdownSamples(markdown)`                      | Reads statement samples from contest problem markdown.       |
-| `extractShareOjShortId(value)`                               | Returns the short ID of a validated problem URL.             |
-| `buildShareOjContestUrl(contestShortId)`                     | The contest page.                                            |
-| `buildShareOjProblemSubmissionsUrl(shortId)`                 | Your submissions for a problem.                              |
-| `buildShareOjContestSubmissionsUrl(contestShortId, label)`   | Your submissions for one contest problem.                    |
-| `buildShareOjSubmissionUrl(submissionUuid, contestShortId?)` | The page shown after a successful submission.                |
+| Function                                                     | Description                                                                                                                                           |
+| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `parseShareOjProblemUrl(value)`                              | Validates `https://www.share-oj.net/problems/<shortId>`.                                                                                              |
+| `parseShareOjContestUrl(value)`                              | Validates `/contests/<shortId>`; returns `{ id, url }`.                                                                                               |
+| `parseShareOjContestDetail(value, shortId)`                  | Maps an API contest body to `ContestInfo`.                                                                                                            |
+| `parseShareOjContestProblemUrl(value)`                       | Returns `{ contestShortId, label }`.                                                                                                                  |
+| `parseShareOjProblemId(value)`                               | Normalizes a problem URL, UUID, or short ID to the API UUID.                                                                                          |
+| `parseShareOjUuid(value)`                                    | Trims, lowercases, and validates a UUID.                                                                                                              |
+| `decodeShareOjShortId(shortId)`                              | Converts a 22-character short ID to a UUID.                                                                                                           |
+| `encodeShareOjShortId(uuid)`                                 | Converts a UUID to a 22-character short ID.                                                                                                           |
+| `parseShareOjProblemLabel(label)`                            | Converts `A`, `B`, ..., `AA` to a zero-based index.                                                                                                   |
+| `encodeShareOjProblemLabel(index)`                           | Converts a zero-based index to a contest label.                                                                                                       |
+| `parseShareOjMarkdownSamples(markdown)`                      | Reads statement samples from contest problem markdown.                                                                                                |
+| `extractShareOjShortId(value)`                               | Returns the short ID of a validated problem URL.                                                                                                      |
+| `parseShareOjSubmissionId(value)`                            | Normalizes a submission UUID or 22-character short ID to the API UUID.                                                                                |
+| `parseShareOjSubmissionUrl(value)`                           | Validates `/my/submissions/<id>`, `/contests/<contest>/my-submissions/<id>`, or `/submissions/<id>`; returns `{ id, shortId, contestShortId?, url }`. |
+| `parseShareOjSubmissionInfo(value)`                          | Parses one submission object from `/my/submissions` or `/my/submissions/{id}` into `ShareOjSubmissionInfo`.                                           |
+| `buildShareOjContestUrl(contestShortId)`                     | The contest page.                                                                                                                                     |
+| `buildShareOjProblemSubmissionsUrl(shortId)`                 | Your submissions for a problem.                                                                                                                       |
+| `buildShareOjContestSubmissionsUrl(contestShortId, label)`   | Your submissions for one contest problem.                                                                                                             |
+| `buildShareOjSubmissionUrl(submissionUuid, contestShortId?)` | The page shown after a successful submission.                                                                                                         |
 
 ## Aizu Online Judge
 

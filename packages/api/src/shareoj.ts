@@ -832,6 +832,10 @@ export interface ShareOjRuntime {
 export interface ShareOjRuntimeStatus {
     /** The runtimes a submission may select. */
     runtimes: ShareOjRuntime[];
+    /** Older runtime IDs mapped to the runtime that replaces them. */
+    replacements: Record<string, string>;
+    /** Legacy runtimes still accepted by the judge, keyed by their own IDs. */
+    compatibility: ShareOjRuntime[];
     /** True while judging is in maintenance and submissions are refused. */
     maintenance: boolean;
 }
@@ -852,6 +856,107 @@ export interface ShareOjSubmissionRequest {
 export interface ShareOjSubmission {
     /** The API UUID of the submission. */
     id: string;
+}
+
+/** One submission returned by the ShareOJ API. */
+export interface ShareOjSubmissionInfo {
+    /** The API UUID of the submission. */
+    id: string;
+    /** The canonical submission page URL. */
+    url: string;
+    /** The API UUID of the submitted problem. */
+    problemId: string;
+    /** The problem page URL, when the problem ID is a valid UUID. */
+    problemUrl?: string;
+    /** The API UUID of the contest, when the submission belongs to one. */
+    contestId?: string;
+    /** The contest page URL, when the submission belongs to one. */
+    contestUrl?: string;
+    /** The problem title, when reported. */
+    problemTitle?: string;
+    /** The runtime ID or language name used for the submission. */
+    language?: string;
+    /** The verdict label, or the queue status while the judge has not finished. */
+    verdict: string;
+    /** The raw queue status reported by the API, such as `QUEUED`, `RUNNING`, or `DONE`. */
+    status: string;
+    /** The submission time as an ISO instant. */
+    submittedAt?: string;
+    /** Execution time in milliseconds, when reported. */
+    timeMs?: number;
+    /** Memory usage in kilobytes, when reported. */
+    memoryKb?: number;
+    /** Whether the judge has not finished yet. */
+    pending: boolean;
+}
+
+function parseShareOjSubmissionIdentifier(value: string): { uuid: string; shortId: string } {
+    const trimmed = value.trim();
+    if (UUID_PATTERN.test(trimmed)) {
+        const uuid = parseShareOjUuid(trimmed);
+        return { uuid, shortId: encodeShareOjShortId(uuid) };
+    }
+    if (SHORT_ID_PATTERN.test(trimmed)) {
+        return { uuid: decodeShareOjShortId(trimmed), shortId: trimmed };
+    }
+    throw new TypeError(`Expected a ShareOJ submission ID: "${value}".`);
+}
+
+/**
+ * Parse a ShareOJ submission identifier (an API UUID or a 22-character site
+ * short ID) into the API UUID.
+ */
+export function parseShareOjSubmissionId(value: string): string {
+    return parseShareOjSubmissionIdentifier(value).uuid;
+}
+
+/** The canonical site URL and API UUID of a ShareOJ submission URL. */
+export interface ShareOjSubmissionRoute {
+    /** The API UUID of the submission. */
+    id: string;
+    /** The 22-character site short ID of the submission. */
+    shortId: string;
+    /** The 22-character site short ID of the contest, when present. */
+    contestShortId?: string;
+    /** The canonical site URL of the submission. */
+    url: string;
+}
+
+/**
+ * Parse a ShareOJ submission page URL.
+ *
+ * Accepted forms are the site's own submission pages
+ * (`/my/submissions/<id>`, `/contests/<contest>/my-submissions/<id>`) and the
+ * public `/submissions/<id>` path. Both UUID and short IDs are accepted.
+ */
+export function parseShareOjSubmissionUrl(value: string): ShareOjSubmissionRoute {
+    const submissionUrl = parseShareOjSiteUrl(value);
+    const segments = submissionUrl.pathname.split("/").filter((segment) => segment.length > 0);
+    let contestShortId: string | undefined;
+    let identifier: string;
+    if (segments.length === 3 && segments[0] === "my" && segments[1] === "submissions") {
+        identifier = segments[2] ?? "";
+    } else if (
+        segments.length === 4 &&
+        segments[0] === "contests" &&
+        segments[2] === "my-submissions"
+    ) {
+        contestShortId = segments[1] ?? "";
+        decodeShareOjShortId(contestShortId);
+        identifier = segments[3] ?? "";
+    } else if (segments.length === 2 && segments[0] === "submissions") {
+        identifier = segments[1] ?? "";
+    } else {
+        throw new TypeError(`Expected a ShareOJ submission URL: "${value}".`);
+    }
+
+    const { uuid, shortId } = parseShareOjSubmissionIdentifier(identifier);
+    return {
+        id: uuid,
+        shortId,
+        ...(contestShortId === undefined ? {} : { contestShortId }),
+        url: buildShareOjSubmissionUrl(uuid, contestShortId),
+    };
 }
 
 /** Read an integer `Retry-After` header, ignoring HTTP-date and malformed values. */
@@ -986,12 +1091,120 @@ async function requestAuthJson(
     return readJson(response, errorMessage);
 }
 
+/** GET a JSON body from an authenticated endpoint. */
+async function requestAuthGetJson(url: URL, token: string, errorMessage: string): Promise<unknown> {
+    const response = await request(url, {
+        headers: {
+            "User-Agent": USER_AGENT,
+            Authorization: `Bearer ${token}`,
+            Accept: "application/json",
+        },
+        redirect: "manual",
+    });
+    if (!response.ok) {
+        throw await parseErrorResponse(response);
+    }
+
+    return readJson(response, errorMessage);
+}
+
 /** The submission page displayed after a successful submission. */
 export function buildShareOjSubmissionUrl(submissionUuid: string, contestShortId?: string): string {
     const id = encodeShareOjShortId(submissionUuid);
     return contestShortId === undefined
         ? `${SITE_ORIGIN}/my/submissions/${id}`
         : `${SITE_ORIGIN}/contests/${contestShortId}/my-submissions/${id}`;
+}
+
+function parseShareOjInstant(value: unknown): string | undefined {
+    if (typeof value !== "string" || value.trim() === "") {
+        return undefined;
+    }
+    try {
+        return Temporal.Instant.from(value.trim()).toString();
+    } catch {
+        return undefined;
+    }
+}
+
+function parseShareOjNonNegativeNumber(value: unknown): number | undefined {
+    return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+/**
+ * Parse one submission object returned by `/my/submissions` or
+ * `/my/submissions/{id}` into a normalized submission record.
+ */
+export function parseShareOjSubmissionInfo(value: unknown): ShareOjSubmissionInfo {
+    const malformedMessage = "ShareOJ submission response was malformed.";
+    if (!isPlainRecord(value)) {
+        throw new Error(malformedMessage);
+    }
+    const rawId = typeof value.id === "string" ? value.id.trim() : "";
+    const problemId = typeof value.problemId === "string" ? value.problemId.trim() : "";
+    const status = typeof value.status === "string" ? value.status.trim() : "";
+    if (rawId === "" || problemId === "" || status === "") {
+        throw new Error(malformedMessage);
+    }
+    let id: string;
+    try {
+        id = parseShareOjUuid(rawId);
+    } catch {
+        throw new Error(malformedMessage);
+    }
+
+    const rawContestId =
+        typeof value.contestId === "string" && value.contestId.trim() !== ""
+            ? value.contestId.trim()
+            : undefined;
+    let contestId: string | undefined;
+    if (rawContestId !== undefined) {
+        try {
+            contestId = parseShareOjUuid(rawContestId);
+        } catch {
+            contestId = undefined;
+        }
+    }
+
+    let problemUrl: string | undefined;
+    try {
+        const problemUuid = parseShareOjUuid(problemId);
+        problemUrl = new URL(`/problems/${encodeShareOjShortId(problemUuid)}`, SITE_ORIGIN).href;
+    } catch {
+        problemUrl = undefined;
+    }
+
+    const contestShortId = contestId === undefined ? undefined : encodeShareOjShortId(contestId);
+    const result = isPlainRecord(value.result) ? value.result : undefined;
+    const rawVerdict = typeof result?.verdict === "string" ? result.verdict.trim() : "";
+    const verdict = rawVerdict === "" ? status : rawVerdict;
+    const rawTimeMs = parseShareOjNonNegativeNumber(result?.cpuTimeMs);
+    const rawMemoryBytes = parseShareOjNonNegativeNumber(result?.memoryBytes);
+    const runtime = typeof value.runtime === "string" ? value.runtime.trim() : "";
+    const problemTitle = typeof value.problemTitle === "string" ? value.problemTitle.trim() : "";
+    const submittedAt = parseShareOjInstant(value.createdAt);
+
+    return {
+        id,
+        url: buildShareOjSubmissionUrl(id, contestShortId),
+        problemId,
+        ...(problemUrl === undefined ? {} : { problemUrl }),
+        ...(contestId === undefined ? {} : { contestId }),
+        ...(contestId === undefined
+            ? {}
+            : {
+                  contestUrl: new URL(`/contests/${encodeShareOjShortId(contestId)}`, SITE_ORIGIN)
+                      .href,
+              }),
+        ...(problemTitle === "" ? {} : { problemTitle }),
+        ...(runtime === "" ? {} : { language: runtime }),
+        verdict,
+        status,
+        ...(submittedAt === undefined ? {} : { submittedAt }),
+        ...(rawTimeMs === undefined ? {} : { timeMs: Math.round(rawTimeMs) }),
+        ...(rawMemoryBytes === undefined ? {} : { memoryKb: Math.round(rawMemoryBytes / 1024) }),
+        pending: status.toUpperCase() !== "DONE",
+    };
 }
 
 interface ResolvedProblem {
@@ -1299,10 +1512,12 @@ export class ShareOjClient {
     /** The language runtimes available for submissions, with the maintenance flag. */
     async getRuntimeStatus(): Promise<ShareOjRuntimeStatus> {
         const malformedMessage = "ShareOJ runtimes response was malformed.";
-        const response = await requestJson<{ items?: unknown; maintenance?: unknown }>(
-            new URL("/runtimes", API_ORIGIN),
-            malformedMessage,
-        );
+        const response = await requestJson<{
+            items?: unknown;
+            replacements?: unknown;
+            compatibility?: unknown;
+            maintenance?: unknown;
+        }>(new URL("/runtimes", API_ORIGIN), malformedMessage);
         if (response.maintenance !== undefined && typeof response.maintenance !== "boolean") {
             throw new Error(malformedMessage);
         }
@@ -1313,23 +1528,56 @@ export class ShareOjClient {
         ) {
             throw new Error(malformedMessage);
         }
+        if (
+            response.replacements !== undefined &&
+            response.replacements !== null &&
+            !isPlainRecord(response.replacements)
+        ) {
+            throw new Error(malformedMessage);
+        }
+        if (
+            response.compatibility !== undefined &&
+            response.compatibility !== null &&
+            !Array.isArray(response.compatibility)
+        ) {
+            throw new Error(malformedMessage);
+        }
 
-        const runtimes: ShareOjRuntime[] = [];
-        for (const item of Array.isArray(response.items) ? response.items : []) {
-            if (
-                !isPlainRecord(item) ||
-                typeof item.id !== "string" ||
-                item.id === "" ||
-                typeof item.label !== "string" ||
-                item.label === ""
-            ) {
+        const parseRuntimes = (items: readonly unknown[]): ShareOjRuntime[] => {
+            const runtimes: ShareOjRuntime[] = [];
+            for (const item of items) {
+                if (
+                    !isPlainRecord(item) ||
+                    typeof item.id !== "string" ||
+                    item.id === "" ||
+                    typeof item.label !== "string" ||
+                    item.label === ""
+                ) {
+                    throw new Error(malformedMessage);
+                }
+                runtimes.push({ id: item.id, label: item.label });
+            }
+            return runtimes;
+        };
+        const runtimes = parseRuntimes(Array.isArray(response.items) ? response.items : []);
+        const compatibility = parseRuntimes(
+            Array.isArray(response.compatibility) ? response.compatibility : [],
+        );
+
+        const replacements: Record<string, string> = {};
+        for (const [oldId, newId] of Object.entries(
+            isPlainRecord(response.replacements) ? response.replacements : {},
+        )) {
+            if (oldId === "" || typeof newId !== "string" || newId === "") {
                 throw new Error(malformedMessage);
             }
-            runtimes.push({ id: item.id, label: item.label });
+            replacements[oldId] = newId;
         }
 
         return {
             runtimes,
+            replacements,
+            compatibility,
             maintenance: response.maintenance === true,
         };
     }
@@ -1337,6 +1585,42 @@ export class ShareOjClient {
     /** The language runtimes available for submissions. */
     async getRuntimes(): Promise<ShareOjRuntime[]> {
         return (await this.getRuntimeStatus()).runtimes;
+    }
+
+    /**
+     * List the signed-in user's submissions, newest first.
+     *
+     * The list endpoint returns at most the newest 50 submissions and omits
+     * source code; use `getSubmission` for the full record.
+     */
+    async getMySubmissions(
+        token: string,
+        options: { limit?: number } = {},
+    ): Promise<ShareOjSubmissionInfo[]> {
+        const malformedMessage = "ShareOJ submissions response was malformed.";
+        const body = await requestAuthGetJson(
+            new URL("/my/submissions", API_ORIGIN),
+            token,
+            malformedMessage,
+        );
+        if (!isPlainRecord(body) || !Array.isArray(body.items)) {
+            throw new Error(malformedMessage);
+        }
+        const submissions = body.items.map((item) => parseShareOjSubmissionInfo(item));
+        return options.limit === undefined ? submissions : submissions.slice(0, options.limit);
+    }
+
+    /** Fetch one of the signed-in user's submissions and its judge status. */
+    async getSubmission(token: string, submissionId: string): Promise<ShareOjSubmissionInfo> {
+        const id = parseShareOjSubmissionId(submissionId);
+        const malformedMessage = "ShareOJ submission response was malformed.";
+        const body = await requestAuthGetJson(
+            new URL(`/my/submissions/${id}`, API_ORIGIN),
+            token,
+            malformedMessage,
+        );
+
+        return parseShareOjSubmissionInfo(body);
     }
 
     /**

@@ -16,6 +16,7 @@ import {
 } from "@/feature/login/codeforces";
 import { findProblemSource } from "@/feature/problem-sources";
 import { readAuth } from "@/lib/auth";
+import { formatLanguageName, rememberLanguageNames } from "@/lib/cache/names";
 import { displayWidth } from "@/lib/judge/judge";
 import { isPlatformName, platformNames, type PlatformName } from "@/lib/platform";
 import { loadConfig, type Config } from "@/lib/project/config";
@@ -72,6 +73,8 @@ export interface RunLanguagesOptions {
     filter?: string;
     stdout?: ProgressStream;
     dependencies?: LanguagesDependencies;
+    /** Overrides the global language-name cache location, mainly for tests. */
+    cacheDirectory?: string;
 }
 
 export type RunLanguagesResult =
@@ -157,9 +160,7 @@ export function filterPlatformLanguages(
 }
 
 function languageLabel(language: PlatformLanguage): string {
-    return language.detail === undefined || language.detail === ""
-        ? language.name
-        : `${language.name} (${language.detail})`;
+    return formatLanguageName(language);
 }
 
 function padEndDisplay(text: string, width: number): string {
@@ -439,7 +440,23 @@ export async function runLanguages(options: RunLanguagesOptions): Promise<RunLan
         return { status: "cancelled" };
     }
 
-    const languages = filterPlatformLanguages(await target.list(), options.filter);
+    const allLanguages = await target.list();
+    await rememberLanguageNames(
+        target.platform,
+        Object.fromEntries(
+            allLanguages.map((language) => [
+                language.id,
+                {
+                    name: language.name,
+                    ...(language.detail === undefined || language.detail === ""
+                        ? {}
+                        : { detail: language.detail }),
+                },
+            ]),
+        ),
+        options.cacheDirectory === undefined ? {} : { cacheDirectory: options.cacheDirectory },
+    );
+    const languages = filterPlatformLanguages(allLanguages, options.filter);
     const configured = collectConfiguredLanguageIds(options.config, platform);
     const lines = formatLanguageListing({
         displayName: target.displayName,

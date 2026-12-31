@@ -55,6 +55,32 @@ const submissionSchema = v.object({
     SubmissionId: v.union([v.pipe(v.number(), v.integer()), v.pipe(v.string(), v.nonEmpty())]),
 });
 
+const statusSchema = v.object({
+    id: v.pipe(v.string(), v.nonEmpty()),
+    category: v.pipe(v.string(), v.nonEmpty()),
+    description: v.optional(v.nullable(v.string())),
+});
+
+const statusesSchema = v.array(statusSchema);
+
+const submissionInfoSchema = v.object({
+    submissionId: v.optional(
+        v.union([v.pipe(v.number(), v.integer()), v.pipe(v.string(), v.nonEmpty())]),
+    ),
+    problemId: v.optional(
+        v.union([v.pipe(v.number(), v.integer()), v.pipe(v.string(), v.nonEmpty())]),
+    ),
+    submitterId: v.optional(v.number()),
+    langId: v.optional(
+        v.union([v.pipe(v.number(), v.integer()), v.pipe(v.string(), v.nonEmpty())]),
+    ),
+    status: v.pipe(v.string(), v.nonEmpty()),
+    firstStatus: v.optional(v.nullable(v.string())),
+    runTimeMs: v.optional(v.nullable(v.number())),
+    score: v.optional(v.nullable(v.number())),
+    date: v.optional(v.nullable(v.string())),
+});
+
 // `/v1/authUser` adds `langId` to the user object; only the account fields are
 // used here. Both are optional so a malformed 200 body cannot be mistaken for a
 // rejected credential.
@@ -127,6 +153,76 @@ export interface YukicoderSubmissionResult {
     submissionId: string;
     /** The submission page. */
     submissionUrl: string;
+}
+
+/** One judge status from `/v1/statuses`. */
+export interface YukicoderStatus {
+    /** The status ID reported in submissions, such as `AC` or `WJ`. */
+    id: string;
+    /** The classification, such as `judging`, `success`, or `wrong`. */
+    category: string;
+    /** The human-readable description, when reported. */
+    description?: string;
+}
+
+/** The submission record returned by `/v1/submissions/{id}`. */
+export interface YukicoderSubmissionInfo {
+    /** The numeric submission ID as a string. */
+    id: string;
+    /** The problem ID reported by the API, when present. */
+    problemId?: string;
+    /** The API problem page URL derived from `problemId`, when present. */
+    problemUrl?: string;
+    /** The language ID reported by the API, when present. */
+    languageId?: string;
+    /** The current judge status ID, such as `AC` or `WJ`. */
+    verdict: string;
+    /** The first judge status reported by the API, when present. */
+    firstStatus?: string;
+    /** Execution time in milliseconds, when reported. */
+    timeMs?: number;
+    /** The score awarded, when reported. */
+    score?: number;
+    /** The submission time as an ISO instant, when parseable. */
+    submittedAt?: string;
+}
+
+/** A non-2xx response from the yukicoder submission API. */
+export class YukicoderSubmissionRequestError extends Error {
+    constructor(
+        /** The HTTP status code. */
+        readonly status: number,
+    ) {
+        super(`yukicoder submission request failed (${status}).`);
+        this.name = "YukicoderSubmissionRequestError";
+    }
+}
+
+/** Whether a status ID belongs to the `judging` category. */
+export function isYukicoderJudgingStatus(
+    statuses: readonly YukicoderStatus[],
+    status: string,
+): boolean {
+    const normalized = status.trim().toLowerCase();
+    const match = statuses.find((entry) => entry.id.trim().toLowerCase() === normalized);
+    return match?.category.trim().toLowerCase() === "judging";
+}
+
+function parseYukicoderSubmissionInstant(value: string | undefined): string | undefined {
+    const trimmed = value?.trim();
+    if (trimmed === undefined || trimmed === "") {
+        return undefined;
+    }
+    let normalized = trimmed.replace(" ", "T");
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?$/u.test(normalized)) {
+        normalized = `${normalized}+09:00`;
+    }
+    normalized = normalized.replace(/([+-]\d{2})(\d{2})$/u, "$1:$2");
+    try {
+        return Temporal.Instant.from(normalized).toString();
+    } catch {
+        return undefined;
+    }
 }
 
 /** Hooks that make {@link YukicoderClient.pollDeviceToken} testable. */
@@ -229,8 +325,19 @@ function parseJsonWithSchema<TSchema extends v.GenericSchema>(
 const problemNumberSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
 const problemSummarySchema = v.object({
     No: problemNumberSchema,
+    Title: v.optional(v.nullable(v.string())),
     ContestId: v.optional(v.nullable(problemNumberSchema)),
 });
+
+/** A problem's public API summary, without reading the problem page. */
+export interface YukicoderProblemSummary {
+    /** The problem number. */
+    number: number;
+    /** The problem title, when the API reports one. */
+    title?: string;
+    /** The contest that owns the problem, when reported. */
+    contestId?: number;
+}
 
 /** The kind and number parsed from a yukicoder problem URL. */
 export interface YukicoderProblemRoute {
@@ -498,6 +605,18 @@ export class YukicoderClient {
         return parseYukicoderContestPage(await response.text(), contestId);
     }
 
+    /** Fetch a problem's public API summary without reading its page. */
+    async getProblemSummary(url: string): Promise<YukicoderProblemSummary> {
+        const route = parseYukicoderProblemRoute(url);
+        const summary = await fetchProblemSummary(route);
+        const title = summary.Title?.trim() ?? "";
+        return {
+            number: summary.No,
+            ...(title === "" ? {} : { title }),
+            ...(summary.ContestId == null ? {} : { contestId: summary.ContestId }),
+        };
+    }
+
     /** Fetch a problem page and parse its samples. */
     async getProblem(url: string): Promise<YukicoderProblem> {
         const problemUrl = parseYukicoderProblemUrl(url);
@@ -647,6 +766,89 @@ export class YukicoderClient {
             name: language.Name,
             version: language.Ver ?? undefined,
         }));
+    }
+
+    /** List the judge statuses and their categories from the public API. */
+    async getStatuses(): Promise<YukicoderStatus[]> {
+        const response = await request(`${API_ORIGIN}/v1/statuses`, {
+            headers: { "User-Agent": USER_AGENT },
+        });
+        if (!response.ok) {
+            throw new Error(`yukicoder status request failed (${response.status}).`);
+        }
+
+        const statuses = parseJsonWithSchema(
+            await readJson(response, "status"),
+            statusesSchema,
+            "status",
+        );
+        return statuses.map((status) => ({
+            id: status.id,
+            category: status.category,
+            ...(typeof status.description === "string" && status.description !== ""
+                ? { description: status.description }
+                : {}),
+        }));
+    }
+
+    /**
+     * Read one submission through the official submission API.
+     *
+     * The endpoint accepts an account API key (not a device-flow token) and is
+     * limited to yukicoder supporters. A 401 or 403 throws
+     * {@link YukicoderSubmissionRequestError} rather than falling back to any
+     * other endpoint.
+     */
+    async getSubmission(
+        submissionId: string | number,
+        credential: string,
+    ): Promise<YukicoderSubmissionInfo> {
+        const id = String(submissionId).trim();
+        if (!/^\d+$/u.test(id)) {
+            throw new TypeError(`Expected a yukicoder submission ID: "${submissionId}".`);
+        }
+        const normalized = normalizeYukicoderCredential(credential);
+        const response = await request(`${API_ORIGIN}/v1/submissions/${id}`, {
+            headers: {
+                Authorization: `Bearer ${normalized}`,
+                "User-Agent": USER_AGENT,
+            },
+        });
+        if (!response.ok) {
+            throw new YukicoderSubmissionRequestError(response.status);
+        }
+
+        const parsed = parseJsonWithSchema(
+            await readJson(response, "submission"),
+            submissionInfoSchema,
+            "submission",
+        );
+        const problemId = parsed.problemId === undefined ? undefined : String(parsed.problemId);
+        const languageId = parsed.langId === undefined ? undefined : String(parsed.langId);
+        const submittedAt = parseYukicoderSubmissionInstant(parsed.date ?? undefined);
+        return {
+            id: parsed.submissionId === undefined ? id : String(parsed.submissionId),
+            ...(problemId === undefined ? {} : { problemId }),
+            ...(problemId !== undefined && /^\d+$/u.test(problemId)
+                ? {
+                      problemUrl: new URL(`/problems/${problemId}`, YUKICODER_ORIGIN).href,
+                  }
+                : {}),
+            ...(languageId === undefined ? {} : { languageId }),
+            verdict: parsed.status,
+            ...(typeof parsed.firstStatus === "string" && parsed.firstStatus !== ""
+                ? { firstStatus: parsed.firstStatus }
+                : {}),
+            ...(typeof parsed.runTimeMs === "number" &&
+            Number.isFinite(parsed.runTimeMs) &&
+            parsed.runTimeMs >= 0
+                ? { timeMs: parsed.runTimeMs }
+                : {}),
+            ...(typeof parsed.score === "number" && Number.isFinite(parsed.score)
+                ? { score: parsed.score }
+                : {}),
+            ...(submittedAt === undefined ? {} : { submittedAt }),
+        };
     }
 
     /** Submit `source` for a problem and return the new submission. */

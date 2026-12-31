@@ -7,12 +7,14 @@ import {
     buildMofeSubmissionUrl,
     buildMofeSubmissionsUrl,
     deriveMofeProblemSlug,
+    isMofePendingStatus,
     MofeApiError,
     MofeClient,
     parseMofeContestUrl,
     parseMofeProblemRoute,
     parseMofeProblemUrl,
     parseMofeRetryAfterSeconds,
+    parseMofeSubmissionUrl,
 } from "@neoj/api/mofe";
 import { deriveProblemKey } from "@neoj/api/problem-key";
 
@@ -546,6 +548,147 @@ describe("MofeClient", () => {
         });
         await expect(new MofeClient().getProblem(problemUrl)).rejects.toThrow(
             "Failed to connect to MOFE.",
+        );
+    });
+});
+
+describe("MOFE submission results", () => {
+    const contestSlug = "abc123";
+    const submissionUrl = "https://www.mofecoder.com/contests/abc123/submissions/987";
+
+    it("parses submission URLs and rejects list pages", () => {
+        expect(parseMofeSubmissionUrl(submissionUrl)).toEqual({
+            contestSlug,
+            submissionId: "987",
+            url: "https://mofecoder.com/contests/abc123/submissions/987",
+        });
+        for (const url of [
+            "https://mofecoder.com/contests/abc123/submissions/me",
+            "https://mofecoder.com/contests/abc123/submissions",
+            "https://mofecoder.com/contests/abc123/tasks/task_a",
+            "http://mofecoder.com/contests/abc123/submissions/987",
+            "https://example.com/contests/abc123/submissions/987",
+        ]) {
+            expect(() => parseMofeSubmissionUrl(url)).toThrow(TypeError);
+        }
+        expect(isMofePendingStatus("WJ")).toBe(true);
+        expect(isMofePendingStatus("queued")).toBe(true);
+        expect(isMofePendingStatus("AC")).toBe(false);
+        expect(isMofePendingStatus(undefined)).toBe(false);
+    });
+
+    it("fetches a submission and parses its status", async () => {
+        const requests: Array<{
+            url: string;
+            headers: Headers;
+            redirect: string | undefined;
+        }> = [];
+        setFetch(async (input, init) => {
+            requests.push({
+                url: String(input),
+                headers: new Headers(init?.headers),
+                redirect: init?.redirect,
+            });
+            return jsonResponse({
+                id: 987,
+                status: "AC",
+                lang: "cpp23",
+                timestamp: "2024-01-02T03:04:05Z",
+                execution_time: 12.4,
+                execution_memory: 2048,
+                task: { slug: "task_a" },
+            });
+        });
+
+        await expect(new MofeClient().getSubmission(submissionUrl)).resolves.toEqual({
+            id: "987",
+            contestSlug,
+            url: "https://mofecoder.com/contests/abc123/submissions/987",
+            problemUrl: "https://mofecoder.com/contests/abc123/tasks/task_a",
+            verdict: "AC",
+            language: "cpp23",
+            submittedAt: "2024-01-02T03:04:05Z",
+            timeMs: 12,
+            memoryKb: 2048,
+            pending: false,
+        });
+        expect(requests).toEqual([
+            {
+                url: "https://api.mofecoder.com/api/contests/abc123/submissions/987",
+                headers: expect.anything(),
+                redirect: "manual",
+            },
+        ]);
+        expect(requests[0]?.headers.get("Accept")).toBe("application/json");
+
+        setFetch(async () => jsonResponse({ id: 987, status: "judging" }));
+        const pending = await new MofeClient().getSubmission(submissionUrl, {
+            accessToken: "tok",
+            client: "client-id",
+            uid: "uid",
+        });
+        expect(pending.pending).toBe(true);
+
+        setFetch(async () => jsonResponse({ error: "Unauthorized" }, { status: 401 }));
+        await expect(new MofeClient().getSubmission(submissionUrl)).rejects.toMatchObject({
+            name: "MofeApiError",
+            status: 401,
+        });
+
+        setFetch(async () => jsonResponse({ id: 987 }));
+        await expect(new MofeClient().getSubmission(submissionUrl)).rejects.toThrow(
+            "MOFE submission response was malformed.",
+        );
+    });
+
+    it("lists the account submissions with auth, task filter, and limit", async () => {
+        const auth = { accessToken: "tok", client: "client-id", uid: "uid" };
+        const requests: Array<{ url: string; headers: Headers }> = [];
+        setFetch(async (input, init) => {
+            requests.push({ url: String(input), headers: new Headers(init?.headers) });
+            return jsonResponse({
+                data: [
+                    {
+                        id: 2,
+                        status: "WJ",
+                        task: { slug: "task_b" },
+                    },
+                    {
+                        id: 1,
+                        status: "AC",
+                        task: { slug: "task_a" },
+                    },
+                ],
+            });
+        });
+
+        const all = await new MofeClient().getMySubmissions(contestSlug, auth);
+        expect(all).toHaveLength(2);
+        expect(all[0]).toMatchObject({ id: "2", verdict: "WJ", pending: true });
+        expect(all[1]).toMatchObject({ id: "1", verdict: "AC", pending: false });
+        expect(requests[0]?.url).toBe("https://api.mofecoder.com/api/contests/abc123/submissions");
+        expect(requests[0]?.headers.get("access-token")).toBe("tok");
+        expect(requests[0]?.headers.get("client")).toBe("client-id");
+        expect(requests[0]?.headers.get("uid")).toBe("uid");
+
+        const filtered = await new MofeClient().getMySubmissions(contestSlug, auth, {
+            taskSlug: "task_a",
+            limit: 1,
+        });
+        expect(filtered.map((submission) => submission.id)).toEqual(["1"]);
+
+        setFetch(async () => jsonResponse([]));
+        await expect(new MofeClient().getMySubmissions(contestSlug, auth)).resolves.toEqual([]);
+
+        setFetch(async () => jsonResponse({ error: "Unauthorized" }, { status: 401 }));
+        await expect(new MofeClient().getMySubmissions(contestSlug, auth)).rejects.toMatchObject({
+            name: "MofeApiError",
+            status: 401,
+        });
+
+        setFetch(async () => jsonResponse({ data: "bad" }));
+        await expect(new MofeClient().getMySubmissions(contestSlug, auth)).rejects.toThrow(
+            "MOFE submissions response was malformed.",
         );
     });
 });

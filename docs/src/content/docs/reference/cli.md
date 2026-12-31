@@ -22,6 +22,7 @@ description: "Every command, alias, option, and argument in the neoj CLI."
 | `neoj test [source]` (alias: `neoj t`)                     | Build the solution and run it against the sample tests.                                                                                         |
 | `neoj run [source] [args...]` (alias: `neoj r`)            | Build the solution and run it without tests, forwarding `args`.                                                                                 |
 | `neoj submit [source]` (aliases: `neoj s`, `neoj submits`) | Submit the solution, or copy it to the clipboard in a blank workspace.                                                                          |
+| `neoj result [id\|url]` (alias: `neoj res`)                | Show your latest submissions or track one submission's judge result.                                                                            |
 | `neoj languages [platform]` (alias: `neoj langs`)          | List the language IDs a platform accepts.                                                                                                       |
 | `neoj userscript [install\|print]`                         | Install the browser userscript that submits and downloads through neoj, or print it.                                                            |
 | `neoj serve`                                               | Serve browser problem downloads from the installed userscript into the current project.                                                         |
@@ -263,7 +264,7 @@ name.
 | `-J`, `--jobs <count>`         | Number of cases to generate at once.                                                                                           |
 | `--no-parallel`                | Generate one case at a time.                                                                                                   |
 | `--cache` / `--no-cache`       | Keep or delete the compiled programs under `.neoj/build/`.                                                                     |
-| `--progress` / `--no-progress` | Draw or hide the progress bar and the compile spinner.                                                                         |
+| `--progress` / `--no-progress` | Draw or hide the progress bar, compile spinner, and OSC 9;4 progress reports.                                                  |
 
 See [Generate random test cases](../../workflow/random-test-cases/).
 
@@ -372,30 +373,47 @@ by `[test.judge]` receives the solution's output and decides the verdict.
 With `-s`/`--submit`, a run in which every executed case passed continues into
 `neoj submit` with the same source and language. The submission follows the
 normal `neoj submit` behavior: the preview, the confirmation prompt, the
-presubmit command, and the `submit.*` settings all apply unchanged. When any
-case fails, nothing is submitted and `neoj test` still exits with the usual
-status. A failed submission is reported as an error, so the exit status is `1`.
+presubmit command, and the `submit.*` settings all apply unchanged. In
+particular, `submit.watch` controls whether the command waits for the verdict.
+When any case fails, nothing is submitted and `neoj test` still exits with the
+usual status. A failed submission is reported as an error, so the exit status
+is `1`.
 
-| Option                                           | Description                                                   |
-| ------------------------------------------------ | ------------------------------------------------------------- |
-| `-l`, `--language <key>`                         | Use this `[languages.<key>]` entry instead of detecting one.  |
-| `-J`, `--jobs <count>`                           | Number of test cases to run at once.                          |
-| `--no-parallel`                                  | Run one test case at a time.                                  |
-| `-t`, `--timeout <seconds>`                      | Time limit per test case.                                     |
-| `-m`, `--memory <MiB>`                           | Memory limit per test case.                                   |
-| `-F`, `--filter <name...>`                       | Run only the matching cases (`sample-1` for `sample-1.in`).   |
-| `-f`, `--only-fail`                              | Show only the cases that did not pass.                        |
-| `-i`, `--interactive`                            | Judge with the interactor in `[test.interactor]`.             |
-| `-j`, `--judge`                                  | Judge with the checker in `[test.judge]`.                     |
-| `-e`, `--error [value]`                          | Accept errors up to `10^-exponent`; `9` and `1e-9` are equal. |
-| `--cache` / `--no-cache`                         | Keep or delete the compiled program under `.neoj/build/`.     |
-| `-S`, `--ignore-trailing-space`                  | Ignore trailing whitespace on each line.                      |
-| `-N`, `--ignore-trailing-newline`                | Ignore newlines at the end of the output.                     |
-| `--show-stderr <mode>`                           | Print the program's stderr: `always`, `failure`, or `never`.  |
-| `--progress` / `--no-progress`                   | Draw or hide the progress bar and the compile spinner.        |
-| `--show-line-numbers` / `--no-show-line-numbers` | Number the rows of the input and output tables.               |
-| `-v`, `--verbose`                                | Print input and output for passing cases too.                 |
-| `-s`, `--submit`                                 | Submit the solution when every test case passes.              |
+| Option                                           | Description                                                                   |
+| ------------------------------------------------ | ----------------------------------------------------------------------------- |
+| `-l`, `--language <key>`                         | Use this `[languages.<key>]` entry instead of detecting one.                  |
+| `-J`, `--jobs <count>`                           | Number of test cases to run at once.                                          |
+| `--no-parallel`                                  | Run one test case at a time.                                                  |
+| `-t`, `--timeout <seconds>`                      | Time limit per test case.                                                     |
+| `-m`, `--memory <MiB>`                           | Memory limit per test case.                                                   |
+| `-F`, `--filter <name...>`                       | Run only the matching cases (`sample-1` for `sample-1.in`).                   |
+| `-f`, `--only-fail`                              | Show only the cases that did not pass.                                        |
+| `-i`, `--interactive`                            | Judge with the interactor in `[test.interactor]`.                             |
+| `-j`, `--judge`                                  | Judge with the checker in `[test.judge]`.                                     |
+| `-e`, `--error [value]`                          | Accept errors up to `10^-exponent`; `9` and `1e-9` are equal.                 |
+| `--cache` / `--no-cache`                         | Keep or delete the compiled program under `.neoj/build/`.                     |
+| `-S`, `--ignore-trailing-space`                  | Ignore trailing whitespace on each line.                                      |
+| `-N`, `--ignore-trailing-newline`                | Ignore newlines at the end of the output.                                     |
+| `--show-stderr <mode>`                           | Print the program's stderr: `always`, `failure`, or `never`.                  |
+| `--progress` / `--no-progress`                   | Draw or hide the progress bar, compile spinner, and OSC 9;4 progress reports. |
+| `--show-line-numbers` / `--no-show-line-numbers` | Number the rows of the input and output tables.                               |
+| `-v`, `--verbose`                                | Print input and output for passing cases too.                                 |
+| `-s`, `--submit`                                 | Submit the solution when every test case passes.                              |
+| `--hot`                                          | Re-run tests when watched files change.                                       |
+| `--no-clear`                                     | Do not clear the screen between `--hot` runs.                                 |
+
+With `--hot`, the command runs the tests once immediately and reruns them
+after a short debounce (about 200 ms) whenever a watched file changes. It
+watches `source.folder`, the test-case directory, the nearest project
+`neoj.toml`, and `~/.neoj.toml`; when `-i` or `-j` is passed, the interactor or
+checker source is watched as well. `.neoj/` is never watched. A failing run
+keeps the watcher active. On a terminal the screen is cleared before each run
+without removing the scrollback; `--no-clear` appends instead. `--hot` can be
+combined with `--submit`. When submission watching is enabled through
+`submit.watch` and the verdict is Accepted, the watcher stops and exits with
+`0`; a non-Accepted verdict or a submission error keeps it running for the next
+file change. Each run reports progress as usual and clears the progress
+indicator while waiting for the next change.
 
 See [Build and run the sample tests](../../workflow/build-and-run-tests/).
 
@@ -456,18 +474,21 @@ the text to the clipboard instead of submitting. `submit.fallback` does not
 apply, a failed copy exits with `1`, and `--platform-language` is rejected.
 `--wait`, `--no-wait`, `--open`, `--no-open`, and `--yes` are ignored.
 
-| Option                           | Description                                                  |
-| -------------------------------- | ------------------------------------------------------------ |
-| `-l`, `--language <key>`         | Use this `[languages.<key>]` entry instead of detecting one. |
-| `-p`, `--platform-language <id>` | Submit as this platform language ID.                         |
-| `--yes`                          | Skip the confirmation prompt. The wait still runs.           |
-| `--wait <seconds>`               | Override `submit.wait` for one run.                          |
-| `--no-wait`                      | Submit immediately, as if `--wait 0` were given.             |
-| `--no-presubmit`                 | Submit the source file without running `presubmit`.          |
-| `--dry-run`                      | Show the preview without contacting the platform.            |
-| `--ignore-limit`                 | Send the source even if it exceeds the platform's limit.     |
-| `--open` / `--no-open`           | Open or do not open the submission page afterwards.          |
-| `--browser` / `--no-browser`     | Force the userscript or copy the source instead.             |
+| Option                           | Description                                                                  |
+| -------------------------------- | ---------------------------------------------------------------------------- |
+| `-l`, `--language <key>`         | Use this `[languages.<key>]` entry instead of detecting one.                 |
+| `-p`, `--platform-language <id>` | Submit as this platform language ID.                                         |
+| `--yes`                          | Skip the confirmation prompt. The wait still runs.                           |
+| `--wait <seconds>`               | Override `submit.wait` for one run.                                          |
+| `--no-wait`                      | Submit immediately, as if `--wait 0` were given.                             |
+| `--no-presubmit`                 | Submit the source file without running `presubmit`.                          |
+| `--dry-run`                      | Show the preview without contacting the platform.                            |
+| `--ignore-limit`                 | Send the source even if it exceeds the platform's limit.                     |
+| `--open` / `--no-open`           | Open or do not open the submission page afterwards.                          |
+| `--browser` / `--no-browser`     | Force the userscript or copy the source instead.                             |
+| `--watch` / `--no-watch`         | Wait or do not wait for the verdict; overrides `submit.watch`.               |
+| `--timeout <seconds>`            | Seconds to wait while watching; requires `--watch` or `submit.watch = true`. |
+| `--progress` / `--no-progress`   | Draw or hide progress and OSC 9;4 progress reports.                          |
 
 The command runs these steps in order: the language's `presubmit` command, the
 size check, a preview, the confirmation prompt (default **No**), the wait, and
@@ -511,6 +532,30 @@ opens the submission page in the browser unless `--no-open` or
 warning, and the command still exits with `0`. In a blank workspace the copy is
 the whole operation, so it always happens.
 
+An automated submission with a submission ID is recorded in
+`.neoj/submissions.json` (platform, ID, URL, problem URL, contest URL, time,
+and language), so `neoj result` can list it and `neoj result <id>` can resolve
+a bare ID. A failed record write only prints a warning. Submissions without an
+ID—such as clipboard or browser fallback submissions and blank workspaces—cannot
+be recorded or tracked.
+
+Submission watching waits after submitting until the judge verdict settles and
+prints the result like `neoj result --watch`. While the verdict is pending, a
+spinner on a terminal shows `Waiting for submission <id>... (<verdict>)`; when
+output is not a terminal, the same message is printed as status lines. After the
+verdict settles, the result table is printed after a blank line. It is enabled
+by `submit.watch = true` in `neoj.toml` (default `false`) or by `--watch`, and
+`--no-watch` overrides the setting for one run. Pending checks poll every 2
+seconds with backoff up to 10 seconds, indefinitely unless `--timeout <seconds>`
+is given; `--timeout` can be used whenever watching is enabled. The exit status is `0` for `AC`, `2` for any
+other settled verdict, `1` for a timeout or fetch error, and `130` on Ctrl-C.
+Watching fails when the submission cannot be tracked: an unsupported platform
+such as Codeforces, a blank workspace, or a submission with no ID (for example
+`submit.fallback = "clip"`). Submit in the browser and run
+`neoj result <submission URL> --watch` for those cases. `neoj test --submit`
+also honors `submit.watch`; with `--hot`, an Accepted verdict ends the watcher
+with exit code `0`.
+
 `--dry-run` performs no network request, login, language-ID lookup, or clipboard
 copy; it runs the presubmit command and prints the preview and size. It cannot be
 combined with `--platform-language`, and it ignores `--wait`, `--no-wait`,
@@ -548,6 +593,114 @@ logged in to the target platform. This login is separate from the login session
 saved by `neoj login`; even if the CLI is logged in, the browser must also have
 an active login session. See [Browser userscript](../../workflow/userscript/).
 
+### `result`
+
+| Argument    | Description                                                         |
+| ----------- | ------------------------------------------------------------------- |
+| `[id\|url]` | Submission ID or URL. Omit it to list your latest five submissions. |
+
+Shows a submission's judge result on AtCoder, MOFE, ShareOJ, or yukicoder.
+Codeforces and Aizu Online Judge are not supported. Requires an initialized
+project.
+
+Without an argument, the command lists the logged-in account's latest five
+submissions, newest first in a table separated by `│`; a value the platform did
+not provide is `-`. Contest-scoped lists show `PROBLEM`, `VERDICT`, `LANGUAGE`,
+`SUBMITTED`, and `URL`, replacing the submission ID with the problem name.
+Problem-scoped lists (with `--problem`, or on yukicoder without a recorded
+contest) keep `ID` instead of `PROBLEM`. Problem names use the same
+`label - title` form as `neoj contest` when the label is known, for example
+`A - Sample Problem`. When a problem name is unavailable, the identifier from
+the URL is shown instead (`abc490_a`, `task_a`, the ShareOJ short ID, or
+`No. 480` for yukicoder). A header above the table shows the platform and
+whether the list covers the contest or only the current problem, using the
+contest or problem name when known and its ID or slug otherwise, for example
+`AtCoder · Contest submissions (AtCoder Beginner Contest 490)` or
+`AtCoder · Problem submissions (A - Sample Problem)`. Submission times in
+human-readable output use the local time zone as `YYYY-MM-DD HH:mm:ss`; `--json`
+keeps ISO 8601 timestamps. Language names use the same
+`name (detail)` form as `neoj languages` when known; otherwise the platform's
+raw value is shown. Problem names and language labels are stored without an
+expiry in the global OS cache directory and shared across projects. A failed
+lookup or corrupt cache is ignored so the list still renders with fallbacks,
+and running `neoj languages` refreshes the language cache. On AtCoder, MOFE,
+and ShareOJ the contest is resolved from the problem URL, so a direct
+`neoj download <url>` still lists the whole contest; pass `--problem` to narrow
+the list to the current problem. On yukicoder the list covers the contest only
+when one is recorded, otherwise the current problem. yukicoder result lists
+never read public pages: they use the official API when an API key is saved
+and `.neoj/submissions.json`, and without a key they show saved data and
+cached names only. A missing problem, blank workspace, or unsupported platform
+is an error. AtCoder, MOFE, and ShareOJ read the list from the logged-in
+account. yukicoder reads only the submissions that `neoj` recorded in
+`.neoj/submissions.json` for the current problem or contest (at most the latest
+five); the official API fills in results, problem names, and language labels
+when an API key is saved, and otherwise the verdict is `-` and the saved fields
+are shown. `--json` prints a JSON array of the same objects as a single lookup
+without the header or cached display names. On a terminal, verdicts are colored
+(green for accepted, yellow while pending, red otherwise) and URLs are tinted;
+pipes and `NO_COLOR` keep the plain layout.
+
+With a URL, the platform comes from the URL. With a bare ID, a matching saved
+record is used first; otherwise the platform comes from the latest saved record
+or the current problem. If those disagree or there is no context, the command
+asks for the full URL rather than guessing another platform. AtCoder and MOFE
+also need a contest to build the submission URL; without one, pass the URL.
+Numeric IDs are never reinterpreted for a different platform.
+
+A single lookup prints `Platform`, `ID`, `URL`, `Verdict`, `Language`,
+`Submitted`, `Time`, `Memory`, `Problem`, `Problem URL`, and `Contest` as a
+`Label │ Value` list, with `-` for missing values and the same verdict coloring
+on a terminal. `Language` uses the display name when known. `Problem` shows the
+problem display name resolved from the recorded title or the global cache and
+falls back to the identifier from the URL, while `Problem URL` and `Contest`
+remain URLs. `Submitted` uses the local time zone, as in the list output.
+`--json` prints one object:
+
+```json
+{
+    "platform": "atcoder",
+    "problemUrl": "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+    "contestUrl": "https://atcoder.jp/contests/abc300",
+    "submission": {
+        "id": "12345678",
+        "url": "https://atcoder.jp/contests/abc300/submissions/12345678",
+        "verdict": "AC",
+        "language": "C++ (GCC 12.2.0)",
+        "submittedAt": "2026-04-01T12:00:00Z",
+        "timeMs": 3,
+        "memoryKb": 3584
+    }
+}
+```
+
+Unavailable fields are `null` in JSON. A single lookup exits with `0` when the
+result was fetched, even if the verdict is still pending.
+
+| Option                         | Description                                                                  |
+| ------------------------------ | ---------------------------------------------------------------------------- |
+| `--watch`                      | Wait until the submission verdict settles. Requires `id\|url`.               |
+| `--timeout <seconds>`          | Give up after this many seconds with `--watch`; requires `--watch`.          |
+| `--json`                       | Print machine-readable JSON.                                                 |
+| `--problem`                    | List only the current problem's submissions instead of the contest.          |
+| `--progress` / `--no-progress` | Show or hide progress status and OSC 9;4 progress reports on standard error. |
+
+With `--watch`, the command polls every 2 seconds and backs off to 10 seconds
+until the verdict settles, then prints the result once; `--watch --json` prints
+one object at that point. While waiting, a spinner shows the submission status
+on a terminal, or plain status lines when output is not a terminal;
+`--no-progress` hides it. It exits with `0` for `AC`, `2` for any other settled
+verdict, `1` for a fetch error or timeout, and `130` on Ctrl-C.
+
+AtCoder, MOFE, and ShareOJ use the saved account session. yukicoder reads a
+result only through the official `GET /api/v1/submissions/{id}` API, which is
+limited to yukicoder supporters and requires an account API key saved with
+`neoj login yukicoder --method api-key`. The device token from the default
+`token` login method cannot call it. On a rejected request (401 or 403), the
+command reports the saved submission URL and exits with `1`; it never falls
+back to the public submission page. See
+[Submit a solution](../../workflow/submit-a-solution/#check-the-judge-result).
+
 ### `languages`
 
 | Argument     | Description                                                                                                 |
@@ -563,6 +716,8 @@ The closing line names the `neoj.toml` keys that set those IDs, or explains how
 to configure one when none is set. For Codeforces the table describes the web
 form, because `neoj submit` does not post there. For MOFE, entries with
 `legacy: true` are marked `(legacy)` and inactive languages are omitted.
+Every fetched language is also saved to the global name cache so `neoj result`
+can display the same language labels.
 
 | Option            | Description                                                                      |
 | ----------------- | -------------------------------------------------------------------------------- |
@@ -645,6 +800,7 @@ examples. PowerShell completion requires `pwsh` 7.2 or later.
 | `<testcase.folder>/`        | Sample and handmade inputs and outputs; `test/` by default.                                                                                                                                                                                                                                                                                                                         |
 | `.neoj/build/`              | Compiled programs, one directory per cache key when `test.cache` is enabled; shared by `test` and `run`. Delete with `neoj prune`.                                                                                                                                                                                                                                                  |
 | `.neoj/problem.json`        | URL and title of the last successful download. AtCoder also stores its contest window; yukicoder stores no contest window. A download made with `neoj contest` records the contest URL and name, and `neoj pwd` fills in a missing title or contest name. `neoj d blank` records `blank/default` without a URL, while `neoj d blank/<id>` stores the given blank key without a URL. |
+| `.neoj/submissions.json`    | Recent automated submissions recorded by `neoj submit`, up to five per platform, used by `neoj result` and shared with yukicoder result lookups. The file is written atomically.                                                                                                                                                                                                    |
 | `.neoj/stash/`              | Per-problem snapshots of the files matched by `stash.include`.                                                                                                                                                                                                                                                                                                                      |
 | `neoj.toml`                 | Project configuration.                                                                                                                                                                                                                                                                                                                                                              |
 | `~/.neoj.toml`              | Global configuration.                                                                                                                                                                                                                                                                                                                                                               |
@@ -671,7 +827,12 @@ saved so far.
 `neoj test` uses three values: `0` when every case passed, `1` for a compile,
 configuration, or environment error, and `2` when at least one case failed
 (`WA`, `TLE`, `MLE`, `OLE`, `IE`, or `RE`). Cases without an expected output are
-reported as `UNJUDGED` and do not change the exit status.
+reported as `UNJUDGED` and do not change the exit status. With `--hot`, the
+command keeps running after failures until Ctrl-C, which exits with `130`;
+option and configuration errors still exit with `1`. With `--hot --submit`,
+an Accepted verdict ends the watcher with `0` when submission watching is
+enabled. A passing `--submit` run with `submit.watch = true` uses the
+submission watch exit status.
 
 `neoj run` exits with the program's own exit code. A configuration, compile, or
 start error sets `1`, and a program killed by a signal also sets `1` after a
@@ -680,7 +841,16 @@ one-line notice (hidden by `--silent`).
 `neoj submit` exits with `0` after a successful submission, after copying the
 source in a blank workspace, and when the confirmation or the login is cancelled.
 Configuration, presubmit, network, and
-platform errors set `1`.
+platform errors set `1`. When watching is enabled by `--watch` or
+`submit.watch = true`, the settled verdict decides the status: `0` for `AC`,
+`2` for any other settled verdict, `1` for a timeout or fetch error, and `130`
+on Ctrl-C.
+
+`neoj result` exits with `0` after printing a fetched result or the submission
+list, even when the verdict is still pending. Fetch, configuration, missing
+problem, blank workspace, and unsupported-platform errors set `1`. With
+`--watch`, a settled `AC` exits with `0`, any other settled verdict with `2`, a
+timeout or fetch error with `1`, and Ctrl-C with `130`.
 
 `neoj languages` exits with `0` after printing the list and when the login is
 cancelled. An unsupported platform, a missing problem when no platform is given,

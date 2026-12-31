@@ -21,6 +21,7 @@ import {
     runTests,
     buildSolution,
     cleanupBuild,
+    TestInterruptedError,
     type TestLanguage,
 } from "@/lib/judge/test-runner";
 import type { Config } from "@/lib/project/config";
@@ -59,6 +60,7 @@ function createConfig(options: {
             confirm: true,
             wait: 3,
             open: true,
+            watch: false,
             preview_lines: 5,
             presubmit_timeout: 30,
             presubmit_output_limit: 8,
@@ -104,6 +106,7 @@ function createConfig(options: {
             expire_days: 0,
             include: ["src/**/*", "judge/**/*", "test/**/*"],
         },
+        progress: { osc: "auto" },
         template: { enable: false, exclude: [], mode: "overlay" },
     };
 }
@@ -2068,5 +2071,92 @@ describe("checker judging", () => {
                 stderr: createCapture().stream,
             }),
         ).rejects.toThrow("--interactive and --judge cannot be used together.");
+    });
+});
+
+describe("runTests interruption and OSC", () => {
+    it("rejects with TestInterruptedError before doing any work when already aborted", async () => {
+        await expect(
+            runTests({
+                projectRoot: join(tmpdir(), "neoj-does-not-exist"),
+                config: createConfig({ source: "main.ts" }),
+                signal: AbortSignal.abort(),
+                stdout: createCapture().stream,
+                stderr: createCapture().stream,
+            }),
+        ).rejects.toBeInstanceOf(TestInterruptedError);
+    });
+
+    it("aborts a running case and throws TestInterruptedError without a report", async () => {
+        const projectRoot = await createProject();
+        await writeFile(join(projectRoot, "main.ts"), "await Bun.sleep(30_000);\n");
+        await writeCase(join(projectRoot, "test"), "sample-1", "x\n", "y\n");
+        const out = createCapture();
+        const controller = new AbortController();
+        const promise = runTests({
+            projectRoot,
+            config: createConfig({
+                source: "main.ts",
+                languages: {
+                    ts: {
+                        source: "main.ts",
+                        run: [process.execPath, "run", "main.ts"],
+                    },
+                },
+            }),
+            signal: controller.signal,
+            cache: true,
+            stdout: out.stream,
+            stderr: createCapture().stream,
+        });
+        setTimeout(() => controller.abort(), 100);
+        await expect(promise).rejects.toBeInstanceOf(TestInterruptedError);
+        expect(out.text()).toBe("");
+        // The build directory must still be cleaned up after an interruption.
+        await expect(readdir(join(projectRoot, ".neoj", "build"))).rejects.toThrow();
+    });
+
+    it("emits and clears OSC 9;4 progress when enabled on a terminal", async () => {
+        const projectRoot = await createProject();
+        await writeFile(join(projectRoot, "main.ts"), "console.log('3 7');\n");
+        await writeCase(join(projectRoot, "test"), "sample-1", "ac\n", "3 7\n");
+        const err = createCapture({ isTTY: true });
+        const result = await runTests({
+            projectRoot,
+            config: createConfig({
+                source: "main.ts",
+                languages: {
+                    ts: {
+                        source: "main.ts",
+                        run: [process.execPath, "run", "main.ts"],
+                    },
+                },
+            }),
+            osc: true,
+            stdout: createCapture().stream,
+            stderr: err.stream,
+        });
+        expect(result.exitCode).toBe(0);
+        expect(err.text()).toContain("\u001B]9;4;1;0\u0007");
+        expect(err.text()).toContain("\u001B]9;4;0\u0007");
+
+        const quiet = createCapture({ isTTY: true });
+        await runTests({
+            projectRoot,
+            config: createConfig({
+                source: "main.ts",
+                languages: {
+                    ts: {
+                        source: "main.ts",
+                        run: [process.execPath, "run", "main.ts"],
+                    },
+                },
+            }),
+            progress: false,
+            osc: true,
+            stdout: createCapture().stream,
+            stderr: quiet.stream,
+        });
+        expect(quiet.text()).not.toContain("\u001B]9;4;");
     });
 });

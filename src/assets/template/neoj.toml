@@ -8,6 +8,13 @@ default = "src/main.cpp"
 [testcase]
 folder = "test"
 
+# Terminal progress reporting (OSC 9;4) for test, generate, submit, and result.
+# "auto" emits only on known supported terminals, true on any terminal, and
+# false keeps the on-screen progress bar while disabling OSC. --no-progress
+# disables both.
+[progress]
+osc = "auto"
+
 [test]
 cache = true
 
@@ -63,6 +70,7 @@ submit = { atcoder = "6082", yukicoder = "python3", shareoj = "python314", codef
 confirm = true
 wait = 3
 open = true
+watch = false
 fallback = "clip"
 preview_lines = 5
 presubmit_timeout = 30

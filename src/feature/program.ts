@@ -14,6 +14,7 @@ import { createOpenCommand } from "@/feature/open";
 import { createPruneCommand } from "@/feature/prune";
 import { createPwdCommand } from "@/feature/pwd";
 import { createResetCommand } from "@/feature/reset";
+import { createResultCommand } from "@/feature/result";
 import { createRunCommand } from "@/feature/run";
 import { createServeCommand } from "@/feature/serve";
 import { createStashCommand } from "@/feature/stash";
@@ -47,6 +48,7 @@ export function createProgram(): Command {
     program.addCommand(createTestCommand());
     program.addCommand(createRunCommand());
     program.addCommand(createSubmitCommand());
+    program.addCommand(createResultCommand());
     program.addCommand(createLanguagesCommand());
     program.addCommand(createUserscriptCommand());
     program.addCommand(createServeCommand());

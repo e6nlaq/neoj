@@ -99,6 +99,7 @@ export function createGenerateCommand(): Command {
                     parallel: options.parallel,
                     cache: options.cache,
                     progress: options.progress,
+                    osc: options.progress === false ? false : config.progress.osc,
                     signal: controller.signal,
                     stderr: process.stderr,
                 });

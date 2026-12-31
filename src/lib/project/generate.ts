@@ -21,6 +21,7 @@ import { collectExistingCaseNames } from "@/lib/project/handmade";
 import { resolveTestcaseDirectory } from "@/lib/project/testcase";
 import { runCommand, type CommandResult } from "@/lib/util/command-runner";
 import { hasErrorCode } from "@/lib/util/errors";
+import type { OscSetting } from "@/lib/util/osc";
 import { createProgressBar } from "@/lib/util/progress";
 import { createSpinnerSequence } from "@/lib/util/spinner";
 
@@ -54,6 +55,8 @@ export interface RunGenerateOptions {
     jobs?: number;
     parallel?: boolean;
     progress?: boolean;
+    /** Emit OSC 9;4 progress reports while progress is enabled. */
+    osc?: OscSetting;
     cache?: boolean;
     /** Aborts the run: in-flight tools are killed and incomplete cases removed. */
     signal?: AbortSignal;
@@ -374,7 +377,11 @@ async function buildTool(
     testDirectory: string,
 ): Promise<BuiltInteractor> {
     const stderr = options.stderr ?? process.stderr;
-    const compileSpinner = createSpinnerSequence(stderr, options.progress ?? true);
+    const compileSpinner = createSpinnerSequence(
+        stderr,
+        options.progress ?? true,
+        options.progress === false ? false : (options.osc ?? false),
+    );
     try {
         return await buildAuxiliaryTool({
             projectRoot: options.projectRoot,
@@ -513,6 +520,7 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
             label: "Generating",
             stream: stderr,
             enabled: (options.progress ?? true) && stderr.isTTY === true,
+            osc: options.osc ?? false,
         });
         // Show the bar before the first case finishes, not only on advances.
         progress.update(0, stress ? "tried 0" : undefined);

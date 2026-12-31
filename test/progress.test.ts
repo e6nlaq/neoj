@@ -66,6 +66,44 @@ describe("createProgressBar", () => {
         expect(bar.enabled).toBe(false);
     });
 
+    it("emits determinate OSC 9;4 progress only when enabled", () => {
+        const withOsc = createStream({ isTTY: true, columns: 80 });
+        const bar = createProgressBar({
+            total: 4,
+            stream: withOsc.stream,
+            osc: true,
+        });
+        bar.update(2);
+        expect(withOsc.text()).toContain("\u001B]9;4;1;50\u0007");
+        bar.finish();
+        expect(withOsc.text()).toContain("\u001B]9;4;0\u0007");
+
+        const withoutOsc = createStream({ isTTY: true, columns: 80 });
+        const plain = createProgressBar({ total: 4, stream: withoutOsc.stream });
+        plain.update(2);
+        plain.finish();
+        expect(withoutOsc.text()).not.toContain("\u001B]9;4;");
+
+        const disabled = createStream({ isTTY: true, columns: 80 });
+        const hidden = createProgressBar({
+            total: 4,
+            stream: disabled.stream,
+            enabled: false,
+            osc: true,
+        });
+        hidden.update(2);
+        hidden.finish();
+        expect(disabled.text()).toBe("");
+    });
+
+    it("does not emit OSC into a pipe", () => {
+        const capture = createStream({ isTTY: false, columns: 80 });
+        const bar = createProgressBar({ total: 4, stream: capture.stream, osc: true });
+        bar.update(2);
+        bar.finish();
+        expect(capture.text()).toBe("");
+    });
+
     describe("eta", () => {
         it("formats compact durations", () => {
             expect(formatEta(0)).toBe("0s");

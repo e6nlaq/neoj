@@ -83,6 +83,7 @@ describe("loadConfig", () => {
                 confirm: true,
                 wait: 3,
                 open: true,
+                watch: false,
                 preview_lines: 5,
                 presubmit_timeout: 30,
                 presubmit_output_limit: 8,
@@ -126,6 +127,7 @@ describe("loadConfig", () => {
                 expire_days: 0,
                 include: ["src/**/*", "judge/**/*", "test/**/*"],
             },
+            progress: { osc: "auto" },
             template: { enable: false, exclude: [], mode: "overlay" },
         });
     });
@@ -279,6 +281,7 @@ describe("loadConfig", () => {
                 confirm: true,
                 wait: 3,
                 open: true,
+                watch: false,
                 preview_lines: 5,
                 presubmit_timeout: 30,
                 presubmit_output_limit: 8,
@@ -322,6 +325,7 @@ describe("loadConfig", () => {
                 expire_days: 0,
                 include: ["src/**/*", "judge/**/*", "test/**/*"],
             },
+            progress: { osc: "auto" },
             template: { enable: false, exclude: [], mode: "overlay" },
         });
     });
@@ -343,6 +347,13 @@ describe("loadConfig", () => {
         await Bun.write(join(project, "neoj.toml"), '[submit]\nfallback = "browser"');
 
         await expect(loadConfig()).rejects.toThrow("submit.fallback");
+    });
+
+    it("reads the default submission watching setting", async () => {
+        const { project } = await setTemporaryPaths();
+        await Bun.write(join(project, "neoj.toml"), "[submit]\nwatch = true");
+
+        await expect(loadConfig()).resolves.toMatchObject({ submit: { watch: true } });
     });
 
     it("merges stash settings from the global and project files", async () => {

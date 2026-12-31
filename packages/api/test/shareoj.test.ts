@@ -13,6 +13,9 @@ import {
     parseShareOjProblemId,
     parseShareOjProblemLabel,
     parseShareOjProblemUrl,
+    parseShareOjSubmissionId,
+    parseShareOjSubmissionInfo,
+    parseShareOjSubmissionUrl,
     parseShareOjUuid,
 } from "@neoj/api/shareoj";
 
@@ -776,6 +779,8 @@ describe("ShareOjClient authentication and submission", () => {
 
         await expect(new ShareOjClient().getRuntimeStatus()).resolves.toEqual({
             runtimes: [{ id: "cpp23-gcc", label: "C++23 (GCC)" }],
+            replacements: {},
+            compatibility: [],
             maintenance: true,
         });
     });
@@ -785,8 +790,53 @@ describe("ShareOjClient authentication and submission", () => {
 
         await expect(new ShareOjClient().getRuntimeStatus()).resolves.toEqual({
             runtimes: [],
+            replacements: {},
+            compatibility: [],
             maintenance: false,
         });
+    });
+
+    it("reads runtime replacements and compatibility runtimes", async () => {
+        setFetch(async () =>
+            jsonResponse(
+                {
+                    items: [{ id: "cpp23-gcc", label: "C++23 (GCC)" }],
+                    replacements: { cpp17: "cpp23-gcc", kizu025: "kizu035" },
+                    compatibility: [{ id: "kizu025", label: "Kizu 0.25.0", language: "kizu" }],
+                    maintenance: false,
+                },
+                200,
+            ),
+        );
+
+        await expect(new ShareOjClient().getRuntimeStatus()).resolves.toEqual({
+            runtimes: [{ id: "cpp23-gcc", label: "C++23 (GCC)" }],
+            replacements: { cpp17: "cpp23-gcc", kizu025: "kizu035" },
+            compatibility: [{ id: "kizu025", label: "Kizu 0.25.0" }],
+            maintenance: false,
+        });
+    });
+
+    it("rejects malformed runtime aliases", async () => {
+        setFetch(async () => jsonResponse({ items: [], replacements: [] }, 200));
+        await expect(new ShareOjClient().getRuntimeStatus()).rejects.toThrow(
+            "ShareOJ runtimes response was malformed.",
+        );
+
+        setFetch(async () => jsonResponse({ items: [], compatibility: {} }, 200));
+        await expect(new ShareOjClient().getRuntimeStatus()).rejects.toThrow(
+            "ShareOJ runtimes response was malformed.",
+        );
+
+        setFetch(async () => jsonResponse({ items: [], replacements: { cpp17: "" } }, 200));
+        await expect(new ShareOjClient().getRuntimeStatus()).rejects.toThrow(
+            "ShareOJ runtimes response was malformed.",
+        );
+
+        setFetch(async () => jsonResponse({ items: [], compatibility: [{ id: "kizu025" }] }, 200));
+        await expect(new ShareOjClient().getRuntimeStatus()).rejects.toThrow(
+            "ShareOJ runtimes response was malformed.",
+        );
     });
 
     it("maps API error codes to ShareOjApiError", async () => {
@@ -928,5 +978,180 @@ describe("ShareOjClient contest problems", () => {
                 "https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN/Z",
             ),
         ).rejects.toThrow(/could not be resolved/u);
+    });
+});
+
+describe("ShareOJ submission results", () => {
+    const submissionUuid = "02515831-bafa-45f1-8ab7-ff8ffd7b5c13";
+    const submissionShortId = "04N9rxR9eGNCjAvBNfjU8Z";
+    const contestShortId = "6hxOlRWKFEHO8PdlMXxVPN";
+    const contestUuid = decodeShareOjShortId(contestShortId);
+    const problemUuid = "7f4a5126-a79a-47a0-a523-4f476156ba7e";
+
+    it("parses submission IDs and URLs", () => {
+        expect(parseShareOjSubmissionId(submissionShortId)).toBe(submissionUuid);
+        expect(parseShareOjSubmissionId(submissionUuid)).toBe(submissionUuid);
+        expect(() => parseShareOjSubmissionId("not-an-id")).toThrow(TypeError);
+
+        expect(
+            parseShareOjSubmissionUrl(
+                `https://www.share-oj.net/my/submissions/${submissionShortId}`,
+            ),
+        ).toEqual({
+            id: submissionUuid,
+            shortId: submissionShortId,
+            url: `https://www.share-oj.net/my/submissions/${submissionShortId}`,
+        });
+        expect(
+            parseShareOjSubmissionUrl(
+                `https://www.share-oj.net/contests/${contestShortId}/my-submissions/${submissionShortId}`,
+            ),
+        ).toEqual({
+            id: submissionUuid,
+            shortId: submissionShortId,
+            contestShortId,
+            url: `https://www.share-oj.net/contests/${contestShortId}/my-submissions/${submissionShortId}`,
+        });
+        expect(
+            parseShareOjSubmissionUrl(`https://www.share-oj.net/submissions/${submissionUuid}`),
+        ).toEqual({
+            id: submissionUuid,
+            shortId: submissionShortId,
+            url: `https://www.share-oj.net/my/submissions/${submissionShortId}`,
+        });
+        for (const url of [
+            "https://example.com/my/submissions/04N9rxR9eGNCjAvBNfjU8Z",
+            "https://www.share-oj.net/my/submissions/not-an-id",
+            "https://www.share-oj.net/problems/04N9rxR9eGNCjAvBNfjU8Z",
+        ]) {
+            expect(() => parseShareOjSubmissionUrl(url)).toThrow(TypeError);
+        }
+    });
+
+    it("normalizes API submission records", () => {
+        const info = parseShareOjSubmissionInfo({
+            id: submissionUuid,
+            problemId: problemUuid,
+            contestId: contestUuid,
+            problemTitle: "Welcome",
+            runtime: "cpp23-gcc",
+            status: "DONE",
+            createdAt: "2024-01-02T03:04:05.000Z",
+            result: { verdict: "AC", cpuTimeMs: 12.6, memoryBytes: 2_097_152 },
+        });
+        expect(info).toEqual({
+            id: submissionUuid,
+            url: `https://www.share-oj.net/contests/${contestShortId}/my-submissions/${submissionShortId}`,
+            problemId: problemUuid,
+            problemUrl: `https://www.share-oj.net/problems/${encodeShareOjShortId(problemUuid)}`,
+            contestId: contestUuid,
+            contestUrl: `https://www.share-oj.net/contests/${contestShortId}`,
+            problemTitle: "Welcome",
+            language: "cpp23-gcc",
+            verdict: "AC",
+            status: "DONE",
+            submittedAt: "2024-01-02T03:04:05Z",
+            timeMs: 13,
+            memoryKb: 2048,
+            pending: false,
+        });
+
+        const queued = parseShareOjSubmissionInfo({
+            id: submissionUuid,
+            problemId: problemUuid,
+            status: "QUEUED",
+            runtime: "cpp23-gcc",
+            createdAt: "not-a-date",
+            result: { verdict: null, cpuTimeMs: null, memoryBytes: null },
+        });
+        expect(queued).toMatchObject({
+            verdict: "QUEUED",
+            pending: true,
+            url: `https://www.share-oj.net/my/submissions/${submissionShortId}`,
+        });
+        expect(queued.submittedAt).toBeUndefined();
+        expect(queued.timeMs).toBeUndefined();
+        expect(queued.memoryKb).toBeUndefined();
+
+        for (const value of [
+            null,
+            {},
+            { id: "bad", problemId: problemUuid, status: "DONE" },
+            { id: submissionUuid, problemId: "", status: "DONE" },
+            { id: submissionUuid, problemId: problemUuid, status: "" },
+        ]) {
+            expect(() => parseShareOjSubmissionInfo(value)).toThrow(
+                "ShareOJ submission response was malformed.",
+            );
+        }
+    });
+
+    it("lists and fetches the user's submissions with a bearer token", async () => {
+        const requests: Array<{
+            url: string;
+            method: string | undefined;
+            authorization: string | null;
+            redirect: string | undefined;
+        }> = [];
+        const record = {
+            id: submissionUuid,
+            problemId: problemUuid,
+            status: "DONE",
+            runtime: "cpp23-gcc",
+            createdAt: "2024-01-02T03:04:05Z",
+            contestId: contestUuid,
+            result: { verdict: "AC", cpuTimeMs: 5, memoryBytes: 1024 },
+        };
+        setFetch(async (input, init) => {
+            const url = String(input);
+            requests.push({
+                url,
+                method: init?.method,
+                authorization: new Headers(init?.headers).get("Authorization"),
+                redirect: init?.redirect,
+            });
+            return url.endsWith("/my/submissions")
+                ? jsonResponse({ items: [record] })
+                : jsonResponse(record);
+        });
+
+        const client = new ShareOjClient();
+        const list = await client.getMySubmissions("tok", { limit: 5 });
+        expect(list).toHaveLength(1);
+        expect(list[0]).toMatchObject({ id: submissionUuid, verdict: "AC", timeMs: 5 });
+        await expect(client.getSubmission("tok", submissionShortId)).resolves.toMatchObject({
+            id: submissionUuid,
+            verdict: "AC",
+        });
+        expect(requests).toEqual([
+            {
+                url: "https://api.share-oj.net/my/submissions",
+                method: undefined,
+                authorization: "Bearer tok",
+                redirect: "manual",
+            },
+            {
+                url: `https://api.share-oj.net/my/submissions/${submissionUuid}`,
+                method: undefined,
+                authorization: "Bearer tok",
+                redirect: "manual",
+            },
+        ]);
+
+        setFetch(async () => jsonResponse({ error: "invalid_token" }, 401));
+        await expect(client.getMySubmissions("tok")).rejects.toMatchObject({
+            name: "ShareOjApiError",
+            status: 401,
+            code: "invalid_token",
+        });
+        setFetch(async () => jsonResponse({ items: "bad" }));
+        await expect(client.getMySubmissions("tok")).rejects.toThrow(
+            "ShareOJ submissions response was malformed.",
+        );
+        setFetch(async () => new Response("not json", { status: 200 }));
+        await expect(client.getSubmission("tok", submissionUuid)).rejects.toThrow(
+            "ShareOJ submission response was malformed.",
+        );
+        await expect(client.getSubmission("tok", "bad-id")).rejects.toThrow(TypeError);
     });
 });

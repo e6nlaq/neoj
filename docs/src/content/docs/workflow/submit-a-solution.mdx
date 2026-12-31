@@ -128,6 +128,7 @@ The confirmation prompt, the wait, and the browser behavior come from the
 confirm = true
 wait = 3
 open = true
+watch = false
 fallback = "clip"
 preview_lines = 5
 check_limit = true
@@ -136,6 +137,13 @@ check_limit = true
 After a successful submission, `neoj` prints the submission ID and URL and opens
 the page in the browser. A browser that cannot be started only produces a
 warning; pass `--no-open` (or set `submit.open = false`) to stay in the terminal.
+
+An automated submission with a submission ID is also recorded in
+`.neoj/submissions.json` (platform, ID, URL, problem URL, contest URL, time,
+and language), so `neoj result` can list it and resolve a bare ID. A failed
+write only prints a warning. Submissions without an ID—such as clipboard or
+browser fallback submissions and blank workspaces—are not recorded and cannot
+be tracked.
 
 ## Log in once
 
@@ -288,6 +296,71 @@ login session. `neoj` never solves or bypasses Turnstile. See
 - **yukicoder**: Submits directly with no contest-window restrictions.
 - **MOFE**: Requires a valid session from `neoj login mofe`. Contest registration is not performed automatically; register on the website if needed. If rate-limited, `neoj` shows how long to wait. Once accepted, it prints the submission URL.
 - **ShareOJ**: Requires a login from `neoj login shareoj`. For contest problems, join the contest on the website beforehand, and make sure you have created a profile at [ShareOJ settings](https://www.share-oj.net/my/settings). Submissions are limited to two per minute; if rate-limited or if the judge is busy or under maintenance, `neoj` reports when to retry.
+
+## Check the judge result
+
+```console
+neoj submit --watch
+neoj result
+neoj result 12345678
+neoj result https://atcoder.jp/contests/abc300/submissions/12345678 --watch
+```
+
+Submission watching waits after submitting until the verdict settles and
+prints the result once. While waiting, a spinner on a terminal shows
+`Waiting for submission <id>... (<verdict>)` (plain status lines when output is
+not a terminal), and the result table appears after a blank line with the
+problem name and resolved language label. Enable it with `submit.watch = true` in `neoj.toml` for
+`neoj submit` and `neoj test --submit`, or pass `--watch` to `neoj submit`;
+`--no-watch` overrides the setting for one run. With `neoj test --hot --submit`,
+an Accepted verdict ends the watcher with exit code `0`, while a non-Accepted
+verdict or a submission error keeps it running for the next file change.
+Pending checks poll every 2 seconds with backoff up to 10 seconds, indefinitely
+unless `--timeout <seconds>` is given on `neoj submit`. The exit status is `0`
+for `AC`, `2` for any other settled verdict, `1` for a timeout or fetch error,
+and `130` on Ctrl-C. Watching fails when the submission cannot be tracked: an
+unsupported platform such as Codeforces, a blank workspace, or a submission
+with no ID (for example `submit.fallback = "clip"`). Submit in the browser and
+use `neoj result <submission URL> --watch` instead.
+
+`neoj result` shows one result or lists your latest five submissions. With a
+URL, the platform comes from the URL. With a bare ID, a matching saved record
+is used first, or else the latest record or current problem; if those disagree
+or there is no context, the command asks for the full URL instead of guessing.
+Without an argument, it lists the logged-in account's latest five submissions,
+newest first, with a header naming the contest or problem and falling back to
+its ID or slug. Contest lists show a `PROBLEM` column instead of the submission
+ID, while `--problem` and problem-only lists keep `ID`. Problem names use the
+same `label - title` form as `neoj contest` (for example `A - Sample Problem`).
+A single lookup shows that name in `Problem` (falling back to the identifier)
+and keeps the URL in `Problem URL`. Problem names and language labels are shared across projects through the global
+OS cache and are displayed in the same form as `neoj languages`; when a lookup fails or the
+cache is unavailable, the list falls back to the identifier or raw value
+without failing. On AtCoder, MOFE, and ShareOJ the contest is derived from the
+problem URL, so a direct download still lists the whole contest; pass
+`--problem` to narrow the list to the current problem. On yukicoder the list
+covers the contest only when one is recorded, and it never reads public pages:
+problem names and languages come from the official API or the cache.
+`--json` prints machine-readable output with unavailable fields set to `null`.
+
+AtCoder, MOFE, and ShareOJ read the saved account session. yukicoder reads a
+result only through its official `GET /api/v1/submissions/{id}` API, which is
+limited to yukicoder supporters and requires an account API key saved with
+`neoj login yukicoder --method api-key`. The device token from the default
+`token` login method cannot call it, and the command never falls back to the
+public submission page; a rejected request reports the saved submission URL and
+exits with `1`. Without an API key, `neoj result` on yukicoder lists only the
+submissions recorded in `.neoj/submissions.json` and shows `-` for the verdict.
+See the [CLI reference](../../reference/cli/#result) for the JSON schema and all
+options.
+
+`neoj test` (including each `test --hot` run), `neoj generate`, the
+`neoj submit` wait countdown, `submit --watch`, and `result --watch` report
+progress to the terminal, including OSC 9;4 progress reports on supported
+terminals. Set `[progress].osc` to `"auto"` (default), `true`, or `false` in
+`neoj.toml`; `--no-progress` hides both the on-screen progress output and OSC
+reports for one run. See the
+[configuration reference](../../reference/configuration/).
 
 ## Related
 

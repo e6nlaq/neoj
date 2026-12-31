@@ -68,7 +68,7 @@ jobs:
               run: bun install --frozen-lockfile --ignore-scripts
 
             - name: Run tests
-              run: bun run test
+              run: bun run test --only-failures
 
             - name: Build the npm bundle
               run: bun run build

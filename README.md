@@ -42,15 +42,15 @@ standalone-binary instructions that skip the Node.js launcher.
 
 ## Supported services
 
-| Service                 | Sample download (`download`) | Contest problems (`contest`) | Submit (`submit`)    | Login / sessions (`login`, `status`) |
-| ----------------------- | ---------------------------- | ---------------------------- | -------------------- | ------------------------------------ |
-| Aizu Online Judge (AOJ) | ✅                           | —                            | —                    | —                                    |
-| AtCoder                 | ✅                           | ✅                           | ✅                   | ✅                                   |
-| AtCoder Problems        | (✅)                         | ✅ (virtual contests)        | (✅)                 | —                                    |
-| Codeforces              | ✅                           | ✅ (regular contests)        | ✅ (with userscript) | ✅                                   |
-| MOFE                    | ✅                           | ✅                           | ✅                   | ✅                                   |
-| ShareOJ                 | ✅                           | ✅                           | ✅                   | ✅                                   |
-| yukicoder               | ✅                           | ✅                           | ✅                   | ✅                                   |
+| Service                 | Sample download (`download`) | Contest problems (`contest`) | Submit (`submit`)    | Result (`result`) | Login / sessions (`login`, `status`) |
+| ----------------------- | ---------------------------- | ---------------------------- | -------------------- | ----------------- | ------------------------------------ |
+| Aizu Online Judge (AOJ) | ✅                           | —                            | —                    | —                 | —                                    |
+| AtCoder                 | ✅                           | ✅                           | ✅                   | ✅                | ✅                                   |
+| AtCoder Problems        | (✅)                         | ✅ (virtual contests)        | (✅)                 | (✅)              | —                                    |
+| Codeforces              | ✅                           | ✅ (regular contests)        | ✅ (with userscript) | —                 | ✅                                   |
+| MOFE                    | ✅                           | ✅                           | ✅                   | ✅                | ✅                                   |
+| ShareOJ                 | ✅                           | ✅                           | ✅                   | ✅                | ✅                                   |
+| yukicoder               | ✅                           | ✅                           | ✅                   | ✅ (with API key) | ✅                                   |
 
 `neoj contest` (alias `neoj c`) lists a contest's problems and downloads the
 chosen one; when no URL is given it reuses the contest recorded by the last
@@ -67,6 +67,18 @@ the clipboard: run `neoj userscript install`, then set
 `submit.fallback = "userscript-clip"`. The script fills the real submission form
 on AtCoder and Codeforces and waits for the Turnstile challenge you complete in
 the browser; neoj never solves or bypasses it.
+
+`neoj submit` records each automated submission with an ID in
+`.neoj/submissions.json`. `neoj result [id|url]` shows a judgment result or lists
+your latest submissions, and `neoj submit --watch` / `neoj result --watch` poll
+until the verdict settles (AtCoder, MOFE, ShareOJ, and yukicoder; yukicoder
+result lookups require an account API key from `neoj login yukicoder --method
+api-key`). Set `submit.watch = true` to watch after every `neoj submit` and
+`neoj test --submit`; with `neoj test --hot --submit`, an Accepted verdict ends
+the watcher. `neoj test --hot` reruns the sample tests when watched files
+change. `neoj test`, `neoj generate`, and the submission result commands also
+report progress with OSC 9;4 on supported terminals, controlled by
+`[progress].osc` in `neoj.toml` (`"auto"`, `true`, or `false`).
 
 The same userscript downloads the problem open in your browser. Run `neoj serve`
 in a project, then click **Download with neoj** on a supported problem page. The

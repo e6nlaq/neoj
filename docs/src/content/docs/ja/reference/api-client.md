@@ -163,6 +163,8 @@ try {
 | `getLanguages(url)`                      | `Promise<AtCoderLanguage[]>`                    | その問題で受け付けられる言語一覧を取得します。                                     |
 | `getLanguagesForContest(contestId)`      | `Promise<AtCoderLanguage[]>`                    | 問題をダウンロードせずにコンテストの言語一覧を取得します。                         |
 | `getLatestSubmission(url)`               | `Promise<AtCoderSubmissionResult \| undefined>` | その問題の最新提出を取得します。一覧を読めない場合は `undefined`。                 |
+| `getSubmission(url)`                     | `Promise<AtCoderSubmission>`                    | 提出ページから判定・言語・実行時間・メモリを取得します。                           |
+| `getMySubmissions(query, options?)`      | `Promise<AtCoderSubmission[]>`                  | コンテスト（および任意のタスク）の自分の提出を新しい順に一覧取得します。           |
 | `submit(url, languageId, source, page?)` | `Promise<AtCoderSubmissionResult>`              | ソースを提出します。キャッシュ済み `page` を渡すと追加リクエストを省けます。       |
 
 ```ts
@@ -180,24 +182,31 @@ console.log(result.submissionUrl);
 
 `submissionId` は省略可能です。AtCoder が提出 ID なしでリダイレクトし最新提出も読み取れなかった場合でも、`submissionUrl` は提出一覧ページを指すため呼び出し側で案内できます。
 
+`getSubmission()` と `getMySubmissions()` はログイン中のアカウントのページを読むため、セッション Cookie が必要です。`redirect: "manual"` を使うため、`/login` へのリダイレクトはサインインページを返さずエラーになります。AtCoder の提出 ID はコンテスト内でのみ一意なので、`getSubmission()` は `/contests/<contestId>/submissions/<id>` 形式の URL を受け取ります。`getMySubmissions()` は `AtCoderMySubmissionsQuery`（`contestId` と任意の `taskId`）と任意の `limit` を受け取り、新しい順に返します。各 `AtCoderSubmission` は `id`、`contestId`、`url`、任意の `problemUrl`、`language`、`submittedAt`、`timeMs`、`memoryKb` と `pending` を持ちます。
+
 AtCoder はコンテスト期間外に Turnstile ウィジェットを表示するため、自動提出が安定するのはコンテスト期間中のみです。`AtCoderSubmitPage.hasTurnstile` でウィジェットの有無を確認できます。Turnstile に拒否された場合、`submit()` は `AtCoderTurnstileError` を投げ、その `submitUrl` がブラウザから提出できるページを示します（提出は作成されていません）。`getLatestSubmission(url)` はその問題の最新提出を取得するため、ブラウザ経由の提出を確認するポーリングに使えます。
 
 ### AtCoder ヘルパー関数
 
-| 関数                                            | 説明                                                                                |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `parseAtCoderContestUrl(value)`                 | `/contests/<id>` または `/contests/<id>/tasks` を検証し `{ id, url }` を返す。      |
-| `parseAtCoderContestPage(html, contestId)`      | 問題一覧ページを `ContestInfo` にパース。                                           |
-| `parseAtCoderProblemUrl(value)`                 | `/contests/<contestId>/tasks/<taskId>` を検証し URL を返す。                        |
-| `parseAtCoderProblem(html, url)`                | 問題ページ HTML を `AtCoderProblem`（タイトル、サンプル、コンテスト期間）にパース。 |
-| `parseAtCoderTask(value)`                       | 問題 URL から `{ contestId, taskId }` を返す。                                      |
-| `normalizeRevelSession(value)`                  | 任意の `REVEL_SESSION=` 接頭辞を取り除き値を検証。                                  |
-| `parseAtCoderUsername(html)`                    | ページからアカウント名を読み取る（読めない場合は `undefined`）。                    |
-| `buildAtCoderContestUrl(value)`                 | 問題 URL に対応するコンテストページ URL。                                           |
-| `buildAtCoderSubmissionsUrl(value)`             | その問題に対する自分の提出一覧 URL。                                                |
-| `buildAtCoderSubmitUrl(value)`                  | `taskScreenName` 選択済みの提出フォーム URL。                                       |
-| `parseAtCoderSubmitPage(html, submitUrl, task)` | 提出フォーム HTML を `AtCoderSubmitPage` にパース。                                 |
-| `parseAtCoderLatestSubmission(html, contestId)` | 提出一覧ページから最新の提出 ID を読み取る。                                        |
+| 関数                                                                          | 説明                                                                                   |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `parseAtCoderContestUrl(value)`                                               | `/contests/<id>` または `/contests/<id>/tasks` を検証し `{ id, url }` を返す。         |
+| `parseAtCoderContestPage(html, contestId)`                                    | 問題一覧ページを `ContestInfo` にパース。                                              |
+| `parseAtCoderProblemUrl(value)`                                               | `/contests/<contestId>/tasks/<taskId>` を検証し URL を返す。                           |
+| `parseAtCoderProblem(html, url)`                                              | 問題ページ HTML を `AtCoderProblem`（タイトル、サンプル、コンテスト期間）にパース。    |
+| `parseAtCoderTask(value)`                                                     | 問題 URL から `{ contestId, taskId }` を返す。                                         |
+| `normalizeRevelSession(value)`                                                | 任意の `REVEL_SESSION=` 接頭辞を取り除き値を検証。                                     |
+| `parseAtCoderUsername(html)`                                                  | ページからアカウント名を読み取る（読めない場合は `undefined`）。                       |
+| `parseAtCoderSubmissionUrl(value)`                                            | `/contests/<id>/submissions/<id>` を検証し `{ contestId, submissionId, url }` を返す。 |
+| `buildAtCoderSubmissionUrl(contestId, submissionId)`                          | 正規化された提出ページ URL。                                                           |
+| `parseAtCoderSubmissionDetail(html, contestId, submissionId, submissionUrl?)` | 提出ページ HTML を `AtCoderSubmission` にパース。                                      |
+| `parseAtCoderSubmissionList(html, contestId, taskId?)`                        | 提出一覧ページ HTML を `AtCoderSubmission[]` にパース。                                |
+| `isAtCoderPendingVerdict(verdict)`                                            | 判定が `WJ`、`WR`、`JUDGING`、`WAITING` のいずれかなら `true`。                        |
+| `buildAtCoderContestUrl(value)`                                               | 問題 URL に対応するコンテストページ URL。                                              |
+| `buildAtCoderSubmissionsUrl(value)`                                           | その問題に対する自分の提出一覧 URL。                                                   |
+| `buildAtCoderSubmitUrl(value)`                                                | `taskScreenName` 選択済みの提出フォーム URL。                                          |
+| `parseAtCoderSubmitPage(html, submitUrl, task)`                               | 提出フォーム HTML を `AtCoderSubmitPage` にパース。                                    |
+| `parseAtCoderLatestSubmission(html, contestId)`                               | 提出一覧ページから最新の提出 ID を読み取る。                                           |
 
 `login()` は `/settings` から `/login` へのリダイレクトを未ログイン判定のシグナルとして使用します。HTTP 200 でサインインフォームを描画するページは検出されず、その場合 `username` は `undefined` のままになります。
 
@@ -250,10 +259,13 @@ const contest = await client.getContest(contestId);
 | ---------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------ |
 | `getContest(contestId)`                              | `Promise<ContestInfo>`                    | コンテストページの問題テーブルを取得。                 |
 | `getProblem(url)`                                    | `Promise<YukicoderProblem>`               | 問題ページを取得してサンプルをパース。                 |
+| `getProblemSummary(url)`                             | `Promise<YukicoderProblemSummary>`        | 公開 API から問題番号・タイトル・コンテストを取得。    |
 | `requestDeviceCode(clientName)`                      | `Promise<YukicoderDeviceCode>`            | デバイス認可フローを開始。                             |
 | `pollDeviceToken(deviceCode, options?)`              | `Promise<YukicoderDeviceToken>`           | ユーザーが承認するかコードが失効するまでポーリング。   |
 | `getLanguages()`                                     | `Promise<YukicoderLanguage[]>`            | 提出フォームで使われる公開言語一覧を取得。             |
 | `submit(problemUrl, credential, languageId, source)` | `Promise<YukicoderSubmissionResult>`      | ソースを提出し、新しい提出情報を返す。                 |
+| `getStatuses()`                                      | `Promise<YukicoderStatus[]>`              | `/v1/statuses` から判定ステータスの ID と分類を取得。  |
+| `getSubmission(submissionId, credential)`            | `Promise<YukicoderSubmissionInfo>`        | 公式 `/v1/submissions/{id}` API で 1 件の提出を取得。  |
 | `getAuthUser(credential)`                            | `Promise<YukicoderAuthUser \| undefined>` | アカウント情報を取得（認証情報拒否時は `undefined`）。 |
 | `checkCredential(credential)`                        | `Promise<boolean>`                        | API が認証情報を受け付けるかどうかを返す。             |
 
@@ -270,36 +282,41 @@ const result = await client.submit(problemUrl, token.accessToken, "1", source);
 
 `pollDeviceToken()` は `authorization_pending` と `slow_down`（間隔を 5 秒加算）に従い、`access_denied`、`expired_token`、`invalid_grant`、`unsupported_grant_type` を具体的なメッセージで報告します。テスト時に実待機を避けるため `options.sleep` と `options.now` を渡せます。
 
-`getProblem()` は `/problems/no/<number>` と `/problems/<id>` の両方を受け付けます。提出 API には問題番号が必要なため、`submit()` は ID 形式の場合に先に `/v1/problems/<id>` で解決します。
+`getProblem()` は `/problems/no/<number>` と `/problems/<id>` の両方を受け付けます。提出 API には問題番号が必要なため、`submit()` は ID 形式の場合に先に `/v1/problems/<id>` で解決します。`getProblemSummary()` は問題ページを取得せず、同じ `/v1/problems/...` エンドポイントから概要だけを読み取ります。
 
 デバイスフローのトークンは提出専用です。アカウントの API キーはより広い権限を持つためパスワード同様に扱ってください。パッケージはどちらも `credential` 引数として受け付け、保存は行いません。
 
+`getSubmission()` は `/v1/submissions/{id}` を Bearer 認証で読み取ります。このエンドポイントはサイトサポーター限定で、デバイスフローのトークンではなくアカウントの API キーを受け付けます。レスポンスは `YukicoderSubmissionInfo`（`id`、任意の `problemId`、`problemUrl`、`languageId`、`firstStatus`、`timeMs`、`score`、`submittedAt`、`status` から求めた現在の `verdict`）に正規化されます。401 や 403 では `status` を持つ `YukicoderSubmissionRequestError` を投げ、公開提出ページへフォールバックすることはありません。`getStatuses()` は `id`、`category`、任意の `description` を持つ `YukicoderStatus` を返します。
+
 ### yukicoder ヘルパー関数
 
-| 関数                                  | 説明                                                                            |
-| ------------------------------------- | ------------------------------------------------------------------------------- |
-| `parseYukicoderContestUrl(value)`     | `/contests/<numericId>` を検証し `{ id, url }` を返す。                         |
-| `parseYukicoderContestPage(html, id)` | コンテストページを `ContestInfo` にパース。                                     |
-| `parseYukicoderProblemUrl(value)`     | `/problems/no/<n>` または `/problems/<id>` URL を検証。                         |
-| `parseYukicoderProblem(html, url)`    | 問題ページ HTML を `YukicoderProblem`（タイトルとサンプル）にパース。           |
-| `parseYukicoderProblemRoute(value)`   | `{ kind: "no" \| "id", number }` を返す。                                       |
-| `normalizeYukicoderCredential(value)` | 任意の `Bearer ` 接頭辞を取り除き、ヘッダーに不正な値を拒否。                   |
-| `buildYukicoderSubmissionsUrl(value)` | その問題に対する自分の提出一覧 URL。                                            |
-| `fetchYukicoderContestUrl(value)`     | 公開 API からコンテストページ URL を解決（単独問題では失敗）。                  |
-| `parseYukicoderAuthUser(value)`       | `/v1/authUser` レスポンスから `{ id, name }` を読み取り、不正フィールドを除外。 |
+| 関数                                         | 説明                                                                            |
+| -------------------------------------------- | ------------------------------------------------------------------------------- |
+| `parseYukicoderContestUrl(value)`            | `/contests/<numericId>` を検証し `{ id, url }` を返す。                         |
+| `parseYukicoderContestPage(html, id)`        | コンテストページを `ContestInfo` にパース。                                     |
+| `parseYukicoderProblemUrl(value)`            | `/problems/no/<n>` または `/problems/<id>` URL を検証。                         |
+| `parseYukicoderProblem(html, url)`           | 問題ページ HTML を `YukicoderProblem`（タイトルとサンプル）にパース。           |
+| `parseYukicoderProblemRoute(value)`          | `{ kind: "no" \| "id", number }` を返す。                                       |
+| `normalizeYukicoderCredential(value)`        | 任意の `Bearer ` 接頭辞を取り除き、ヘッダーに不正な値を拒否。                   |
+| `isYukicoderJudgingStatus(statuses, status)` | ステータス ID が `judging` 分類に属するかを判定。未知のステータスは `false`。   |
+| `buildYukicoderSubmissionsUrl(value)`        | その問題に対する自分の提出一覧 URL。                                            |
+| `fetchYukicoderContestUrl(value)`            | 公開 API からコンテストページ URL を解決（単独問題では失敗）。                  |
+| `parseYukicoderAuthUser(value)`              | `/v1/authUser` レスポンスから `{ id, name }` を読み取り、不正フィールドを除外。 |
 
 ## MOFE
 
 `MofeClient` は問題、コンテスト、認証、言語、提出に `https://api.mofecoder.com/api` の MOFE API を使用します。認証ヘッダーは `MofeAuthHeaders`（`accessToken`、`client`、`uid`）として呼び出しごとに渡し、内部には保存しません。
 
-| メンバー                                 | 戻り値                    | 説明                                                                                  |
-| ---------------------------------------- | ------------------------- | ------------------------------------------------------------------------------------- |
-| `getProblem(url, auth?)`                 | `Promise<MofeProblem>`    | タスクのサンプルを取得し、`<contestSlug>_<taskSlug>` 形式の問題キーを付与。           |
-| `getContest(contestSlug, auth?)`         | `Promise<ContestInfo>`    | 表示位置とタイトル付きでコンテストのタスク一覧を取得。                                |
-| `login(name, password)`                  | `Promise<MofeTokens>`     | `/api/auth/sign_in` でサインインし、`expiry` を含むセッションヘッダーを返す。         |
-| `validateToken(auth)`                    | `Promise<boolean>`        | `/api/auth/validate_token` で検証。`false` は HTTP 401 を意味する。                   |
-| `getLanguages()`                         | `Promise<MofeLanguage[]>` | `/api/languages` から全言語を取得（無効・レガシー言語を含む）。                       |
-| `submit(url, auth, languageKey, source)` | `Promise<MofeSubmission>` | `?lang=<key>` 付きで `source` を `text/plain` として POST し、提出ページ URL を返す。 |
+| メンバー                                        | 戻り値                          | 説明                                                                                  |
+| ----------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------- |
+| `getProblem(url, auth?)`                        | `Promise<MofeProblem>`          | タスクのサンプルを取得し、`<contestSlug>_<taskSlug>` 形式の問題キーを付与。           |
+| `getContest(contestSlug, auth?)`                | `Promise<ContestInfo>`          | 表示位置とタイトル付きでコンテストのタスク一覧を取得。                                |
+| `login(name, password)`                         | `Promise<MofeTokens>`           | `/api/auth/sign_in` でサインインし、`expiry` を含むセッションヘッダーを返す。         |
+| `validateToken(auth)`                           | `Promise<boolean>`              | `/api/auth/validate_token` で検証。`false` は HTTP 401 を意味する。                   |
+| `getLanguages()`                                | `Promise<MofeLanguage[]>`       | `/api/languages` から全言語を取得（無効・レガシー言語を含む）。                       |
+| `getSubmission(url, auth?)`                     | `Promise<MofeSubmissionInfo>`   | 提出 1 件と判定状況を取得。                                                           |
+| `getMySubmissions(contestSlug, auth, options?)` | `Promise<MofeSubmissionInfo[]>` | サインイン中のアカウントのコンテスト提出を新しい順に一覧取得。                        |
+| `submit(url, auth, languageKey, source)`        | `Promise<MofeSubmission>`       | `?lang=<key>` 付きで `source` を `text/plain` として POST し、提出ページ URL を返す。 |
 
 ```ts
 import { MofeClient } from "@neoj/api/mofe";
@@ -324,21 +341,25 @@ console.log(result.submissionUrl);
 
 `submit()` の `submissionId` はレスポンスボディに提出 ID が含まれる場合のみ返されます。ID がなければ `submissionUrl` は `/contests/<contestSlug>/submissions/me`、あれば `/contests/<contestSlug>/submissions/<id>` を指します。MOFE は提出成功時に空のボディを返すことがあります。
 
+`getSubmission()` は提出ページ URL と任意の認証ヘッダーテーブルを受け取り、レスポンスを `MofeSubmissionInfo`（`id`、`contestSlug`、`url`、任意の `problemUrl`、`language`、`submittedAt`、`timeMs`、`memoryKb`、`judgeStatus` と `verdict`・`pending`）に正規化します。`getMySubmissions()` は認証が必須で `{ taskSlug?, limit? }` を受け取ります。タスクのフィルタはコンテスト一覧を取得した後にクライアント側で適用されます。
+
 `MofeApiError` は `status`、パース済みの `body`（JSON でなければ生テキスト）、`code`、`detail`、整数の `Retry-After` ヘッダーから読み取った `retryAfterSeconds` を保持します。提出時のエラーは CLI が解釈し、403 と 422 では Web サイトで確認すべき事項を、425 と 429 では待機時間を表示します。
 
 ### MOFE ヘルパー関数
 
-| 関数                                           | 説明                                                                      |
-| ---------------------------------------------- | ------------------------------------------------------------------------- |
-| `parseMofeProblemRoute(value)`                 | `/contests/<contestSlug>/tasks/<taskSlug>` を検証し両スラッグを返す。     |
-| `parseMofeProblemUrl(value)`                   | 問題 URL を検証し正規化された `URL` を返す。                              |
-| `buildMofeProblemUrl(contestSlug, taskSlug)`   | 正規化された問題ページ URL。                                              |
-| `parseMofeContestUrl(value)`                   | `/contests/<contestSlug>` または `/tasks` を検証し `{ id, url }` を返す。 |
-| `buildMofeContestUrl(contestSlug)`             | コンテストページ URL。                                                    |
-| `buildMofeSubmissionsUrl(contestSlug)`         | コンテストの自分の提出一覧 URL。                                          |
-| `buildMofeSubmissionUrl(contestSlug, id)`      | コンテストの 1 件の提出ページ URL。                                       |
-| `deriveMofeProblemSlug(contestSlug, taskSlug)` | 安定した問題スラッグ `<contestSlug>_<taskSlug>` を返す。                  |
-| `parseMofeRetryAfterSeconds(response)`         | 整数の `Retry-After` ヘッダーを秒数として読み取り、なければ `undefined`。 |
+| 関数                                           | 説明                                                                                                                            |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `parseMofeProblemRoute(value)`                 | `/contests/<contestSlug>/tasks/<taskSlug>` を検証し両スラッグを返す。                                                           |
+| `parseMofeProblemUrl(value)`                   | 問題 URL を検証し正規化された `URL` を返す。                                                                                    |
+| `buildMofeProblemUrl(contestSlug, taskSlug)`   | 正規化された問題ページ URL。                                                                                                    |
+| `parseMofeContestUrl(value)`                   | `/contests/<contestSlug>` または `/tasks` を検証し `{ id, url }` を返す。                                                       |
+| `buildMofeContestUrl(contestSlug)`             | コンテストページ URL。                                                                                                          |
+| `parseMofeSubmissionUrl(value)`                | `/contests/<contestSlug>/submissions/<id>` を検証し `{ contestSlug, submissionId, url }` を返す。`/submissions/me` 一覧は拒否。 |
+| `buildMofeSubmissionsUrl(contestSlug)`         | コンテストの自分の提出一覧 URL。                                                                                                |
+| `buildMofeSubmissionUrl(contestSlug, id)`      | コンテストの 1 件の提出ページ URL。                                                                                             |
+| `isMofePendingStatus(status)`                  | ステータスまたは判定状況が未確定なら `true`。                                                                                   |
+| `deriveMofeProblemSlug(contestSlug, taskSlug)` | 安定した問題スラッグ `<contestSlug>_<taskSlug>` を返す。                                                                        |
+| `parseMofeRetryAfterSeconds(response)`         | 整数の `Retry-After` ヘッダーを秒数として読み取り、なければ `undefined`。                                                       |
 
 URL パーサーは `https://mofecoder.com` と `https://www.mofecoder.com` の両方を受け付け、`www` なしのオリジンに正規化します。スラッグは `^[A-Za-z0-9][A-Za-z0-9._-]*$` に一致する必要があります。MOFE の単独問題ページは拒否されます。
 
@@ -346,18 +367,20 @@ URL パーサーは `https://mofecoder.com` と `https://www.mofecoder.com` の�
 
 `ShareOjClient` は問題、認証、ランタイム、提出に ShareOJ の公式 API を使用します。トークンは呼び出しごとに渡し、内部には保存しません。
 
-| メンバー                                            | 戻り値                                         | 説明                                                                    |
-| --------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------------------------- |
-| `getContest(contestShortId)`                        | `Promise<ContestInfo>`                         | 公開 API からコンテストの問題一覧を取得。                               |
-| `getProblem(url)`                                   | `Promise<ShareOjProblem>`                      | 直接 URL またはコンテスト問題 URL からサンプルと `key` を取得。         |
-| `login(username, password)`                         | `Promise<ShareOjTokens \| ShareOjChallenge>`   | メールアドレス＋パスワードログインを開始。                              |
-| `continueChallenge(username, challenge, responses)` | `Promise<ShareOjTokens \| ShareOjChallenge>`   | MFA または新しいパスワード設定チャレンジに応答。                        |
-| `refresh(refreshToken)`                             | `Promise<ShareOjTokens>`                       | リフレッシュトークンを新しいトークンペアと交換。                        |
-| `getMe(token)`                                      | `Promise<string \| undefined>`                 | `/auth/me` でアクセストークンを検証しユーザー ID を返す。               |
-| `getMyProfile(token)`                               | `Promise<ShareOjProfile \| null \| undefined>` | 公開プロフィールを取得（未作成は `null`、応答解析不可は `undefined`）。 |
-| `getRuntimeStatus()`                                | `Promise<ShareOjRuntimeStatus>`                | ランタイム一覧とジャッジのメンテナンス状態を取得。                      |
-| `getRuntimes()`                                     | `Promise<ShareOjRuntime[]>`                    | 提出に使えるランタイム一覧を取得。                                      |
-| `submit(token, request)`                            | `Promise<ShareOjSubmission>`                   | ソースを提出（サーバーは HTTP 202 で受理）。                            |
+| メンバー                                            | 戻り値                                         | 説明                                                                         |
+| --------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------- |
+| `getContest(contestShortId)`                        | `Promise<ContestInfo>`                         | 公開 API からコンテストの問題一覧を取得。                                    |
+| `getProblem(url)`                                   | `Promise<ShareOjProblem>`                      | 直接 URL またはコンテスト問題 URL からサンプルと `key` を取得。              |
+| `login(username, password)`                         | `Promise<ShareOjTokens \| ShareOjChallenge>`   | メールアドレス＋パスワードログインを開始。                                   |
+| `continueChallenge(username, challenge, responses)` | `Promise<ShareOjTokens \| ShareOjChallenge>`   | MFA または新しいパスワード設定チャレンジに応答。                             |
+| `refresh(refreshToken)`                             | `Promise<ShareOjTokens>`                       | リフレッシュトークンを新しいトークンペアと交換。                             |
+| `getMe(token)`                                      | `Promise<string \| undefined>`                 | `/auth/me` でアクセストークンを検証しユーザー ID を返す。                    |
+| `getMyProfile(token)`                               | `Promise<ShareOjProfile \| null \| undefined>` | 公開プロフィールを取得（未作成は `null`、応答解析不可は `undefined`）。      |
+| `getRuntimeStatus()`                                | `Promise<ShareOjRuntimeStatus>`                | ランタイム一覧、旧ランタイムの置換・互換エイリアス、メンテナンス状態を取得。 |
+| `getRuntimes()`                                     | `Promise<ShareOjRuntime[]>`                    | 提出に使えるランタイム一覧を取得。                                           |
+| `getMySubmissions(token, options?)`                 | `Promise<ShareOjSubmissionInfo[]>`             | サインイン中のユーザーの提出を新しい順に取得。サーバーは最大 50 件を返す。   |
+| `getSubmission(token, submissionId)`                | `Promise<ShareOjSubmissionInfo>`               | サインイン中のユーザーの提出 1 件と判定状況を取得。                          |
+| `submit(token, request)`                            | `Promise<ShareOjSubmission>`                   | ソースを提出（サーバーは HTTP 202 で受理）。                                 |
 
 ```ts
 import { decodeShareOjShortId, ShareOjClient } from "@neoj/api/shareoj";
@@ -380,28 +403,33 @@ if ("name" in auth) {
 
 `getProblem()` は問題ページ URL、裸の UUID、裸の 22 文字ショート ID、またはコンテスト問題 URL（`/contests/<id>/<label>`）を受け付けます。コンテスト URL は `/contests/<uuid>` 経由で解決されるため、返される `key` には元問題のショート ID が入ります（コンテスト URL 単体ではオフライン変換できません）。
 
+`getMySubmissions()` は `/my/submissions` から `ShareOjSubmissionInfo` を返します（最大 50 件、ソースコードなし）。コンテストや問題でのサーバー側フィルタはないため、呼び出し側で絞り込みます。`options.limit` は返す件数を切り詰めます。`getSubmission()` は `/my/submissions/{uuid}` で 1 件の完全なレコードを読み取り、UUID または 22 文字ショート ID を受け付けます。どちらもアクセストークンが必要で、401 は `status: 401` の `ShareOjApiError` として報告されるため、呼び出し側でリフレッシュと再試行ができます。
+
 サンプルはインラインテキストまたはファイル参照です。ファイルは ShareOJ の HTTPS オリジン必須で、リダイレクトは各ホップが HTTPS かつ ShareOJ のオリジンである場合のみ追従します。ダウンロードしたバイト列をデコード前に `size` と `sha256` で検証します。失敗時は `ShareOjSampleDownloadError`、API エラー時は `ShareOjApiError`（ボディのエラーコードや `Retry-After` による `retryAfterSeconds` を保持）が投げられます。公開サンプルエンドポイントは公開済み問題のみを返すため、コンテスト開催中で未公開（404）の場合は問題文 Markdown からサンプルを読み取ります。サンプル見出しのない問題文では空の `samples` 配列が返ります。
 
 ### ShareOJ ヘルパー関数
 
-| 関数                                                         | 説明                                                   |
-| ------------------------------------------------------------ | ------------------------------------------------------ |
-| `parseShareOjProblemUrl(value)`                              | `https://www.share-oj.net/problems/<shortId>` を検証。 |
-| `parseShareOjContestUrl(value)`                              | `/contests/<shortId>` を検証し `{ id, url }` を返す。  |
-| `parseShareOjContestDetail(value, shortId)`                  | API のコンテストボディを `ContestInfo` へ変換。        |
-| `parseShareOjContestProblemUrl(value)`                       | `{ contestShortId, label }` を返す。                   |
-| `parseShareOjProblemId(value)`                               | 問題 URL、UUID、ショート ID を API 用 UUID に正規化。  |
-| `parseShareOjUuid(value)`                                    | UUID をトリム・小文字化して検証。                      |
-| `decodeShareOjShortId(shortId)`                              | 22 文字ショート ID を UUID に変換。                    |
-| `encodeShareOjShortId(uuid)`                                 | UUID を 22 文字ショート ID に変換。                    |
-| `parseShareOjProblemLabel(label)`                            | `A`, `B`, ..., `AA` を 0 始まりのインデックスに変換。  |
-| `encodeShareOjProblemLabel(index)`                           | 0 始まりのインデックスをコンテストラベルに変換。       |
-| `parseShareOjMarkdownSamples(markdown)`                      | コンテスト問題文の Markdown からサンプルを読み取る。   |
-| `extractShareOjShortId(value)`                               | 検証済み問題 URL からショート ID を抽出。              |
-| `buildShareOjContestUrl(contestShortId)`                     | コンテストページ URL。                                 |
-| `buildShareOjProblemSubmissionsUrl(shortId)`                 | 問題の自分の提出一覧 URL。                             |
-| `buildShareOjContestSubmissionsUrl(contestShortId, label)`   | コンテスト問題 1 問に対する自分の提出一覧 URL。        |
-| `buildShareOjSubmissionUrl(submissionUuid, contestShortId?)` | 提出成功後に表示される提出ページ URL。                 |
+| 関数                                                         | 説明                                                                                                                                             |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `parseShareOjProblemUrl(value)`                              | `https://www.share-oj.net/problems/<shortId>` を検証。                                                                                           |
+| `parseShareOjContestUrl(value)`                              | `/contests/<shortId>` を検証し `{ id, url }` を返す。                                                                                            |
+| `parseShareOjContestDetail(value, shortId)`                  | API のコンテストボディを `ContestInfo` へ変換。                                                                                                  |
+| `parseShareOjContestProblemUrl(value)`                       | `{ contestShortId, label }` を返す。                                                                                                             |
+| `parseShareOjProblemId(value)`                               | 問題 URL、UUID、ショート ID を API 用 UUID に正規化。                                                                                            |
+| `parseShareOjUuid(value)`                                    | UUID をトリム・小文字化して検証。                                                                                                                |
+| `decodeShareOjShortId(shortId)`                              | 22 文字ショート ID を UUID に変換。                                                                                                              |
+| `encodeShareOjShortId(uuid)`                                 | UUID を 22 文字ショート ID に変換。                                                                                                              |
+| `parseShareOjProblemLabel(label)`                            | `A`, `B`, ..., `AA` を 0 始まりのインデックスに変換。                                                                                            |
+| `encodeShareOjProblemLabel(index)`                           | 0 始まりのインデックスをコンテストラベルに変換。                                                                                                 |
+| `parseShareOjMarkdownSamples(markdown)`                      | コンテスト問題文の Markdown からサンプルを読み取る。                                                                                             |
+| `extractShareOjShortId(value)`                               | 検証済み問題 URL からショート ID を抽出。                                                                                                        |
+| `parseShareOjSubmissionId(value)`                            | 提出 UUID または 22 文字ショート ID を API 用 UUID に正規化。                                                                                    |
+| `parseShareOjSubmissionUrl(value)`                           | `/my/submissions/<id>`、`/contests/<contest>/my-submissions/<id>`、`/submissions/<id>` を検証し `{ id, shortId, contestShortId?, url }` を返す。 |
+| `parseShareOjSubmissionInfo(value)`                          | `/my/submissions` または `/my/submissions/{id}` の提出オブジェクトを `ShareOjSubmissionInfo` にパース。                                          |
+| `buildShareOjContestUrl(contestShortId)`                     | コンテストページ URL。                                                                                                                           |
+| `buildShareOjProblemSubmissionsUrl(shortId)`                 | 問題の自分の提出一覧 URL。                                                                                                                       |
+| `buildShareOjContestSubmissionsUrl(contestShortId, label)`   | コンテスト問題 1 問に対する自分の提出一覧 URL。                                                                                                  |
+| `buildShareOjSubmissionUrl(submissionUuid, contestShortId?)` | 提出成功後に表示される提出ページ URL。                                                                                                           |
 
 ## Aizu Online Judge
 

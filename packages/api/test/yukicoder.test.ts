@@ -4,12 +4,14 @@ import { join } from "node:path";
 import { USER_AGENT } from "@neoj/api";
 import {
     fetchYukicoderContestUrl,
+    isYukicoderJudgingStatus,
     normalizeYukicoderCredential,
     parseYukicoderContestPage,
     parseYukicoderProblemRoute,
     parseYukicoderProblemUrl,
     YukicoderClient,
     YukicoderProblemRequestError,
+    YukicoderSubmissionRequestError,
     type YukicoderDeviceCode,
 } from "@neoj/api/yukicoder";
 
@@ -835,5 +837,127 @@ describe("YukicoderClient language and submission requests", () => {
                 redirect: "manual",
             },
         ]);
+    });
+});
+
+describe("YukicoderClient submission results", () => {
+    it("lists statuses and detects the judging category", async () => {
+        const requests: string[] = [];
+        setFetch(async (input, init) => {
+            requests.push(String(input));
+            expect(new Headers(init?.headers).get("User-Agent")).toBe(USER_AGENT);
+            return jsonResponse([
+                { id: "AC", category: "success", description: "Accepted" },
+                { id: "WJ", category: "judging", description: null },
+                { id: "WA", category: "wrong", description: "Wrong Answer" },
+            ]);
+        });
+
+        const statuses = await new YukicoderClient().getStatuses();
+        expect(statuses).toEqual([
+            { id: "AC", category: "success", description: "Accepted" },
+            { id: "WJ", category: "judging" },
+            { id: "WA", category: "wrong", description: "Wrong Answer" },
+        ]);
+        expect(requests).toEqual(["https://yukicoder.me/api/v1/statuses"]);
+        expect(isYukicoderJudgingStatus(statuses, "wj")).toBe(true);
+        expect(isYukicoderJudgingStatus(statuses, "AC")).toBe(false);
+        expect(isYukicoderJudgingStatus(statuses, "UNKNOWN")).toBe(false);
+
+        setFetch(async () => new Response("error", { status: 500 }));
+        await expect(new YukicoderClient().getStatuses()).rejects.toThrow(
+            "yukicoder status request failed (500).",
+        );
+        setFetch(async () => jsonResponse({}));
+        await expect(new YukicoderClient().getStatuses()).rejects.toThrow(
+            "yukicoder status response was invalid.",
+        );
+        setFetch(async () => new Response("not json"));
+        await expect(new YukicoderClient().getStatuses()).rejects.toThrow(
+            "yukicoder status response was not valid JSON.",
+        );
+    });
+
+    it("reads a submission through the official API with a bearer API key", async () => {
+        const requests: Array<{ url: string; authorization: string | null }> = [];
+        setFetch(async (input, init) => {
+            requests.push({
+                url: String(input),
+                authorization: new Headers(init?.headers).get("Authorization"),
+            });
+            return jsonResponse({
+                submissionId: 266299,
+                problemId: 480,
+                submitterId: 123,
+                langId: 5001,
+                status: "AC",
+                firstStatus: "WJ",
+                runTimeMs: 12,
+                score: 100,
+                date: "2024-01-02 03:04:05",
+            });
+        });
+
+        await expect(
+            new YukicoderClient().getSubmission("266299", "Bearer api-key"),
+        ).resolves.toEqual({
+            id: "266299",
+            problemId: "480",
+            problemUrl: "https://yukicoder.me/problems/480",
+            languageId: "5001",
+            verdict: "AC",
+            firstStatus: "WJ",
+            timeMs: 12,
+            score: 100,
+            submittedAt: Temporal.Instant.from("2024-01-02T03:04:05+09:00").toString(),
+        });
+        expect(requests).toEqual([
+            {
+                url: "https://yukicoder.me/api/v1/submissions/266299",
+                authorization: "Bearer api-key",
+            },
+        ]);
+
+        setFetch(async () => jsonResponse({ submissionId: 266299, status: "WJ", date: null }));
+        const pending = await new YukicoderClient().getSubmission(266299, "api-key");
+        expect(pending).toEqual({
+            id: "266299",
+            verdict: "WJ",
+        });
+
+        await expect(new YukicoderClient().getSubmission("abc", "api-key")).rejects.toThrow(
+            'Expected a yukicoder submission ID: "abc".',
+        );
+        await expect(new YukicoderClient().getSubmission("266299", "   ")).rejects.toThrow(
+            "yukicoder credential cannot be empty.",
+        );
+    });
+
+    it("reports unauthorized, forbidden, and malformed submission responses", async () => {
+        for (const status of [401, 403]) {
+            setFetch(async () => new Response("denied", { status }));
+            const error = await new YukicoderClient()
+                .getSubmission("266299", "api-key")
+                .catch((caught: unknown) => caught);
+            expect(error).toBeInstanceOf(YukicoderSubmissionRequestError);
+            expect((error as YukicoderSubmissionRequestError).status).toBe(status);
+        }
+
+        setFetch(async () => new Response("not json"));
+        await expect(new YukicoderClient().getSubmission("266299", "api-key")).rejects.toThrow(
+            "yukicoder submission response was not valid JSON.",
+        );
+
+        setFetch(async () => jsonResponse({}));
+        await expect(new YukicoderClient().getSubmission("266299", "api-key")).rejects.toThrow(
+            "yukicoder submission response was invalid.",
+        );
+
+        setFetch(async () => {
+            throw new TypeError("fetch failed");
+        });
+        await expect(new YukicoderClient().getSubmission("266299", "api-key")).rejects.toThrow(
+            "Failed to connect to yukicoder.",
+        );
     });
 });

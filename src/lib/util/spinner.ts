@@ -1,6 +1,7 @@
 import { type OutputStream, Spinner as PicoSpinner } from "picospinner";
 
 import { createAnsiStyles, supportsColor } from "@/lib/util/ansi";
+import { createOscProgress, type OscSetting } from "@/lib/util/osc";
 import type { ProgressStream } from "@/lib/util/progress";
 
 export interface SpinnerOptions {
@@ -10,11 +11,15 @@ export interface SpinnerOptions {
     stream?: ProgressStream;
     /** Defaults to whether `stream` is an interactive terminal. */
     enabled?: boolean;
+    /** Emit an OS 9;4 indeterminate progress report while the spinner runs. */
+    osc?: OscSetting;
 }
 
 export interface Spinner {
     /** Whether the spinner actually draws anything. */
     readonly enabled: boolean;
+    /** Replace the message shown next to the animated frame. */
+    setText(text: string): void;
     /** Remove the spinner line and stop animating. */
     stop(): void;
 }
@@ -30,7 +35,11 @@ export function createSpinner(options: SpinnerOptions): Spinner {
     const stream = options.stream ?? process.stderr;
     const enabled = options.enabled !== false && stream.isTTY === true;
     if (!enabled) {
-        return { enabled: false, stop() {} };
+        return {
+            enabled: false,
+            setText() {},
+            stop() {},
+        };
     }
 
     const styles = createAnsiStyles(supportsColor(stream));
@@ -44,17 +53,29 @@ export function createSpinner(options: SpinnerOptions): Spinner {
         },
         { colors: false },
     );
+    const osc = createOscProgress({
+        setting: options.osc ?? false,
+        stream,
+    });
+    osc.indeterminate();
     spinner.start();
     let stopped = false;
 
     return {
         enabled: true,
+        setText(text) {
+            if (stopped) {
+                return;
+            }
+            spinner.setText(styles.dim(text));
+        },
         stop() {
             if (stopped) {
                 return;
             }
             stopped = true;
             spinner.stop();
+            osc.clear();
         },
     };
 }
@@ -82,13 +103,17 @@ export interface SpinnerSequence {
  * Starting a new step removes the previous line, so a caller that reports each
  * step through `start` never leaves a stale message behind.
  */
-export function createSpinnerSequence(stream: ProgressStream, enabled = true): SpinnerSequence {
+export function createSpinnerSequence(
+    stream: ProgressStream,
+    enabled = true,
+    osc: OscSetting = false,
+): SpinnerSequence {
     let current: Spinner | undefined;
 
     return {
         start(text) {
             current?.stop();
-            current = createSpinner({ text, stream, enabled });
+            current = createSpinner({ text, stream, enabled, osc });
         },
         end() {
             current?.stop();

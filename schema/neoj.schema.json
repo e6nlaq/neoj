@@ -355,6 +355,11 @@
                     "description": "Open the submission page in the browser after a successful submit.",
                     "default": true
                 },
+                "watch": {
+                    "type": "boolean",
+                    "description": "Wait until the submission verdict settles after neoj submit or neoj test --submit. neoj submit --watch and --no-watch override it.",
+                    "default": false
+                },
                 "fallback": {
                     "anyOf": [
                         {
@@ -414,6 +419,7 @@
                 "confirm": true,
                 "wait": 3,
                 "open": true,
+                "watch": false,
                 "preview_lines": 5,
                 "presubmit_timeout": 30,
                 "presubmit_output_limit": 8,
@@ -443,6 +449,29 @@
             "default": {
                 "enabled": true,
                 "interval": 259200
+            }
+        },
+        "progress": {
+            "type": "object",
+            "properties": {
+                "osc": {
+                    "anyOf": [
+                        {
+                            "const": "auto"
+                        },
+                        {
+                            "type": "boolean"
+                        }
+                    ],
+                    "description": "Emit terminal progress reports with OSC 9;4: \"auto\" only on known supported terminals, true on any terminal, and false disables OSC while keeping the on-screen progress bar. --no-progress disables both.",
+                    "default": "auto"
+                }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "description": "How neoj reports progress to the terminal.",
+            "default": {
+                "osc": "auto"
             }
         },
         "languages": {
