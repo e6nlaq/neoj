@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -107,9 +107,13 @@ describe("resolveTestWatchTargets", () => {
         });
 
         const root = testRoot;
+        // Source and test-case directories are canonicalized through realpath,
+        // while the project config directory keeps the resolved project root.
+        const canonicalRoot = await realpath(root);
         const directories = targets.map((target) => target.directory);
-        expect(directories).toContain(resolve(root, "src"));
-        expect(directories).toContain(resolve(root, "cases"));
+        expect(directories).toContain(resolve(canonicalRoot, "src"));
+        expect(directories).toContain(resolve(canonicalRoot, "cases"));
+        expect(directories).not.toContain(resolve(canonicalRoot, ".neoj"));
         expect(directories).not.toContain(resolve(root, ".neoj"));
         expect(targets.find((target) => target.directory === resolve(root))).toEqual({
             directory: resolve(root),
