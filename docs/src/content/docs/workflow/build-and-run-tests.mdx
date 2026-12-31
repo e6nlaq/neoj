@@ -176,6 +176,14 @@ characters when a single non-numeric token has the same length, and the entire
 line when the token counts or lengths differ. Matching parts of a differing line
 stay in the normal text color so they remain easy to read.
 
+Invisible characters are shown with dim markers so differences stay visible:
+empty lines appear as `(empty line)`, tabs as `→`, leading and trailing spaces
+and runs of spaces as `␣`, and control characters as control pictures or
+`<U+XXXX>` escapes. A differing marker is highlighted in the expected or actual
+color like any other difference. When the outputs first differ because one has
+extra or missing lines at the end, a note under the table names the affected
+lines.
+
 Set `test.diff_background` to match your terminal so a differing row also gets
 a readable tint over its whole width:
 

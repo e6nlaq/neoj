@@ -98,6 +98,8 @@ interface CellSegment {
     text: string;
     /** Render with bold and the cell color. */
     marked?: boolean;
+    /** Render in dim text, for placeholders such as an empty line. */
+    dim?: boolean;
 }
 
 interface TableCell {
@@ -115,8 +117,162 @@ interface TableRow {
     cells: readonly TableCell[];
 }
 
+/** Shown in place of an empty line so a blank row stays visible. */
+const emptyLineMarker = "(empty line)";
+
+function emptyLineCell(color?: "green" | "red", marked = false): TableCell {
+    if (marked) {
+        return {
+            text: emptyLineMarker,
+            color,
+            segments: [{ text: emptyLineMarker, marked: true }],
+        };
+    }
+
+    return {
+        text: emptyLineMarker,
+        segments: [{ text: emptyLineMarker, dim: true }],
+    };
+}
+
+interface VisualChar {
+    /** Text shown in place of the source character. */
+    visible: string;
+    /** True when `visible` stands in for an invisible character. */
+    marker: boolean;
+    /** Length of the source character in UTF-16 code units. */
+    rawLength: number;
+}
+
+/** Make invisible characters visible without changing ordinary spacing. */
+function visualizeLineChars(text: string): VisualChar[] {
+    const chars = [...text];
+    return chars.map((char, index) => {
+        if (char === " ") {
+            const atEdge = index === 0 || index === chars.length - 1;
+            const inRun = chars[index - 1] === " " || chars[index + 1] === " ";
+            if (atEdge || inRun) {
+                return { visible: "␣", marker: true, rawLength: 1 };
+            }
+            return { visible: char, marker: false, rawLength: 1 };
+        }
+        if (char === "\t") {
+            return { visible: "→", marker: true, rawLength: 1 };
+        }
+
+        const codePoint = char.codePointAt(0) ?? 0;
+        if (/\p{Cc}/u.test(char)) {
+            const visible =
+                codePoint === 0x7f
+                    ? "␡"
+                    : codePoint < 0x20
+                      ? String.fromCodePoint(0x2400 + codePoint)
+                      : `<U+${codePoint.toString(16).toUpperCase().padStart(4, "0")}>`;
+            return { visible, marker: true, rawLength: char.length };
+        }
+        if (/\p{Cf}/u.test(char)) {
+            const padded = codePoint.toString(16).toUpperCase().padStart(4, "0");
+            return { visible: `<U+${padded}>`, marker: true, rawLength: char.length };
+        }
+        if (/\p{Zs}/u.test(char)) {
+            return { visible: "␣", marker: true, rawLength: char.length };
+        }
+
+        return { visible: char, marker: false, rawLength: char.length };
+    });
+}
+
+function visibleLineText(entries: readonly VisualChar[]): string {
+    return entries.map((entry) => entry.visible).join("");
+}
+
+function styledSegmentsFromVisual(
+    entries: readonly VisualChar[],
+    rawSegments: readonly CellSegment[],
+): CellSegment[] {
+    const styled: CellSegment[] = [];
+    let entryIndex = 0;
+
+    for (const segment of rawSegments) {
+        let remaining = segment.text.length;
+        const segmentEntries: VisualChar[] = [];
+        while (remaining > 0) {
+            const entry = entries[entryIndex];
+            if (entry === undefined) {
+                break;
+            }
+            segmentEntries.push(entry);
+            remaining -= entry.rawLength;
+            entryIndex += 1;
+        }
+
+        if (segment.marked === true || segment.dim === true) {
+            const visible = visibleLineText(segmentEntries);
+            if (visible !== "") {
+                styled.push({ ...segment, text: visible });
+            }
+            continue;
+        }
+
+        let buffer = "";
+        let bufferIsMarker = false;
+        const flush = () => {
+            if (buffer === "") {
+                return;
+            }
+            styled.push(bufferIsMarker ? { text: buffer, dim: true } : { text: buffer });
+            buffer = "";
+        };
+        for (const entry of segmentEntries) {
+            if (buffer !== "" && bufferIsMarker !== entry.marker) {
+                flush();
+            }
+            bufferIsMarker = entry.marker;
+            buffer += entry.visible;
+        }
+        flush();
+    }
+
+    return styled;
+}
+
+function styledLineCell(
+    rawText: string,
+    color: "green" | "red",
+    rawSegments: readonly CellSegment[],
+): TableCell {
+    const entries = visualizeLineChars(rawText);
+    if (!entries.some((entry) => entry.marker)) {
+        return { text: rawText, color, segments: rawSegments };
+    }
+
+    return {
+        text: visibleLineText(entries),
+        color,
+        segments: styledSegmentsFromVisual(entries, rawSegments),
+    };
+}
+
+function lineCell(text: string, color?: "green" | "red", marked = false): TableCell {
+    if (text === "") {
+        return emptyLineCell(color, marked);
+    }
+
+    const entries = visualizeLineChars(text);
+    const visible = visibleLineText(entries);
+    if (marked) {
+        return { text: visible, color, segments: [{ text: visible, marked: true }] };
+    }
+    if (!entries.some((entry) => entry.marker)) {
+        return color === undefined ? { text } : { text, color };
+    }
+
+    const segments = styledSegmentsFromVisual(entries, [{ text }]);
+    return color === undefined ? { text: visible, segments } : { text: visible, color, segments };
+}
+
 function toRows(lines: readonly string[]): TableRow[] {
-    return lines.map((text, index) => ({ number: index + 1, cells: [{ text }] }));
+    return lines.map((text, index) => ({ number: index + 1, cells: [lineCell(text)] }));
 }
 
 export function normalizeLineEndings(text: string): string {
@@ -399,6 +555,10 @@ function formatCell(
                     ? { fg: color, bg: color, theme, bold: true }
                     : { fg: color ?? "red", bold: true },
             );
+        } else if (segment.dim === true) {
+            rendered += tinted
+                ? styles.paint(segment.text, { bg: color, theme, dim: true })
+                : styles.dim(segment.text);
         } else {
             rendered += tinted ? styles.paint(segment.text, { bg: color, theme }) : segment.text;
         }
@@ -509,14 +669,22 @@ function formatTable(
     return lines;
 }
 
+function lineDisplayWidth(line: string): number {
+    if (line === "") {
+        return displayWidth(emptyLineMarker);
+    }
+
+    return displayWidth(visibleLineText(visualizeLineChars(line)));
+}
+
 function columnWidthsOf(result: ComparisonResult): { left: number; right: number } {
     return {
         left: maxValue(
-            result.expectedLines.map((line) => displayWidth(line)),
+            result.expectedLines.map((line) => lineDisplayWidth(line)),
             displayWidth("Expected"),
         ),
         right: maxValue(
-            result.actualLines.map((line) => displayWidth(line)),
+            result.actualLines.map((line) => lineDisplayWidth(line)),
             displayWidth("Output"),
         ),
     };
@@ -724,24 +892,69 @@ function comparisonCells(
     if (expected === undefined) {
         return {
             expected: { text: "", color: "green" },
-            actual: { text: actual!, color: "red", segments: wholeLine(actual!) },
+            actual: lineCell(actual!, "red", true),
         };
     }
     if (actual === undefined) {
         return {
-            expected: { text: expected, color: "green", segments: wholeLine(expected) },
+            expected: lineCell(expected, "green", true),
             actual: { text: "", color: "red" },
         };
     }
     if (expected === actual) {
-        return { expected: { text: expected }, actual: { text: actual } };
+        return { expected: lineCell(expected), actual: lineCell(actual) };
+    }
+    if (expected === "" || actual === "") {
+        return {
+            expected: lineCell(expected, "green", true),
+            actual: lineCell(actual, "red", true),
+        };
     }
 
     const diff = diffLine(expected, actual);
     return {
-        expected: { text: expected, color: "green", segments: diff.expected },
-        actual: { text: actual, color: "red", segments: diff.actual },
+        expected: styledLineCell(expected, "green", diff.expected),
+        actual: styledLineCell(actual, "red", diff.actual),
     };
+}
+
+/** Explain extra or missing lines when that is where the outputs first diverge. */
+function lineCountNote(result: ComparisonResult): string | undefined {
+    const firstMismatchLine = result.firstMismatchLine;
+    if (firstMismatchLine === undefined) {
+        return undefined;
+    }
+
+    const expectedCount = result.expectedLines.length;
+    const actualCount = result.actualLines.length;
+    const actualHasExtra = actualCount > expectedCount;
+    const extraCount = actualHasExtra ? actualCount - expectedCount : expectedCount - actualCount;
+    if (extraCount <= 0) {
+        return undefined;
+    }
+
+    const shorterCount = Math.min(expectedCount, actualCount);
+    if (firstMismatchLine <= shorterCount) {
+        return undefined;
+    }
+
+    const extraLines = (actualHasExtra ? result.actualLines : result.expectedLines).slice(
+        shorterCount,
+    );
+    const allEmpty = extraLines.every((line) => line === "");
+    const plural = allEmpty ? "empty lines" : "lines";
+    const firstLine = shorterCount + 1;
+    const lastLine = shorterCount + extraCount;
+    const location = extraCount === 1 ? `line ${firstLine}` : `lines ${firstLine}-${lastLine}`;
+    const phrase = actualHasExtra
+        ? extraCount === 1
+            ? `the actual output has an extra ${allEmpty ? "empty line" : "line"}`
+            : `the actual output has ${extraCount} extra ${plural}`
+        : extraCount === 1
+          ? `the actual output is missing ${allEmpty ? "an empty line" : "a line"}`
+          : `the actual output is missing ${extraCount} ${plural}`;
+
+    return `(${location}: ${phrase})`;
 }
 
 /**
@@ -793,6 +1006,11 @@ export function formatComparison(
                     : "(the expected output has no trailing newline)",
             ),
         );
+    }
+
+    const note = lineCountNote(result);
+    if (note !== undefined) {
+        lines.push(styles.dim(note));
     }
 
     return lines;

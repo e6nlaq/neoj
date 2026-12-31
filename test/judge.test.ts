@@ -218,6 +218,36 @@ describe("formatComparison", () => {
         expect(lines.at(-1)).toContain("trailing newline");
     });
 
+    it("labels an extra empty line and explains it below the table", () => {
+        const result = compareOutput("nadenade\n", "nadenade\n\n", strict);
+        const lines = formatComparison(result, { ...options, sideBySide: false });
+
+        expect(lines).toEqual([
+            "Expected",
+            "nadenade",
+            "",
+            "Output",
+            "nadenade",
+            "(empty line)",
+            "(line 2: the actual output has an extra empty line)",
+        ]);
+    });
+
+    it("explains a missing empty line", () => {
+        const result = compareOutput("a\n\n", "a\n", strict);
+        const lines = formatComparison(result, { ...options, sideBySide: false });
+
+        expect(lines[2]).toBe("(empty line)");
+        expect(lines.at(-1)).toBe("(line 2: the actual output is missing an empty line)");
+    });
+
+    it("summarises several extra lines", () => {
+        const result = compareOutput("a\n", "a\n\n\n", strict);
+        const lines = formatComparison(result, { ...options, sideBySide: false });
+
+        expect(lines.at(-1)).toBe("(lines 2-3: the actual output has 2 extra empty lines)");
+    });
+
     const expectedMark = "\u001B[1;32m";
     const actualMark = "\u001B[1;31m";
     const reset = "\u001B[0m";
@@ -240,6 +270,19 @@ describe("formatComparison", () => {
         expect(colored[5]).toContain("Output");
         expect(colored[7]).toContain(`${actualMark}x${reset}`);
         expect(colored[8]).toBe("c");
+    });
+
+    it("highlights an extra empty line with the actual color", () => {
+        const colored = formatComparison(compareOutput("a\n", "a\n\n", strict), coloredStacked);
+
+        expect(colored[5]).toContain(`${actualMark}(empty line)${reset}`);
+        expect(colored.at(-1)).toContain("extra empty line");
+    });
+
+    it("keeps matching empty lines dim", () => {
+        const colored = formatComparison(compareOutput("a\n\n", "x\n\n", strict), coloredStacked);
+
+        expect(colored[2]).toBe("\u001B[2m(empty line)\u001B[0m");
     });
 
     it("marks only the differing token when the token counts match", () => {
@@ -285,8 +328,27 @@ describe("formatComparison", () => {
     it("marks the whole line when only whitespace differs", () => {
         const colored = formatComparison(compareOutput("1  2\n", "1 2\n", strict), coloredStacked);
 
-        expect(colored[1]).toContain(`${expectedMark}1  2${reset}`);
+        expect(colored[1]).toContain(`${expectedMark}1␣␣2${reset}`);
         expect(colored[4]).toContain(`${actualMark}1 2${reset}`);
+    });
+
+    it("makes trailing spaces, tabs, and control characters visible", () => {
+        const colored = formatComparison(compareOutput("a\tb\n", "a b\n", strict), coloredStacked);
+        expect(colored[1]).toContain(`${expectedMark}a→b${reset}`);
+        expect(colored[4]).toContain(`${actualMark}a b${reset}`);
+
+        const trailing = formatComparison(compareOutput("a\n", "a \n", strict), coloredStacked);
+        expect(trailing[4]).toContain(`${actualMark}a␣${reset}`);
+
+        const control = formatComparison(compareOutput("a\x1b\n", "a\n", strict), coloredStacked);
+        expect(control[1]).toContain(`${expectedMark}a␛${reset}`);
+    });
+
+    it("distinguishes a whitespace-only line from an empty line", () => {
+        const colored = formatComparison(compareOutput("\n", " \n", strict), coloredStacked);
+
+        expect(colored[1]).toContain(`${expectedMark}(empty line)${reset}`);
+        expect(colored[4]).toContain(`${actualMark}␣${reset}`);
     });
 
     it("never splits a surrogate pair", () => {
@@ -416,5 +478,39 @@ describe("formatLinesTable", () => {
         });
 
         expect(lines).toEqual(["Line │ Input", "   1 │ a", "   2 │ long"]);
+    });
+
+    it("marks empty lines so blank rows stay visible", () => {
+        expect(
+            formatLinesTable(["a", "", "b"], {
+                styles: plain,
+                header: "Output",
+                lineNumbers: true,
+            }),
+        ).toEqual(["Line │ Output", "   1 │ a", "   2 │ (empty line)", "   3 │ b"]);
+
+        const dimmed = formatLinesTable(["a", ""], {
+            styles: createAnsiStyles(true),
+            header: "Output",
+            lineNumbers: false,
+        });
+        expect(dimmed[2]).toBe("\u001B[2m(empty line)\u001B[0m");
+    });
+
+    it("visualizes invisible characters in table lines", () => {
+        expect(
+            formatLinesTable(["a\tb ", " c", "a  b", "a\x1b"], {
+                styles: plain,
+                header: "Output",
+                lineNumbers: false,
+            }),
+        ).toEqual(["Output", "a→b␣", "␣c", "a␣␣b", "a␛"]);
+
+        const dimmed = formatLinesTable(["a "], {
+            styles: createAnsiStyles(true),
+            header: "Output",
+            lineNumbers: false,
+        });
+        expect(dimmed[1]).toBe("a\u001B[2m␣\u001B[0m");
     });
 });
