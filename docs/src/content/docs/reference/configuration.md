@@ -895,13 +895,12 @@ standard error. This applies to `test` (including each `test --hot` run),
   status lines.
 
 OSC reports are never written when standard error is not a terminal. The
-indicator uses state 1 for determinate progress, state 3 while work is
-indeterminate (compiling, preparing, or waiting for a verdict), and is always
-cleared with state 0 when the command finishes, fails, or is interrupted.
-`test --hot` clears it while waiting for the next file change, and
-`result --watch` clears it on exit. Passing `--no-progress` disables both the
-on-screen progress output and OSC reports for that run. There is no separate
-`--osc` option. Example:
+indicator shows determinate progress when known and an indeterminate state while
+compiling, preparing, or waiting for a verdict, and is always cleared when the
+command finishes, fails, or is interrupted. `test --hot` clears it while waiting
+for the next file change, and `result --watch` clears it on exit. Passing
+`--no-progress` disables both the on-screen progress output and OSC reports for
+that run. There is no separate `--osc` option. Example:
 
 ```toml title="neoj.toml"
 [progress]

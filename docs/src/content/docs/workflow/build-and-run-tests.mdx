@@ -441,19 +441,14 @@ neoj test --hot
 neoj test --hot --no-clear
 ```
 
-With `--hot`, the tests run once immediately and rerun after a short
-debounce (about 200 ms) whenever a watched file changes. It watches
-`source.folder`, the test-case directory, the nearest project `neoj.toml`, and
-`~/.neoj.toml`; when `-i` or `-j` is passed, the interactor or checker source is
-watched as well. `.neoj/` is never watched, so build caches and saved state do
-not trigger a run. A failing run keeps the watcher active. On a terminal the
-screen is cleared before each run without removing the scrollback;
-`--no-clear` appends each run instead. `--hot` can be combined with
-`--submit`. When `submit.watch` is enabled and the submission is Accepted, the
-watcher stops with exit code `0`; a non-Accepted verdict or submission error
-keeps it running for the next file change. Each run reports progress as usual,
-and the progress indicator (including OSC 9;4 reports) is cleared while waiting
-for the next change.
+With `--hot`, the tests run once immediately and then rerun shortly after a
+watched file changes (about 0.2 seconds).
+
+- **Watched paths**: `source.folder`, the test-case directory, the nearest project `neoj.toml`, and `~/.neoj.toml` (plus the interactor or checker source when `-i` or `-j` is passed). `.neoj/` is never watched, so build caches and saved state do not trigger a rerun.
+- **Screen behavior**: On a terminal, the screen is cleared before each run while keeping scrollback. Pass `--no-clear` to append runs instead.
+- **On failure**: A failing run keeps the watcher active.
+- **With `--submit`**: When `submit.watch` is enabled and the submission is Accepted, the watcher exits with code `0`; any other verdict or submission error keeps it running for the next change.
+- **Progress display**: Progress is shown during each run and cleared while waiting for the next change.
 
 ## Add a case by hand
 

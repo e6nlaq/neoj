@@ -603,59 +603,28 @@ Shows a submission's judge result on AtCoder, MOFE, ShareOJ, or yukicoder.
 Codeforces and Aizu Online Judge are not supported. Requires an initialized
 project.
 
-Without an argument, the command lists the logged-in account's latest five
-submissions, newest first in a table separated by `│`; a value the platform did
-not provide is `-`. Contest-scoped lists show `PROBLEM`, `VERDICT`, `LANGUAGE`,
-`SUBMITTED`, and `URL`, replacing the submission ID with the problem name.
-Problem-scoped lists (with `--problem`, or on yukicoder without a recorded
-contest) keep `ID` instead of `PROBLEM`. Problem names use the same
-`label - title` form as `neoj contest` when the label is known, for example
-`A - Sample Problem`. When a problem name is unavailable, the identifier from
-the URL is shown instead (`abc490_a`, `task_a`, the ShareOJ short ID, or
-`No. 480` for yukicoder). A header above the table shows the platform and
-whether the list covers the contest or only the current problem, using the
-contest or problem name when known and its ID or slug otherwise, for example
-`AtCoder · Contest submissions (AtCoder Beginner Contest 490)` or
-`AtCoder · Problem submissions (A - Sample Problem)`. Submission times in
-human-readable output use the local time zone as `YYYY-MM-DD HH:mm:ss`; `--json`
-keeps ISO 8601 timestamps. Language names use the same
-`name (detail)` form as `neoj languages` when known; otherwise the platform's
-raw value is shown. Problem names and language labels are stored without an
-expiry in the global OS cache directory and shared across projects. A failed
-lookup or corrupt cache is ignored so the list still renders with fallbacks,
-and running `neoj languages` refreshes the language cache. On AtCoder, MOFE,
-and ShareOJ the contest is resolved from the problem URL, so a direct
-`neoj download <url>` still lists the whole contest; pass `--problem` to narrow
-the list to the current problem. On yukicoder the list covers the contest only
-when one is recorded, otherwise the current problem. yukicoder result lists
-never read public pages: they use the official API when an API key is saved
-and `.neoj/submissions.json`, and without a key they show saved data and
-cached names only. A missing problem, blank workspace, or unsupported platform
-is an error. AtCoder, MOFE, and ShareOJ read the list from the logged-in
-account. yukicoder reads only the submissions that `neoj` recorded in
-`.neoj/submissions.json` for the current problem or contest (at most the latest
-five); the official API fills in results, problem names, and language labels
-when an API key is saved, and otherwise the verdict is `-` and the saved fields
-are shown. `--json` prints a JSON array of the same objects as a single lookup
-without the header or cached display names. On a terminal, verdicts are colored
-(green for accepted, yellow while pending, red otherwise) and URLs are tinted;
-pipes and `NO_COLOR` keep the plain layout.
+#### List mode (no argument)
 
-With a URL, the platform comes from the URL. With a bare ID, a matching saved
-record is used first; otherwise the platform comes from the latest saved record
-or the current problem. If those disagree or there is no context, the command
-asks for the full URL rather than guessing another platform. AtCoder and MOFE
-also need a contest to build the submission URL; without one, pass the URL.
-Numeric IDs are never reinterpreted for a different platform.
+Lists your latest five submissions (newest first) in a table separated by `│`,
+with `-` for missing values.
+
+- **Columns**: Contest-scoped lists show `PROBLEM`, `VERDICT`, `LANGUAGE`, `SUBMITTED`, and `URL`. Problem-scoped lists (with `--problem`, or yukicoder without a recorded contest) show `ID` instead of `PROBLEM`.
+- **Names**: Problem names use `A - Sample Problem` when known and fall back to URL identifiers (`abc490_a`, `task_a`, `No. 480`, etc.). Language names match `neoj languages` (`name (detail)`) when known and fall back to raw values. Names are cached across projects; lookup or cache failures fall back cleanly without failing the command.
+- **Header and timestamps**: The header shows the platform, scope (contest or current problem), and name (falling back to ID or slug). Human-readable timestamps use local time (`YYYY-MM-DD HH:mm:ss`); `--json` keeps ISO 8601.
+- **Scope**: On AtCoder, MOFE, and ShareOJ, the list covers the whole contest even after a direct problem download (pass `--problem` to narrow to the current problem). On yukicoder, it covers the contest only when one is recorded.
+- **yukicoder**: Reads up to five submissions recorded in `.neoj/submissions.json`. With an API key, verdicts, problem names, and language names are fetched from the official API; without one, verdicts are `-`.
+- **Color and JSON**: Terminals color verdicts (green for accepted, yellow while pending, red otherwise) and URLs; pipes and `NO_COLOR` disable colors. `--json` prints a JSON array without headers or cached display names.
+
+#### Single lookup (`id` or `url`)
+
+With a URL, the platform comes from the URL. With a bare ID, `neoj` checks
+matching saved records in `.neoj/submissions.json`, then the latest record or
+current problem; if those disagree or there is no context, pass the full URL.
+AtCoder and MOFE also need a contest to build the submission URL.
 
 A single lookup prints `Platform`, `ID`, `URL`, `Verdict`, `Language`,
 `Submitted`, `Time`, `Memory`, `Problem`, `Problem URL`, and `Contest` as a
-`Label │ Value` list, with `-` for missing values and the same verdict coloring
-on a terminal. `Language` uses the display name when known. `Problem` shows the
-problem display name resolved from the recorded title or the global cache and
-falls back to the identifier from the URL, while `Problem URL` and `Contest`
-remain URLs. `Submitted` uses the local time zone, as in the list output.
-`--json` prints one object:
+`Label │ Value` list (`-` for missing values). `--json` prints one object:
 
 ```json
 {
@@ -692,13 +661,10 @@ on a terminal, or plain status lines when output is not a terminal;
 `--no-progress` hides it. It exits with `0` for `AC`, `2` for any other settled
 verdict, `1` for a fetch error or timeout, and `130` on Ctrl-C.
 
-AtCoder, MOFE, and ShareOJ use the saved account session. yukicoder reads a
-result only through the official `GET /api/v1/submissions/{id}` API, which is
-limited to yukicoder supporters and requires an account API key saved with
-`neoj login yukicoder --method api-key`. The device token from the default
-`token` login method cannot call it. On a rejected request (401 or 403), the
-command reports the saved submission URL and exits with `1`; it never falls
-back to the public submission page. See
+AtCoder, MOFE, and ShareOJ use the saved account session. yukicoder uses its supporter-only official API and requires an account API key
+saved with `neoj login yukicoder --method api-key` (the default device token
+cannot call it). If a request is rejected, `neoj` prints the submission URL and
+exits with `1` without falling back to the public page. See
 [Submit a solution](../../workflow/submit-a-solution/#check-the-judge-result).
 
 ### `languages`
