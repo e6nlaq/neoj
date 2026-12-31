@@ -7,7 +7,7 @@ import { loadConfig, type Config } from "@/lib/project/config";
 import { readProblemMetadata } from "@/lib/project/problem-metadata";
 import { requireInitializedProject } from "@/lib/project/project";
 import { readSubmissionRecords } from "@/lib/project/submission-record";
-import { resolveLanguageLabels } from "@/lib/result/names";
+import { lookupLanguageLabel, resolveLanguageLabels } from "@/lib/result/names";
 import {
     fetchLatestSubmissions,
     fetchTrackedSubmission,
@@ -236,7 +236,7 @@ function languageCell(
     if (raw === undefined || raw === "") {
         return "-";
     }
-    return labels?.[raw] ?? raw;
+    return lookupLanguageLabel(labels, outcome.platform, raw) ?? raw;
 }
 
 /** Aligned table of the latest submissions for the current problem or contest. */
@@ -496,10 +496,11 @@ export async function watchSubmission(
             if (!isSubmissionPending(outcome)) {
                 stopWaiting();
                 osc.clear();
-                let languageLabel =
-                    outcome.submission.language === undefined
-                        ? undefined
-                        : options.languageLabels?.[outcome.submission.language];
+                let languageLabel = lookupLanguageLabel(
+                    options.languageLabels,
+                    outcome.platform,
+                    outcome.submission.language,
+                );
                 if (
                     options.json !== true &&
                     languageLabel === undefined &&
@@ -512,7 +513,11 @@ export async function watchSubmission(
                             ? {}
                             : { cacheDirectory: options.cacheDirectory },
                     );
-                    languageLabel = labels[outcome.submission.language];
+                    languageLabel = lookupLanguageLabel(
+                        labels,
+                        outcome.platform,
+                        outcome.submission.language,
+                    );
                 }
                 const problemName =
                     options.json === true
@@ -671,7 +676,7 @@ export async function runResult(options: RunResultOptions): Promise<RunResultOut
             [outcome.submission.language],
             options.cacheDirectory === undefined ? {} : { cacheDirectory: options.cacheDirectory },
         );
-        languageLabel = labels[outcome.submission.language];
+        languageLabel = lookupLanguageLabel(labels, outcome.platform, outcome.submission.language);
     }
     const problemName =
         options.json === true

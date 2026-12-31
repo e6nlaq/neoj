@@ -779,6 +779,8 @@ describe("ShareOjClient authentication and submission", () => {
 
         await expect(new ShareOjClient().getRuntimeStatus()).resolves.toEqual({
             runtimes: [{ id: "cpp23-gcc", label: "C++23 (GCC)" }],
+            replacements: {},
+            compatibility: [],
             maintenance: true,
         });
     });
@@ -788,8 +790,53 @@ describe("ShareOjClient authentication and submission", () => {
 
         await expect(new ShareOjClient().getRuntimeStatus()).resolves.toEqual({
             runtimes: [],
+            replacements: {},
+            compatibility: [],
             maintenance: false,
         });
+    });
+
+    it("reads runtime replacements and compatibility runtimes", async () => {
+        setFetch(async () =>
+            jsonResponse(
+                {
+                    items: [{ id: "cpp23-gcc", label: "C++23 (GCC)" }],
+                    replacements: { cpp17: "cpp23-gcc", kizu025: "kizu035" },
+                    compatibility: [{ id: "kizu025", label: "Kizu 0.25.0", language: "kizu" }],
+                    maintenance: false,
+                },
+                200,
+            ),
+        );
+
+        await expect(new ShareOjClient().getRuntimeStatus()).resolves.toEqual({
+            runtimes: [{ id: "cpp23-gcc", label: "C++23 (GCC)" }],
+            replacements: { cpp17: "cpp23-gcc", kizu025: "kizu035" },
+            compatibility: [{ id: "kizu025", label: "Kizu 0.25.0" }],
+            maintenance: false,
+        });
+    });
+
+    it("rejects malformed runtime aliases", async () => {
+        setFetch(async () => jsonResponse({ items: [], replacements: [] }, 200));
+        await expect(new ShareOjClient().getRuntimeStatus()).rejects.toThrow(
+            "ShareOJ runtimes response was malformed.",
+        );
+
+        setFetch(async () => jsonResponse({ items: [], compatibility: {} }, 200));
+        await expect(new ShareOjClient().getRuntimeStatus()).rejects.toThrow(
+            "ShareOJ runtimes response was malformed.",
+        );
+
+        setFetch(async () => jsonResponse({ items: [], replacements: { cpp17: "" } }, 200));
+        await expect(new ShareOjClient().getRuntimeStatus()).rejects.toThrow(
+            "ShareOJ runtimes response was malformed.",
+        );
+
+        setFetch(async () => jsonResponse({ items: [], compatibility: [{ id: "kizu025" }] }, 200));
+        await expect(new ShareOjClient().getRuntimeStatus()).rejects.toThrow(
+            "ShareOJ runtimes response was malformed.",
+        );
     });
 
     it("maps API error codes to ShareOjApiError", async () => {

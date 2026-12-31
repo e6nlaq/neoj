@@ -136,6 +136,7 @@ function createFakeTarget(
         platform?: "atcoder" | "yukicoder" | "mofe" | "shareoj";
         submissionId?: string;
         submissionUrl?: string;
+        languages?: Array<{ id: string; name: string }>;
     } = {},
 ): SubmissionTarget {
     return {
@@ -145,7 +146,7 @@ function createFakeTarget(
             return [];
         },
         async getLanguages() {
-            return [{ id: "5001", name: "C++ 20" }];
+            return options.languages ?? [{ id: "5001", name: "C++ 20" }];
         },
         async submit() {
             return {
@@ -345,7 +346,7 @@ describe("submission records after submit", () => {
                 url: "https://atcoder.jp/contests/abc300/submissions/123456",
                 problemUrl: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
                 contestUrl: "https://atcoder.jp/contests/abc300",
-                language: "cpp",
+                language: "5001",
                 submittedAt: "2026-01-02T03:04:05Z",
             },
         ]);
@@ -379,7 +380,7 @@ describe("submission records after submit", () => {
                 id: "266299",
                 url: "https://yukicoder.me/submissions/266299",
                 problemUrl: "https://yukicoder.me/problems/no/480",
-                language: "cpp",
+                language: "5001",
             },
         ]);
     });
@@ -621,6 +622,72 @@ describe("submit --watch", () => {
         const records = await readSubmissionRecords(root);
         expect(records).toHaveLength(1);
         expect(records[0]?.id).toBe("266299");
+    });
+
+    it("resolves ShareOJ isolate runtime names and records the runtime ID", async () => {
+        const root = await createProject({
+            problemUrl: "https://www.share-oj.net/problems/04N9rxR9eGNCjAvBNfjU8Z",
+        });
+        await saveAuth("shareoj", {
+            method: "password",
+            accessToken: "tok",
+            expiresAt: "2999-01-01T00:00:00Z",
+        });
+        let runtimeRequests = 0;
+        setFetch(async (input) => {
+            const url = String(input);
+            if (url === "https://api.share-oj.net/runtimes") {
+                runtimeRequests += 1;
+                return jsonResponse({
+                    items: [{ id: "cpp23-gcc", label: "C++23 (GCC)" }],
+                    replacements: {},
+                    compatibility: [],
+                    maintenance: false,
+                });
+            }
+            return jsonResponse({
+                id: "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
+                problemId: "7f4a5126-a79a-47a0-a523-4f476156ba7e",
+                status: "DONE",
+                runtime: "cpp23-gcc-isolate",
+                createdAt: "2024-01-02T03:04:05Z",
+                result: { verdict: "AC", cpuTimeMs: 5, memoryBytes: 1024 },
+            });
+        });
+
+        const stdout = createCapture();
+        const result = await runSubmit({
+            projectRoot: root,
+            config: createConfig({ wait: 0, open: false }),
+            cwd: root,
+            platformLanguage: "cpp23-gcc",
+            waitSeconds: 0,
+            yes: true,
+            watch: true,
+            stdout: stdout.stream,
+            stderr: createCapture().stream,
+            dependencies: {
+                createTarget: async () =>
+                    createFakeTarget({
+                        platform: "shareoj",
+                        submissionId: "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
+                        submissionUrl:
+                            "https://www.share-oj.net/my/submissions/04N9rxR9eGNCjAvBNfjU8Z",
+                        languages: [{ id: "cpp23-gcc", name: "C++23 (GCC)" }],
+                    }),
+                sleep: async () => {},
+            },
+        });
+        expect(result.status).toBe("submitted");
+        expect(result.exitCode).toBe(0);
+        expect(stdout.text()).toMatch(/^Language\s+│ C\+\+23 \(GCC\)$/mu);
+        expect(runtimeRequests).toBe(0);
+        expect(await readSubmissionRecords(root)).toMatchObject([
+            {
+                platform: "shareoj",
+                language: "cpp23-gcc",
+            },
+        ]);
     });
 
     it("returns exit code 2 for a settled non-Accepted verdict", async () => {

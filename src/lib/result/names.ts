@@ -16,6 +16,35 @@ export interface LanguageNameResolutionOptions extends NameCacheOptions {
     allowNetwork?: boolean;
 }
 
+const shareOjIsolateSuffix = "-isolate";
+
+/**
+ * Strip the judge's `-isolate` suffix from a ShareOJ submission runtime so it
+ * matches the catalog ID reported by `/runtimes`.
+ */
+export function normalizeShareOjRuntimeId(value: string): string {
+    return value.endsWith(shareOjIsolateSuffix)
+        ? value.slice(0, -shareOjIsolateSuffix.length)
+        : value;
+}
+
+/** Cache key that resolves platform-specific aliases to one catalog entry. */
+export function languageLookupKey(platform: TrackedPlatform, rawValue: string): string {
+    return platform === "shareoj" ? normalizeShareOjRuntimeId(rawValue) : rawValue;
+}
+
+/** Find a display label for a raw language value, trying its normalized alias. */
+export function lookupLanguageLabel(
+    labels: Readonly<Record<string, string>> | undefined,
+    platform: TrackedPlatform,
+    rawValue: string | undefined,
+): string | undefined {
+    if (labels === undefined || rawValue === undefined || rawValue === "") {
+        return undefined;
+    }
+    return labels[rawValue] ?? labels[languageLookupKey(platform, rawValue)];
+}
+
 async function fetchPlatformLanguages(
     platform: TrackedPlatform,
 ): Promise<Record<string, CachedLanguageName> | undefined> {
@@ -37,9 +66,20 @@ async function fetchPlatformLanguages(
             if (status.runtimes.length === 0 && status.maintenance) {
                 return undefined;
             }
-            return Object.fromEntries(
-                status.runtimes.map((runtime) => [runtime.id, { name: runtime.label }]),
-            );
+            const labels: Record<string, CachedLanguageName> = {};
+            for (const runtime of status.runtimes) {
+                labels[runtime.id] = { name: runtime.label };
+            }
+            for (const runtime of status.compatibility) {
+                labels[runtime.id] ??= { name: runtime.label };
+            }
+            for (const [oldId, newId] of Object.entries(status.replacements)) {
+                const target = labels[newId];
+                if (labels[oldId] === undefined && target !== undefined) {
+                    labels[oldId] = target;
+                }
+            }
+            return labels;
         }
         case "yukicoder": {
             const languages = await new YukicoderClient().getLanguages();
@@ -84,7 +124,8 @@ export async function resolveLanguageLabels(
     const labels: Record<string, string> = {};
     const missing: string[] = [];
     for (const value of unique) {
-        const entry = cached[value];
+        const key = languageLookupKey(platform, value);
+        const entry = cached[key] ?? cached[value];
         if (entry === undefined) {
             missing.push(value);
         } else {
@@ -106,7 +147,8 @@ export async function resolveLanguageLabels(
     }
     await rememberLanguageNames(platform, fetched, options);
     for (const value of missing) {
-        const entry = fetched[value];
+        const key = languageLookupKey(platform, value);
+        const entry = fetched[key] ?? fetched[value];
         if (entry !== undefined) {
             labels[value] = formatLanguageName(entry);
         }

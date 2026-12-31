@@ -1347,6 +1347,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
         platform: TrackedPlatform;
         submissionId: string | undefined;
         submissionUrl: string;
+        languageId: string;
     }): Promise<{ verdict?: TrackedSubmission; exitCode?: number }> => {
         if (input.submissionId === undefined) {
             if (watch === true) {
@@ -1361,7 +1362,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
             submissionUrl: input.submissionUrl,
             problemUrl: problemUrl!,
             metadata,
-            language: language.key,
+            language: input.languageId,
             submittedAt: options.now ?? Temporal.Now.instant(),
         });
         try {
@@ -1480,6 +1481,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
                       platform: "atcoder",
                       submissionId: submission.submissionId,
                       submissionUrl: submission.submissionUrl,
+                      languageId,
                   })
                 : {};
         return {
@@ -1638,6 +1640,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
     }
 
     try {
+        let submittedLanguageId: string | undefined;
         const result = await withSpinner(
             {
                 text: `Submitting to ${target.displayName}…`,
@@ -1656,6 +1659,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
                         return candidates;
                     },
                 );
+                submittedLanguageId = languageId;
 
                 return await target.submit(content, languageId);
             },
@@ -1693,6 +1697,7 @@ export async function runSubmit(options: RunSubmitOptions): Promise<SubmitResult
                 platform: target.platform,
                 submissionId: result.submissionId,
                 submissionUrl: result.submissionUrl,
+                languageId: submittedLanguageId ?? language.key,
             });
         } else if (watch === true) {
             throw new Error(

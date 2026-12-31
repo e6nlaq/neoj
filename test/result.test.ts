@@ -346,6 +346,37 @@ describe("result output formatting", () => {
         const translated = formatOutcome(accepted, { languageLabel: "C++ (GCC 12.2.0)" });
         expect(translated).toMatch(/^Language\s+│ C\+\+ \(GCC 12\.2\.0\)$/mu);
     });
+
+    it("matches ShareOJ isolate runtime IDs to catalog language labels", () => {
+        const outcome: TrackedSubmission = {
+            platform: "shareoj",
+            problemUrl: "https://www.share-oj.net/problems/04N9rxR9eGNCjAvBNfjU8Z",
+            submission: {
+                id: "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
+                url: "https://www.share-oj.net/my/submissions/04N9rxR9eGNCjAvBNfjU8Z",
+                verdict: "AC",
+                language: "cpp23-gcc-isolate",
+            },
+            pending: false,
+        };
+        const list = formatOutcomeList({
+            platform: "shareoj",
+            scope: "problem",
+            scopeLabel: "04N9rxR9eGNCjAvBNfjU8Z",
+            languageLabels: { "cpp23-gcc": "C++23 (GCC)" },
+            submissions: [outcome],
+        });
+        expect(list).toContain("C++23 (GCC)");
+        expect(list).not.toContain("cpp23-gcc-isolate");
+
+        const fallback = formatOutcomeList({
+            platform: "shareoj",
+            scope: "problem",
+            scopeLabel: "04N9rxR9eGNCjAvBNfjU8Z",
+            submissions: [outcome],
+        });
+        expect(fallback).toContain("cpp23-gcc-isolate");
+    });
 });
 
 describe("watchSubmission", () => {
@@ -438,6 +469,37 @@ describe("watchSubmission", () => {
         });
         expect(stdout.text()).toMatch(/^Problem\s+│ abc001_1$/mu);
         expect(stdout.text()).not.toContain("B - Other Problem");
+    });
+
+    it("uses catalog labels for ShareOJ isolate runtime IDs without a network lookup", async () => {
+        const outcome: TrackedSubmission = {
+            platform: "shareoj",
+            problemUrl: "https://www.share-oj.net/problems/04N9rxR9eGNCjAvBNfjU8Z",
+            submission: {
+                id: "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
+                url: "https://www.share-oj.net/my/submissions/04N9rxR9eGNCjAvBNfjU8Z",
+                verdict: "AC",
+                language: "cpp23-gcc-isolate",
+            },
+            pending: false,
+        };
+        let networkCalled = false;
+        setFetch(async () => {
+            networkCalled = true;
+            throw new Error("unexpected network");
+        });
+        const stdout = createCapture();
+        const result = await watchSubmission({
+            cacheDirectory: cacheRoot,
+            fetch: async () => outcome,
+            languageLabels: { "cpp23-gcc": "C++23 (GCC)" },
+            stdout: stdout.stream,
+            stderr: createCapture().stream,
+            handleSignals: false,
+        });
+        expect(result.exitCode).toBe(0);
+        expect(stdout.text()).toMatch(/^Language\s+│ C\+\+23 \(GCC\)$/mu);
+        expect(networkCalled).toBe(false);
     });
 
     it("reports exit code 2 for a settled non-Accepted verdict", async () => {
@@ -785,6 +847,65 @@ describe("runResult", () => {
         expect(lines[0]).toBe("yukicoder · Problem submissions (No.480 合計)");
         expect(lines[1]).toContain("ID");
         expect(lines[3]).toContain("C++ (17)");
+    });
+
+    it("resolves ShareOJ isolate runtime names in a single lookup", async () => {
+        const root = await createRoot({
+            url: "https://www.share-oj.net/problems/04N9rxR9eGNCjAvBNfjU8Z",
+        });
+        await saveAuth("shareoj", {
+            method: "password",
+            accessToken: "tok",
+            expiresAt: "2999-01-01T00:00:00Z",
+        });
+        let runtimeRequests = 0;
+        setFetch(async (input) => {
+            const url = String(input);
+            if (url === "https://api.share-oj.net/runtimes") {
+                runtimeRequests += 1;
+                return jsonResponse({
+                    items: [{ id: "cpp23-gcc", label: "C++23 (GCC)" }],
+                    replacements: {},
+                    compatibility: [],
+                    maintenance: false,
+                });
+            }
+            return jsonResponse({
+                id: "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
+                problemId: "7f4a5126-a79a-47a0-a523-4f476156ba7e",
+                status: "DONE",
+                runtime: "cpp23-gcc-isolate",
+                createdAt: "2024-01-02T03:04:05Z",
+                result: { verdict: "AC", cpuTimeMs: 5, memoryBytes: 1024 },
+            });
+        });
+
+        const stdout = createCapture();
+        const result = await runResult({
+            projectRoot: root,
+            config,
+            cacheDirectory: join(root, "cache"),
+            argument: "https://www.share-oj.net/my/submissions/04N9rxR9eGNCjAvBNfjU8Z",
+            stdout: stdout.stream,
+            stderr: createCapture().stream,
+        });
+        expect(result.exitCode).toBe(0);
+        expect(stdout.text()).toMatch(/^Language\s+│ C\+\+23 \(GCC\)$/mu);
+        expect(runtimeRequests).toBe(1);
+
+        const json = createCapture();
+        await runResult({
+            projectRoot: root,
+            config,
+            cacheDirectory: join(root, "cache"),
+            argument: "https://www.share-oj.net/my/submissions/04N9rxR9eGNCjAvBNfjU8Z",
+            json: true,
+            stdout: json.stream,
+            stderr: createCapture().stream,
+        });
+        expect(JSON.parse(json.text())).toMatchObject({
+            submission: { language: "cpp23-gcc-isolate" },
+        });
     });
 
     it("prints a single tracked submission as JSON", async () => {

@@ -475,7 +475,7 @@ runtimes, and submissions. Tokens are passed to each call and never stored.
 | `refresh(refreshToken)`                             | `Promise<ShareOjTokens>`                       | Exchanges a refresh token for new tokens.                                                       |
 | `getMe(token)`                                      | `Promise<string \| undefined>`                 | Checks an access token against `/auth/me` and returns the user ID.                              |
 | `getMyProfile(token)`                               | `Promise<ShareOjProfile \| null \| undefined>` | Reads the public profile; `null` means no profile exists, `undefined` an unreadable response.   |
-| `getRuntimeStatus()`                                | `Promise<ShareOjRuntimeStatus>`                | The runtimes and whether the judge is in maintenance.                                           |
+| `getRuntimeStatus()`                                | `Promise<ShareOjRuntimeStatus>`                | The runtimes, replacement/compatibility aliases, and whether the judge is in maintenance.       |
 | `getRuntimes()`                                     | `Promise<ShareOjRuntime[]>`                    | The runtimes accepted for submissions.                                                          |
 | `getMySubmissions(token, options?)`                 | `Promise<ShareOjSubmissionInfo[]>`             | Lists the signed-in user's submissions, newest first; the server returns at most the newest 50. |
 | `getSubmission(token, submissionId)`                | `Promise<ShareOjSubmissionInfo>`               | Fetches one of the signed-in user's submissions and its judge status.                           |

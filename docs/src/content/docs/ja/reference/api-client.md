@@ -367,20 +367,20 @@ URL パーサーは `https://mofecoder.com` と `https://www.mofecoder.com` の�
 
 `ShareOjClient` は問題、認証、ランタイム、提出に ShareOJ の公式 API を使用します。トークンは呼び出しごとに渡し、内部には保存しません。
 
-| メンバー                                            | 戻り値                                         | 説明                                                                       |
-| --------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------------------- |
-| `getContest(contestShortId)`                        | `Promise<ContestInfo>`                         | 公開 API からコンテストの問題一覧を取得。                                  |
-| `getProblem(url)`                                   | `Promise<ShareOjProblem>`                      | 直接 URL またはコンテスト問題 URL からサンプルと `key` を取得。            |
-| `login(username, password)`                         | `Promise<ShareOjTokens \| ShareOjChallenge>`   | メールアドレス＋パスワードログインを開始。                                 |
-| `continueChallenge(username, challenge, responses)` | `Promise<ShareOjTokens \| ShareOjChallenge>`   | MFA または新しいパスワード設定チャレンジに応答。                           |
-| `refresh(refreshToken)`                             | `Promise<ShareOjTokens>`                       | リフレッシュトークンを新しいトークンペアと交換。                           |
-| `getMe(token)`                                      | `Promise<string \| undefined>`                 | `/auth/me` でアクセストークンを検証しユーザー ID を返す。                  |
-| `getMyProfile(token)`                               | `Promise<ShareOjProfile \| null \| undefined>` | 公開プロフィールを取得（未作成は `null`、応答解析不可は `undefined`）。    |
-| `getRuntimeStatus()`                                | `Promise<ShareOjRuntimeStatus>`                | ランタイム一覧とジャッジのメンテナンス状態を取得。                         |
-| `getRuntimes()`                                     | `Promise<ShareOjRuntime[]>`                    | 提出に使えるランタイム一覧を取得。                                         |
-| `getMySubmissions(token, options?)`                 | `Promise<ShareOjSubmissionInfo[]>`             | サインイン中のユーザーの提出を新しい順に取得。サーバーは最大 50 件を返す。 |
-| `getSubmission(token, submissionId)`                | `Promise<ShareOjSubmissionInfo>`               | サインイン中のユーザーの提出 1 件と判定状況を取得。                        |
-| `submit(token, request)`                            | `Promise<ShareOjSubmission>`                   | ソースを提出（サーバーは HTTP 202 で受理）。                               |
+| メンバー                                            | 戻り値                                         | 説明                                                                         |
+| --------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------- |
+| `getContest(contestShortId)`                        | `Promise<ContestInfo>`                         | 公開 API からコンテストの問題一覧を取得。                                    |
+| `getProblem(url)`                                   | `Promise<ShareOjProblem>`                      | 直接 URL またはコンテスト問題 URL からサンプルと `key` を取得。              |
+| `login(username, password)`                         | `Promise<ShareOjTokens \| ShareOjChallenge>`   | メールアドレス＋パスワードログインを開始。                                   |
+| `continueChallenge(username, challenge, responses)` | `Promise<ShareOjTokens \| ShareOjChallenge>`   | MFA または新しいパスワード設定チャレンジに応答。                             |
+| `refresh(refreshToken)`                             | `Promise<ShareOjTokens>`                       | リフレッシュトークンを新しいトークンペアと交換。                             |
+| `getMe(token)`                                      | `Promise<string \| undefined>`                 | `/auth/me` でアクセストークンを検証しユーザー ID を返す。                    |
+| `getMyProfile(token)`                               | `Promise<ShareOjProfile \| null \| undefined>` | 公開プロフィールを取得（未作成は `null`、応答解析不可は `undefined`）。      |
+| `getRuntimeStatus()`                                | `Promise<ShareOjRuntimeStatus>`                | ランタイム一覧、旧ランタイムの置換・互換エイリアス、メンテナンス状態を取得。 |
+| `getRuntimes()`                                     | `Promise<ShareOjRuntime[]>`                    | 提出に使えるランタイム一覧を取得。                                           |
+| `getMySubmissions(token, options?)`                 | `Promise<ShareOjSubmissionInfo[]>`             | サインイン中のユーザーの提出を新しい順に取得。サーバーは最大 50 件を返す。   |
+| `getSubmission(token, submissionId)`                | `Promise<ShareOjSubmissionInfo>`               | サインイン中のユーザーの提出 1 件と判定状況を取得。                          |
+| `submit(token, request)`                            | `Promise<ShareOjSubmission>`                   | ソースを提出（サーバーは HTTP 202 で受理）。                                 |
 
 ```ts
 import { decodeShareOjShortId, ShareOjClient } from "@neoj/api/shareoj";

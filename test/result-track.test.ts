@@ -9,6 +9,7 @@ import { saveAuth, setAuthStoreForTesting } from "@/lib/auth";
 import { readLanguageNames, readProblemTitles } from "@/lib/cache/names";
 import type { ProblemMetadata } from "@/lib/project/problem-metadata";
 import type { SubmissionRecord } from "@/lib/project/submission-record";
+import { resolveLanguageLabels } from "@/lib/result/names";
 import {
     fetchLatestSubmissions as fetchLatestSubmissionsRaw,
     fetchTrackedSubmission,
@@ -822,6 +823,69 @@ describe("fetchLatestSubmissions", () => {
                 `https://www.share-oj.net/contests/${contestShortId}/A`
             ],
         ).toBe("A - Sample Problem A");
+    });
+
+    it("resolves ShareOJ isolate runtime names through catalog aliases", async () => {
+        await saveAuth("shareoj", {
+            method: "password",
+            accessToken: "tok",
+            expiresAt: "2999-01-01T00:00:00Z",
+        });
+        const problemUuid = "7f4a5126-a79a-47a0-a523-4f476156ba7e";
+        const submission = (id: string, runtime: string) => ({
+            id,
+            problemId: problemUuid,
+            problemTitle: "Sample Problem A",
+            status: "DONE",
+            runtime,
+            createdAt: "2024-01-02T03:04:05Z",
+            result: { verdict: "AC", cpuTimeMs: 5, memoryBytes: 1024 },
+        });
+        setFetch(async (input) => {
+            const url = String(input);
+            if (url === "https://api.share-oj.net/runtimes") {
+                return jsonResponse({
+                    items: [{ id: "cpp23-gcc", label: "C++23 (GCC)" }],
+                    replacements: { cpp17: "cpp23-gcc", kizu025: "kizu035" },
+                    compatibility: [{ id: "kizu025", label: "Kizu 0.25.0", language: "kizu" }],
+                    maintenance: false,
+                });
+            }
+            return jsonResponse({
+                items: [
+                    submission("02515831-bafa-45f1-8ab7-ff8ffd7b5c13", "cpp23-gcc-isolate"),
+                    submission("11111111-1111-4111-8111-111111111111", "cpp17-isolate"),
+                    submission("22222222-2222-4222-8222-222222222222", "kizu025-isolate"),
+                ],
+            });
+        });
+
+        const problemUrl = `https://www.share-oj.net/problems/${encodeShareOjShortId(problemUuid)}`;
+        const result = await fetchLatestSubmissions({
+            metadata: { url: problemUrl },
+            records: [],
+        });
+        expect(result.submissions.map((entry) => entry.submission.language)).toEqual([
+            "cpp23-gcc-isolate",
+            "cpp17-isolate",
+            "kizu025-isolate",
+        ]);
+        expect(result.languageLabels).toEqual({
+            "cpp23-gcc-isolate": "C++23 (GCC)",
+            "cpp17-isolate": "C++23 (GCC)",
+            "kizu025-isolate": "Kizu 0.25.0",
+        });
+        expect(await readLanguageNames("shareoj", { cacheDirectory: cacheRoot })).toEqual({
+            "cpp23-gcc": { name: "C++23 (GCC)" },
+            kizu025: { name: "Kizu 0.25.0" },
+            cpp17: { name: "C++23 (GCC)" },
+        });
+
+        const cached = await resolveLanguageLabels("shareoj", ["cpp23-gcc-isolate"], {
+            cacheDirectory: cacheRoot,
+            allowNetwork: false,
+        });
+        expect(cached).toEqual({ "cpp23-gcc-isolate": "C++23 (GCC)" });
     });
 
     it("lists recorded yukicoder submissions with and without enrichment", async () => {

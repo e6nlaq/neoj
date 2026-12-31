@@ -832,6 +832,10 @@ export interface ShareOjRuntime {
 export interface ShareOjRuntimeStatus {
     /** The runtimes a submission may select. */
     runtimes: ShareOjRuntime[];
+    /** Older runtime IDs mapped to the runtime that replaces them. */
+    replacements: Record<string, string>;
+    /** Legacy runtimes still accepted by the judge, keyed by their own IDs. */
+    compatibility: ShareOjRuntime[];
     /** True while judging is in maintenance and submissions are refused. */
     maintenance: boolean;
 }
@@ -1508,10 +1512,12 @@ export class ShareOjClient {
     /** The language runtimes available for submissions, with the maintenance flag. */
     async getRuntimeStatus(): Promise<ShareOjRuntimeStatus> {
         const malformedMessage = "ShareOJ runtimes response was malformed.";
-        const response = await requestJson<{ items?: unknown; maintenance?: unknown }>(
-            new URL("/runtimes", API_ORIGIN),
-            malformedMessage,
-        );
+        const response = await requestJson<{
+            items?: unknown;
+            replacements?: unknown;
+            compatibility?: unknown;
+            maintenance?: unknown;
+        }>(new URL("/runtimes", API_ORIGIN), malformedMessage);
         if (response.maintenance !== undefined && typeof response.maintenance !== "boolean") {
             throw new Error(malformedMessage);
         }
@@ -1522,23 +1528,56 @@ export class ShareOjClient {
         ) {
             throw new Error(malformedMessage);
         }
+        if (
+            response.replacements !== undefined &&
+            response.replacements !== null &&
+            !isPlainRecord(response.replacements)
+        ) {
+            throw new Error(malformedMessage);
+        }
+        if (
+            response.compatibility !== undefined &&
+            response.compatibility !== null &&
+            !Array.isArray(response.compatibility)
+        ) {
+            throw new Error(malformedMessage);
+        }
 
-        const runtimes: ShareOjRuntime[] = [];
-        for (const item of Array.isArray(response.items) ? response.items : []) {
-            if (
-                !isPlainRecord(item) ||
-                typeof item.id !== "string" ||
-                item.id === "" ||
-                typeof item.label !== "string" ||
-                item.label === ""
-            ) {
+        const parseRuntimes = (items: readonly unknown[]): ShareOjRuntime[] => {
+            const runtimes: ShareOjRuntime[] = [];
+            for (const item of items) {
+                if (
+                    !isPlainRecord(item) ||
+                    typeof item.id !== "string" ||
+                    item.id === "" ||
+                    typeof item.label !== "string" ||
+                    item.label === ""
+                ) {
+                    throw new Error(malformedMessage);
+                }
+                runtimes.push({ id: item.id, label: item.label });
+            }
+            return runtimes;
+        };
+        const runtimes = parseRuntimes(Array.isArray(response.items) ? response.items : []);
+        const compatibility = parseRuntimes(
+            Array.isArray(response.compatibility) ? response.compatibility : [],
+        );
+
+        const replacements: Record<string, string> = {};
+        for (const [oldId, newId] of Object.entries(
+            isPlainRecord(response.replacements) ? response.replacements : {},
+        )) {
+            if (oldId === "" || typeof newId !== "string" || newId === "") {
                 throw new Error(malformedMessage);
             }
-            runtimes.push({ id: item.id, label: item.label });
+            replacements[oldId] = newId;
         }
 
         return {
             runtimes,
+            replacements,
+            compatibility,
             maintenance: response.maintenance === true,
         };
     }
