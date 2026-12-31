@@ -9,6 +9,13 @@ const API_ORIGIN = "https://api.share-oj.net";
 const SITE_ORIGIN = "https://www.share-oj.net";
 /** Origins allowed to serve sample files; redirects are revalidated against this set. */
 const SAMPLE_FILE_ORIGINS = new Set([API_ORIGIN, SITE_ORIGIN]);
+/**
+ * Amazon S3 hosts used by ShareOJ for sample files that are too large to inline.
+ * The samples endpoint returns short-lived presigned URLs to its judge bucket,
+ * so virtual-hosted and path-style S3 hosts in every region are accepted.
+ */
+const S3_HOST_PATTERN =
+    /^(?:[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.)?s3(?:[.-](?:dualstack[.-])?[a-z0-9-]+)?\.amazonaws\.com(?:\.cn)?$/u;
 const REQUEST_TIMEOUT_MS = 15_000;
 /** Cap on the sample list accepted for one ShareOJ problem. */
 const MAX_SHARE_OJ_SAMPLES = 200;
@@ -358,7 +365,8 @@ function validateSampleFileUrl(fileUrl: URL, label: string, sampleName: string):
             `The ${label} of ShareOJ sample "${sampleName}" has an invalid download URL.`,
         );
     }
-    if (!SAMPLE_FILE_ORIGINS.has(fileUrl.origin)) {
+    const isS3Url = fileUrl.port === "" && S3_HOST_PATTERN.test(fileUrl.hostname);
+    if (!SAMPLE_FILE_ORIGINS.has(fileUrl.origin) && !isS3Url) {
         throw new ShareOjSampleDownloadError(
             `The ${label} of ShareOJ sample "${sampleName}" has a download URL outside ShareOJ.`,
         );
@@ -467,8 +475,8 @@ async function resolveSampleText(
         );
     }
 
-    // The URL comes from the API. Only HTTPS downloads from ShareOJ itself are
-    // accepted, including every redirect hop.
+    // The URL comes from the API. Only HTTPS downloads from ShareOJ or its S3
+    // storage are accepted, including every redirect hop.
     let fileUrl: URL;
     try {
         fileUrl = new URL(url);
