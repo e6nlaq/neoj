@@ -13,6 +13,7 @@ export interface AnsiPaintOptions {
     /** Palette for `bg` and the matching foreground; defaults to `light`. */
     theme?: AnsiTheme;
     bold?: boolean;
+    dim?: boolean;
 }
 
 /** Terminal styling that can be switched off for pipes and dumb terminals. */
@@ -108,6 +109,9 @@ export function createAnsiStyles(enabled: boolean): AnsiStyles {
             const codes: number[] = [];
             if (options.bold === true) {
                 codes.push(1);
+            }
+            if (options.dim === true) {
+                codes.push(2);
             }
             if (options.bg === undefined) {
                 if (options.fg !== undefined) {
