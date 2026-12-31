@@ -57,10 +57,19 @@ export function getShareOjAuth(auth: unknown): ShareOjAuth | undefined {
     return parsedAuth.output;
 }
 
+/**
+ * Refresh this long before the reported expiry so that a request sent with an
+ * almost-expired token does not race the server's clock.
+ */
+const SHARE_OJ_REFRESH_MARGIN_SECONDS = 60;
+
 function isShareOjAccessTokenExpired(auth: ShareOjAuth): boolean {
     return (
         auth.expiresAt !== undefined &&
-        Temporal.Instant.compare(Temporal.Instant.from(auth.expiresAt), Temporal.Now.instant()) <= 0
+        Temporal.Instant.compare(
+            Temporal.Instant.from(auth.expiresAt),
+            Temporal.Now.instant().add({ seconds: SHARE_OJ_REFRESH_MARGIN_SECONDS }),
+        ) <= 0
     );
 }
 
@@ -128,6 +137,21 @@ export async function isShareOjLoggedIn(auth: unknown): Promise<boolean> {
 
             try {
                 return (await client.getMe(token)) !== undefined;
+            } catch (error) {
+                if (!(error instanceof ShareOjApiError) || error.status !== 401) {
+                    throw error;
+                }
+            }
+
+            // The saved expiry may be stale or the token may have been revoked
+            // before it expired. Try the refresh token once before giving up.
+            const latest = (await readAuth()).shareoj ?? auth;
+            const renewed = await getShareOjAccessToken(latest, client, { forceRefresh: true });
+            if (renewed === undefined) {
+                return false;
+            }
+            try {
+                return (await client.getMe(renewed)) !== undefined;
             } catch (error) {
                 if (error instanceof ShareOjApiError && error.status === 401) {
                     return false;

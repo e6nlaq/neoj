@@ -160,6 +160,60 @@ describe("ShareOJ login state", () => {
         expect(saved?.refreshToken).toBe("ref");
     });
 
+    it("refreshes shortly before the access token expires", async () => {
+        await setTemporaryDataDirectory();
+        let refreshes = 0;
+        setFetch(async (input, init) => {
+            expect(String(input)).toBe("https://api.share-oj.net/auth/refresh");
+            expect(JSON.parse(String(init?.body))).toEqual({ refresh_token: "ref" });
+            refreshes += 1;
+            return jsonResponse({ access_token: "tok2", expires_in: 3600 }, 200);
+        });
+
+        await replaceAuth("shareoj", {
+            method: "password",
+            accessToken: "tok",
+            refreshToken: "ref",
+            expiresAt: Temporal.Instant.fromEpochMilliseconds(Date.now() + 30_000).toString(),
+        });
+
+        await expect(getShareOjAccessToken((await readAuth()).shareoj)).resolves.toBe("tok2");
+        expect(refreshes).toBe(1);
+    });
+
+    it("retries /auth/me after refreshing when an unexpired token is rejected", async () => {
+        await setTemporaryDataDirectory();
+        let meCalls = 0;
+        setFetch(async (input, init) => {
+            const url = String(input);
+            const authorization = new Headers(init?.headers).get("Authorization");
+            if (url === "https://api.share-oj.net/auth/refresh") {
+                expect(JSON.parse(String(init?.body))).toEqual({ refresh_token: "ref" });
+                return jsonResponse({ access_token: "tok2", expires_in: 3600 }, 200);
+            }
+            if (url === "https://api.share-oj.net/auth/me") {
+                meCalls += 1;
+                if (authorization === "Bearer tok") {
+                    return jsonResponse({ error: "invalid_token" }, 401);
+                }
+                expect(authorization).toBe("Bearer tok2");
+                return jsonResponse({ id: "u1" }, 200);
+            }
+            throw new Error(`Unexpected fetch: ${url}`);
+        });
+
+        await replaceAuth("shareoj", {
+            method: "password",
+            accessToken: "tok",
+            refreshToken: "ref",
+            expiresAt: validExpiresAt,
+        });
+
+        await expect(isShareOjLoggedIn((await readAuth()).shareoj)).resolves.toBe(true);
+        expect(meCalls).toBe(2);
+        expect(getShareOjAuth((await readAuth()).shareoj)?.accessToken).toBe("tok2");
+    });
+
     it("reports a rejected refresh token as logged out", async () => {
         setFetch(async () => jsonResponse({ error: "not_authorized" }, 401));
 
