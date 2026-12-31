@@ -6,7 +6,7 @@ import { join } from "node:path";
 import "./helpers/mock-auth-paths";
 import { installMemoryAuthStore } from "./helpers/mock-auth-store";
 
-const { readAuth, saveAuth } = await import("@/lib/auth");
+const { readAuth, replaceAuth, saveAuth } = await import("@/lib/auth");
 
 const originalFetch = globalThis.fetch;
 const originalLocalAppData = process.env.LOCALAPPDATA;
@@ -24,7 +24,7 @@ mock.module("@inquirer/prompts", () => ({
     select: mock(async () => ""),
 }));
 
-const { loginToYukicoder } = await import("@/feature/login/yukicoder");
+const { loginToYukicoder, readYukicoderApiKey } = await import("@/feature/login/yukicoder");
 
 type FetchHandler = (...args: Parameters<typeof fetch>) => ReturnType<typeof fetch>;
 
@@ -92,6 +92,30 @@ afterEach(async () => {
         await rm(testRoot, { recursive: true, force: true });
         testRoot = undefined;
     }
+});
+
+describe("readYukicoderApiKey", () => {
+    it("returns only a saved API key and ignores device tokens", async () => {
+        await setupDirectories();
+        await expect(readYukicoderApiKey()).resolves.toBeUndefined();
+
+        await saveAuth("yukicoder", { method: "api-key", apiKey: "ysb_key" });
+        await expect(readYukicoderApiKey()).resolves.toBe("ysb_key");
+
+        await replaceAuth("yukicoder", {
+            method: "token",
+            token: "ysb_token",
+            expiresAt: "2099-01-01T00:00:00Z",
+        });
+        await expect(readYukicoderApiKey()).resolves.toBeUndefined();
+    });
+
+    it("ignores malformed saved authentication data", async () => {
+        await setupDirectories();
+        await saveAuth("yukicoder", { method: "api-key" });
+
+        await expect(readYukicoderApiKey()).resolves.toBeUndefined();
+    });
 });
 
 describe("loginToYukicoder", () => {

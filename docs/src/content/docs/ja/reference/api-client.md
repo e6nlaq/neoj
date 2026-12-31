@@ -253,13 +253,13 @@ const contest = await client.getContest(contestId);
 
 ## yukicoder
 
-`YukicoderClient` は yukicoder の公開 API と問題ページにアクセスします。
+`YukicoderClient` は yukicoder の公開 API とコンテストページにアクセスします。
 
 | メンバー                                             | 戻り値                                    | 説明                                                   |
 | ---------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------ |
 | `getContest(contestId)`                              | `Promise<ContestInfo>`                    | コンテストページの問題テーブルを取得。                 |
-| `getProblem(url)`                                    | `Promise<YukicoderProblem>`               | 問題ページを取得してサンプルをパース。                 |
-| `getProblemSummary(url)`                             | `Promise<YukicoderProblemSummary>`        | 公開 API から問題番号・タイトル・コンテストを取得。    |
+| `getProblem(url, credential?)`                       | `Promise<YukicoderProblem>`               | 公開 API からタイトルとサンプルを取得。                |
+| `getProblemSummary(url, credential?)`                | `Promise<YukicoderProblemSummary>`        | 公開 API から問題番号・タイトル・コンテストを取得。    |
 | `requestDeviceCode(clientName)`                      | `Promise<YukicoderDeviceCode>`            | デバイス認可フローを開始。                             |
 | `pollDeviceToken(deviceCode, options?)`              | `Promise<YukicoderDeviceToken>`           | ユーザーが承認するかコードが失効するまでポーリング。   |
 | `getLanguages()`                                     | `Promise<YukicoderLanguage[]>`            | 提出フォームで使われる公開言語一覧を取得。             |
@@ -282,7 +282,9 @@ const result = await client.submit(problemUrl, token.accessToken, "1", source);
 
 `pollDeviceToken()` は `authorization_pending` と `slow_down`（間隔を 5 秒加算）に従い、`access_denied`、`expired_token`、`invalid_grant`、`unsupported_grant_type` を具体的なメッセージで報告します。テスト時に実待機を避けるため `options.sleep` と `options.now` を渡せます。
 
-`getProblem()` は `/problems/no/<number>` と `/problems/<id>` の両方を受け付けます。提出 API には問題番号が必要なため、`submit()` は ID 形式の場合に先に `/v1/problems/<id>` で解決します。`getProblemSummary()` は問題ページを取得せず、同じ `/v1/problems/...` エンドポイントから概要だけを読み取ります。
+`getProblem()` は `/problems/no/<number>` と `/problems/<id>` の両方を受け付けます。タイトルは `/v1/problems/...`、サンプルは `/v1/problems/.../samples` から読み取り、タイトルには問題番号を付けて返します（例: `No.480 合計`）。提出 API には問題番号が必要なため、`submit()` は ID 形式の場合に先に `/v1/problems/<id>` で解決します。`getProblemSummary()` は同じ `/v1/problems/...` エンドポイントから概要だけを読み取ります。未公開問題では API が問題番号を返さないため、`getProblem()` のタイトルには `No.<n>` を付けず、`getProblemSummary()` は `number` と `contestId` を省略します。
+
+`getProblem()`、`getProblemSummary()`、`fetchYukicoderContestUrl()` は任意のアカウント API キーを `credential` 引数として受け付け、問題 API（`/v1/problems/...`）へ `Authorization: Bearer <key>` として送信するため、非公開問題も読み取れます。キーなしでは匿名で問題を取得し、404 や 403 には `neoj login yukicoder --method api-key` を促すヒントを含めます。キーが拒否された 401 や 403 では再ログインを促します。`getContest()` は HTML を取得し、認証情報を送信しません。
 
 デバイスフローのトークンは提出専用です。アカウントの API キーはより広い権限を持つためパスワード同様に扱ってください。パッケージはどちらも `credential` 引数として受け付け、保存は行いません。
 
@@ -290,18 +292,17 @@ const result = await client.submit(problemUrl, token.accessToken, "1", source);
 
 ### yukicoder ヘルパー関数
 
-| 関数                                         | 説明                                                                            |
-| -------------------------------------------- | ------------------------------------------------------------------------------- |
-| `parseYukicoderContestUrl(value)`            | `/contests/<numericId>` を検証し `{ id, url }` を返す。                         |
-| `parseYukicoderContestPage(html, id)`        | コンテストページを `ContestInfo` にパース。                                     |
-| `parseYukicoderProblemUrl(value)`            | `/problems/no/<n>` または `/problems/<id>` URL を検証。                         |
-| `parseYukicoderProblem(html, url)`           | 問題ページ HTML を `YukicoderProblem`（タイトルとサンプル）にパース。           |
-| `parseYukicoderProblemRoute(value)`          | `{ kind: "no" \| "id", number }` を返す。                                       |
-| `normalizeYukicoderCredential(value)`        | 任意の `Bearer ` 接頭辞を取り除き、ヘッダーに不正な値を拒否。                   |
-| `isYukicoderJudgingStatus(statuses, status)` | ステータス ID が `judging` 分類に属するかを判定。未知のステータスは `false`。   |
-| `buildYukicoderSubmissionsUrl(value)`        | その問題に対する自分の提出一覧 URL。                                            |
-| `fetchYukicoderContestUrl(value)`            | 公開 API からコンテストページ URL を解決（単独問題では失敗）。                  |
-| `parseYukicoderAuthUser(value)`              | `/v1/authUser` レスポンスから `{ id, name }` を読み取り、不正フィールドを除外。 |
+| 関数                                           | 説明                                                                            |
+| ---------------------------------------------- | ------------------------------------------------------------------------------- |
+| `parseYukicoderContestUrl(value)`              | `/contests/<numericId>` を検証し `{ id, url }` を返す。                         |
+| `parseYukicoderContestPage(html, id)`          | コンテストページを `ContestInfo` にパース。                                     |
+| `parseYukicoderProblemUrl(value)`              | `/problems/no/<n>` または `/problems/<id>` URL を検証。                         |
+| `parseYukicoderProblemRoute(value)`            | `{ kind: "no" \| "id", number }` を返す。                                       |
+| `normalizeYukicoderCredential(value)`          | 任意の `Bearer ` 接頭辞を取り除き、ヘッダーに不正な値を拒否。                   |
+| `isYukicoderJudgingStatus(statuses, status)`   | ステータス ID が `judging` 分類に属するかを判定。未知のステータスは `false`。   |
+| `buildYukicoderSubmissionsUrl(value)`          | その問題に対する自分の提出一覧 URL。                                            |
+| `fetchYukicoderContestUrl(value, credential?)` | 公開 API からコンテストページ URL を解決（単独問題では失敗）。                  |
+| `parseYukicoderAuthUser(value)`                | `/v1/authUser` レスポンスから `{ id, name }` を読み取り、不正フィールドを除外。 |
 
 ## MOFE
 

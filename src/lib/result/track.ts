@@ -1317,7 +1317,7 @@ export async function fetchLatestSubmissions(
                 const fetched = await Promise.all(
                     missing.map(async (url) => {
                         try {
-                            const summary = await client.getProblemSummary(url);
+                            const summary = await client.getProblemSummary(url, apiKey);
                             return summary.title === undefined
                                 ? undefined
                                 : ([url, summary.title] as const);

@@ -1,10 +1,13 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { openProblem, resolveOpenUrl } from "@/feature/open";
+import { saveAuth, setAuthStoreForTesting } from "@/lib/auth";
 import { noRecordedProblemMessage } from "@/lib/project/problem-metadata";
+
+import { installMemoryAuthStore } from "./helpers/mock-auth-store";
 
 const atCoderProblemUrl = "https://atcoder.jp/contests/abc300/tasks/abc300_a";
 const yukicoderProblemUrl = "https://yukicoder.me/problems/no/1";
@@ -14,7 +17,12 @@ const codeforcesProblemUrl = "https://codeforces.com/problemset/problem/1900/B";
 let testRoot: string | undefined;
 const originalCwd = process.cwd();
 
+beforeEach(() => {
+    installMemoryAuthStore();
+});
+
 afterEach(async () => {
+    setAuthStoreForTesting(undefined);
     process.chdir(originalCwd);
     if (testRoot !== undefined) {
         await rm(testRoot, { recursive: true, force: true });
@@ -104,6 +112,36 @@ describe("resolveOpenUrl", () => {
                 "https://yukicoder.me/contests/253",
             );
         });
+    });
+
+    it("sends a saved yukicoder API key when resolving the contest", async () => {
+        await saveAuth("yukicoder", { method: "api-key", apiKey: "ysb_key" });
+        const authorizations: Array<string | null> = [];
+        const originalFetch = globalThis.fetch;
+        Object.defineProperty(globalThis, "fetch", {
+            configurable: true,
+            writable: true,
+            value: async (_input: string | URL | Request, init?: RequestInit) => {
+                authorizations.push(new Headers(init?.headers).get("Authorization"));
+                return new Response(JSON.stringify({ No: 1, ContestId: 253 }), {
+                    status: 200,
+                    headers: { "Content-Type": "application/json" },
+                });
+            },
+        });
+        try {
+            await expect(resolveOpenUrl("contest", yukicoderProblemUrl)).resolves.toBe(
+                "https://yukicoder.me/contests/253",
+            );
+        } finally {
+            Object.defineProperty(globalThis, "fetch", {
+                configurable: true,
+                writable: true,
+                value: originalFetch,
+            });
+        }
+
+        expect(authorizations).toEqual(["Bearer ysb_key"]);
     });
 
     it("rejects a yukicoder problem that is not part of a contest", async () => {

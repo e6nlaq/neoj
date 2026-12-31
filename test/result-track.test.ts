@@ -1073,10 +1073,10 @@ describe("fetchLatestSubmissions", () => {
 
     it("enriches yukicoder problem names and languages through the official API only", async () => {
         await saveAuth("yukicoder", { method: "api-key", apiKey: "api-key" });
-        const requests: string[] = [];
-        setFetch(async (input) => {
+        const requests: Array<{ url: string; authorization: string | null }> = [];
+        setFetch(async (input, init) => {
             const url = String(input);
-            requests.push(url);
+            requests.push({ url, authorization: new Headers(init?.headers).get("Authorization") });
             if (url === "https://yukicoder.me/api/v1/statuses") {
                 return jsonResponse([{ id: "AC", category: "success" }]);
             }
@@ -1122,6 +1122,12 @@ describe("fetchLatestSubmissions", () => {
         expect(await readLanguageNames("yukicoder", { cacheDirectory: cacheRoot })).toEqual({
             "5001": { name: "C++", detail: "17" },
         });
-        expect(requests.every((url) => url.startsWith("https://yukicoder.me/api/v1/"))).toBe(true);
+        expect(requests.every(({ url }) => url.startsWith("https://yukicoder.me/api/v1/"))).toBe(
+            true,
+        );
+        expect(
+            requests.find(({ url }) => url === "https://yukicoder.me/api/v1/problems/no/480")
+                ?.authorization,
+        ).toBe("Bearer api-key");
     });
 });

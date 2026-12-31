@@ -17,14 +17,11 @@ import {
     parseShareOjProblemUrl,
     ShareOjClient,
 } from "@neoj/api/shareoj";
-import {
-    parseYukicoderProblem,
-    parseYukicoderProblemUrl,
-    YukicoderClient,
-} from "@neoj/api/yukicoder";
+import { parseYukicoderProblemUrl, YukicoderClient } from "@neoj/api/yukicoder";
 
 import { getAtCoderSession } from "@/feature/login/atcoder";
 import { resolveMofeAuth, toMofeAuthHeaders } from "@/feature/login/mofe";
+import { readYukicoderApiKey } from "@/feature/login/yukicoder";
 import { readAuth } from "@/lib/auth";
 
 export interface ProblemSource {
@@ -67,7 +64,8 @@ async function fetchAtCoderProblem(url: string): Promise<Problem> {
 }
 
 async function fetchYukicoderProblem(url: string): Promise<Problem> {
-    return new YukicoderClient().getProblem(url);
+    const apiKey = await readYukicoderApiKey();
+    return new YukicoderClient().getProblem(url, apiKey);
 }
 
 async function fetchAojProblem(url: string): Promise<Problem> {
@@ -95,11 +93,6 @@ async function fetchMofeProblem(url: string): Promise<Problem> {
 function parseAtCoderProblemHtml(url: string, html: string): Problem {
     const problemUrl = parseAtCoderProblemUrl(url);
     return parseAtCoderProblem(html, problemUrl.href);
-}
-
-function parseYukicoderProblemHtml(url: string, html: string): Problem {
-    const problemUrl = parseYukicoderProblemUrl(url);
-    return parseYukicoderProblem(html, problemUrl.href);
 }
 
 function parseAojProblemHtml(url: string, html: string): Problem | Promise<Problem> {
@@ -191,7 +184,6 @@ export const problemSources: ProblemSource[] = [
         displayName: "yukicoder",
         matches: matchesYukicoderProblem,
         fetchProblem: fetchYukicoderProblem,
-        parseProblemHtml: parseYukicoderProblemHtml,
     },
 ];
 

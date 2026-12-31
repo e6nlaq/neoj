@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { join } from "node:path";
 
 import { USER_AGENT } from "@neoj/api";
 import {
@@ -27,44 +26,6 @@ function jsonResponse(value: unknown, status = 200): Response {
         status,
         headers: { "Content-Type": "application/json" },
     });
-}
-
-function createProblemHtml(sampleContents = "3", sampleOutput = "6"): string {
-    return `
-        <html>
-            <head><title> No.480 合計 - yukicoder</title></head>
-            <body>
-                <div id="content" data-problem-id="1480">
-                    <div class="block">
-                        <h4>サンプル</h4>
-                        <div class="sample">
-                            <h5>サンプル1</h5>
-                            <div class="paragraph">
-                                <h6>入力</h6>
-                                <pre>${sampleContents}
-</pre>
-                                <h6>出力</h6>
-                                <pre>${sampleOutput}
-</pre>
-                                <p>1+2+3=6です。</p>
-                            </div>
-                        </div>
-                        <div class="sample">
-                            <h5>サンプル2</h5>
-                            <div class="paragraph">
-                                <h6>入力</h6>
-                                <pre>1 &amp; 2
-</pre>
-                                <h6>出力</h6>
-                                <pre>3 &lt; 4
-</pre>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </body>
-        </html>
-    `;
 }
 
 const deviceCode: YukicoderDeviceCode = {
@@ -156,14 +117,23 @@ describe("normalizeYukicoderCredential", () => {
 
 describe("YukicoderClient", () => {
     describe("getProblem", () => {
-        it("parses the title and samples from the problem page", async () => {
+        it("fetches the title and samples from the public API", async () => {
             const requests: Array<{ url: string; userAgent: string | null }> = [];
             setFetch(async (input, init) => {
+                const url = String(input);
                 requests.push({
-                    url: String(input),
+                    url,
                     userAgent: new Headers(init?.headers).get("User-Agent"),
                 });
-                return new Response(createProblemHtml(), { status: 200 });
+                if (url.endsWith("/samples")) {
+                    return jsonResponse({
+                        samples: [
+                            { name: "サンプル1", input: "3\n", output: "6\n" },
+                            { name: "サンプル2", input: "1 & 2\n", output: "3 < 4\n" },
+                        ],
+                    });
+                }
+                return jsonResponse({ No: 480, Title: "合計", ContestId: 157 });
             });
 
             const problem = await new YukicoderClient().getProblem(
@@ -172,7 +142,7 @@ describe("YukicoderClient", () => {
 
             expect(problem).toEqual({
                 url: "https://yukicoder.me/problems/no/480",
-                title: "No.480 合計 - yukicoder",
+                title: "No.480 合計",
                 samples: [
                     { input: "3", output: "6" },
                     { input: "1 & 2", output: "3 < 4" },
@@ -180,33 +150,93 @@ describe("YukicoderClient", () => {
             });
             expect(requests).toEqual([
                 {
-                    url: "https://yukicoder.me/problems/no/480",
+                    url: "https://yukicoder.me/api/v1/problems/no/480",
+                    userAgent: USER_AGENT,
+                },
+                {
+                    url: "https://yukicoder.me/api/v1/problems/no/480/samples",
                     userAgent: USER_AGENT,
                 },
             ]);
         });
 
-        it("parses the problem page fixture", async () => {
-            const html = await Bun.file(
-                join(import.meta.dir, "fixtures", "yukicoder-problem.html"),
-            ).text();
-            setFetch(async () => new Response(html, { status: 200 }));
+        it("sends a saved API key to both problem requests", async () => {
+            const authorizations: Array<string | null> = [];
+            setFetch(async (input, init) => {
+                authorizations.push(new Headers(init?.headers).get("Authorization"));
+                if (String(input).endsWith("/samples")) {
+                    return jsonResponse({ samples: [] });
+                }
+                return jsonResponse({ No: 480, Title: "合計" });
+            });
 
             const problem = await new YukicoderClient().getProblem(
                 "https://yukicoder.me/problems/no/480",
+                "  Bearer ysb_key  ",
             );
 
-            expect(problem.samples).toEqual([
-                { input: "3", output: "6" },
-                { input: "1", output: "1" },
-                { input: "10", output: "55" },
-            ]);
+            expect(problem.title).toBe("No.480 合計");
+            expect(authorizations).toEqual(["Bearer ysb_key", "Bearer ysb_key"]);
         });
 
-        it("normalizes CRLF line endings", async () => {
-            setFetch(
-                async () => new Response(createProblemHtml("1\r\n2", "3\r\n4"), { status: 200 }),
+        it("uses the problem ID in API routes but keeps the number in the title", async () => {
+            const requested: string[] = [];
+            setFetch(async (input) => {
+                const url = String(input);
+                requested.push(new URL(url).pathname);
+                if (url.endsWith("/samples")) {
+                    return jsonResponse({ samples: [{ input: "1\n", output: "2\n" }] });
+                }
+                return jsonResponse({ No: 480, ProblemId: 1480, Title: "合計" });
+            });
+
+            const problem = await new YukicoderClient().getProblem(
+                "https://yukicoder.me/problems/1480",
             );
+
+            expect(problem.title).toBe("No.480 合計");
+            expect(problem.samples).toEqual([{ input: "1", output: "2" }]);
+            expect(requested).toEqual(["/api/v1/problems/1480", "/api/v1/problems/1480/samples"]);
+        });
+
+        it("accepts an unpublished problem without a problem number", async () => {
+            setFetch(async (input) => {
+                if (String(input).endsWith("/samples")) {
+                    return jsonResponse({
+                        samples: [{ name: "サンプル1", input: "3\n1 2 3\n", output: "6\n" }],
+                    });
+                }
+                return jsonResponse({
+                    No: null,
+                    ProblemId: 12251,
+                    Title: "let's tuning sum version",
+                    ContestId: null,
+                    Date: null,
+                    WIP: true,
+                });
+            });
+
+            const problem = await new YukicoderClient().getProblem(
+                "https://yukicoder.me/problems/12251",
+                "ysb_key",
+            );
+
+            expect(problem).toEqual({
+                url: "https://yukicoder.me/problems/12251",
+                title: "let's tuning sum version",
+                samples: [{ input: "3\n1 2 3", output: "6" }],
+            });
+        });
+
+        it("normalizes CRLF line endings in API samples", async () => {
+            setFetch(async (input) => {
+                if (String(input).endsWith("/samples")) {
+                    return jsonResponse({
+                        samples: [{ input: "1\r\n2\n", output: "3\r\n4\n" }],
+                    });
+                }
+                return jsonResponse({ No: 480, Title: "合計" });
+            });
 
             const problem = await new YukicoderClient().getProblem(
                 "https://yukicoder.me/problems/no/480",
@@ -215,17 +245,45 @@ describe("YukicoderClient", () => {
             expect(problem.samples[0]).toEqual({ input: "1\n2", output: "3\n4" });
         });
 
-        it("throws when the response is not a problem page", async () => {
-            setFetch(
-                async () =>
-                    new Response("<html><title>問題一覧 - yukicoder</title></html>", {
-                        status: 200,
-                    }),
+        it("returns no samples when the API reports none", async () => {
+            setFetch(async (input) => {
+                if (String(input).endsWith("/samples")) {
+                    return jsonResponse({ samples: [] });
+                }
+                return jsonResponse({ No: 5000, Title: "特殊ジャッジテスト" });
+            });
+
+            const problem = await new YukicoderClient().getProblem(
+                "https://yukicoder.me/problems/no/5000",
             );
 
+            expect(problem.samples).toEqual([]);
+        });
+
+        it("throws when the API reports no title", async () => {
+            setFetch(async (input) => {
+                if (String(input).endsWith("/samples")) {
+                    return jsonResponse({ samples: [] });
+                }
+                return jsonResponse({ No: 480 });
+            });
+
             await expect(
-                new YukicoderClient().getProblem("https://yukicoder.me/problems/no/99999"),
-            ).rejects.toThrow("yukicoder problem was not found in the response.");
+                new YukicoderClient().getProblem("https://yukicoder.me/problems/no/480"),
+            ).rejects.toThrow("yukicoder problem title was not found in the response.");
+        });
+
+        it("rejects invalid sample responses", async () => {
+            setFetch(async (input) => {
+                if (String(input).endsWith("/samples")) {
+                    return jsonResponse({ samples: [{ input: "3\n" }] });
+                }
+                return jsonResponse({ No: 480, Title: "合計" });
+            });
+
+            await expect(
+                new YukicoderClient().getProblem("https://yukicoder.me/problems/no/480"),
+            ).rejects.toThrow("yukicoder problem samples response was invalid.");
         });
 
         it("throws when the problem request fails", async () => {
@@ -237,8 +295,90 @@ describe("YukicoderClient", () => {
             await expect(
                 new YukicoderClient().getProblem("https://yukicoder.me/problems/no/480"),
             ).rejects.toMatchObject({
-                message: "yukicoder problem request failed (404).",
+                message:
+                    'yukicoder problem request failed (404). If this is an unpublished problem, run "neoj login yukicoder --method api-key" and try again.',
                 status: 404,
+            });
+        });
+
+        it("throws when the samples request fails", async () => {
+            setFetch(async (input) => {
+                if (String(input).endsWith("/samples")) {
+                    return new Response("Not found", { status: 404 });
+                }
+                return jsonResponse({ No: 480, Title: "合計" });
+            });
+
+            await expect(
+                new YukicoderClient().getProblem("https://yukicoder.me/problems/no/480"),
+            ).rejects.toMatchObject({
+                message:
+                    'yukicoder problem request failed (404). If this is an unpublished problem, run "neoj login yukicoder --method api-key" and try again.',
+                status: 404,
+            });
+        });
+
+        it("hints at API key login for unauthenticated forbidden responses", async () => {
+            setFetch(async () => new Response("Forbidden", { status: 403 }));
+
+            await expect(
+                new YukicoderClient().getProblem("https://yukicoder.me/problems/no/480"),
+            ).rejects.toMatchObject({
+                status: 403,
+                message:
+                    'yukicoder problem request failed (403). If this is an unpublished problem, run "neoj login yukicoder --method api-key" and try again.',
+            });
+        });
+
+        it("asks to re-login when a saved API key is rejected", async () => {
+            setFetch(async () => new Response("Unauthorized", { status: 401 }));
+
+            const error = await new YukicoderClient()
+                .getProblem("https://yukicoder.me/problems/no/480", "bad-key")
+                .catch((cause) => cause);
+
+            expect(error).toBeInstanceOf(YukicoderProblemRequestError);
+            expect(error).toMatchObject({
+                status: 401,
+                message:
+                    'yukicoder rejected the problem request (401). Run "neoj login yukicoder --method api-key" and try again.',
+            });
+        });
+
+        it("treats the full problem list returned for an unknown number as not found", async () => {
+            setFetch(async (input) => {
+                if (String(input).endsWith("/samples")) {
+                    return jsonResponse({ samples: [] });
+                }
+                return jsonResponse([{ No: 1, Title: "サンプル" }]);
+            });
+
+            await expect(
+                new YukicoderClient().getProblem("https://yukicoder.me/problems/no/8134"),
+            ).rejects.toMatchObject({
+                status: 404,
+                message:
+                    'yukicoder problem request failed (404). If this is an unpublished problem, run "neoj login yukicoder --method api-key" and try again.',
+            });
+        });
+
+        it("reports a problem unavailable to the saved API key", async () => {
+            setFetch(async (input) => {
+                if (String(input).endsWith("/samples")) {
+                    return jsonResponse({ samples: [] });
+                }
+                return jsonResponse([{ No: 1, Title: "サンプル" }]);
+            });
+
+            await expect(
+                new YukicoderClient().getProblem(
+                    "https://yukicoder.me/problems/no/8134",
+                    "ysb_key",
+                ),
+            ).rejects.toMatchObject({
+                status: 404,
+                message:
+                    "yukicoder problem request failed (404). The problem was not found or is not available to this account.",
             });
         });
 
@@ -246,13 +386,64 @@ describe("YukicoderClient", () => {
             let fetched = false;
             setFetch(async () => {
                 fetched = true;
-                return new Response(createProblemHtml(), { status: 200 });
+                return jsonResponse({ No: 480, Title: "合計" });
             });
 
             await expect(
                 new YukicoderClient().getProblem("https://example.com/problems/no/480"),
             ).rejects.toThrow("Expected a yukicoder problem URL.");
             expect(fetched).toBe(false);
+        });
+    });
+
+    describe("getProblemSummary", () => {
+        it("sends an optional API key to the summary endpoint", async () => {
+            const authorizations: Array<string | null> = [];
+            setFetch(async (_input, init) => {
+                authorizations.push(new Headers(init?.headers).get("Authorization"));
+                return jsonResponse({ No: 480, Title: "合計", ContestId: 157 });
+            });
+
+            await expect(
+                new YukicoderClient().getProblemSummary(
+                    "https://yukicoder.me/problems/no/480",
+                    "ysb_key",
+                ),
+            ).resolves.toEqual({ number: 480, title: "合計", contestId: 157 });
+            expect(authorizations).toEqual(["Bearer ysb_key"]);
+        });
+
+        it("omits the number and contest for an unpublished problem", async () => {
+            setFetch(async () =>
+                jsonResponse({
+                    No: null,
+                    ProblemId: 12251,
+                    Title: "let's tuning sum version",
+                    ContestId: null,
+                }),
+            );
+
+            await expect(
+                new YukicoderClient().getProblemSummary(
+                    "https://yukicoder.me/problems/12251",
+                    "ysb_key",
+                ),
+            ).resolves.toEqual({ title: "let's tuning sum version" });
+        });
+
+        it("treats a full problem list response as a missing problem", async () => {
+            setFetch(async () => jsonResponse([{ No: 1, Title: "サンプル" }]));
+
+            await expect(
+                new YukicoderClient().getProblemSummary(
+                    "https://yukicoder.me/problems/no/8134",
+                    "ysb_key",
+                ),
+            ).rejects.toMatchObject({
+                status: 404,
+                message:
+                    "yukicoder problem request failed (404). The problem was not found or is not available to this account.",
+            });
         });
     });
 
@@ -542,6 +733,19 @@ describe("fetchYukicoderContestUrl", () => {
             "https://yukicoder.me/api/v1/problems/no/12",
             "https://yukicoder.me/api/v1/problems/12",
         ]);
+    });
+
+    it("sends an optional API key to the summary endpoint", async () => {
+        const authorizations: Array<string | null> = [];
+        setFetch(async (_input, init) => {
+            authorizations.push(new Headers(init?.headers).get("Authorization"));
+            return jsonResponse({ No: 12, ContestId: 12 });
+        });
+
+        await expect(
+            fetchYukicoderContestUrl("https://yukicoder.me/problems/no/12", "ysb_key"),
+        ).resolves.toHaveProperty("href", "https://yukicoder.me/contests/12");
+        expect(authorizations).toEqual(["Bearer ysb_key"]);
     });
 
     it("reports problem API failures with the status-carrying error", async () => {

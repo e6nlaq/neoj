@@ -61,6 +61,22 @@ export function getYukicoderAuth(auth: unknown): YukicoderAuth | undefined {
     return parsedAuth.output;
 }
 
+/**
+ * Read the saved API key for problem reads.
+ *
+ * Device tokens are submit-only, so only an `api-key` login is returned.
+ * Malformed saved data is treated as no key so public problems stay available.
+ */
+export async function readYukicoderApiKey(): Promise<string | undefined> {
+    const auth = await readAuth();
+    try {
+        const saved = getYukicoderAuth(auth.yukicoder);
+        return saved?.method === "api-key" ? saved.apiKey : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 function isYukicoderTokenExpired(auth: YukicoderAuth): boolean {
     return (
         auth.method === "token" &&
