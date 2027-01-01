@@ -114,8 +114,9 @@ While the compiler runs, a spinner on standard error names the file and language
 being built. It disappears when the build finishes, so the `Compiled ...` line
 is the only thing left behind.
 
-The progress bar is also drawn on standard error. After the first case finishes
-it shows an estimated remaining time (`eta 1m23s`) based on the average rate so
+The progress bar is also drawn on standard error, with an animated spinner at
+its start for as long as the cases are running. After the first case finishes it
+shows an estimated remaining time (`eta 1m23s`) based on the average rate so
 far. When the output is not a terminal or you pass `--no-progress`, the spinner
 and the bar are skipped and only the final report is written.
 

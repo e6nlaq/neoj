@@ -50,4 +50,37 @@ describe("runCommand output limits", () => {
         expect(result.outputLimitExceeded).toBe(true);
         expect(result.stdout).toBe("a".repeat(defaultOutputLimitBytes));
     });
+
+    it("kills descendants that keep the output pipes open when aborted", async () => {
+        if (process.platform !== "win32") {
+            return;
+        }
+
+        const controller = new AbortController();
+        const command = runCommand({
+            argv: ["cmd.exe", "/c", "ping -n 30 127.0.0.1 > nul"],
+            cwd: projectRoot,
+            timeoutMs: 30_000,
+            signal: controller.signal,
+        });
+        setTimeout(() => controller.abort(), 300);
+
+        let deadline: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const result = await Promise.race([
+                command,
+                new Promise<never>((_, reject) => {
+                    deadline = setTimeout(
+                        () => reject(new Error("runCommand did not finish after abort.")),
+                        10_000,
+                    );
+                }),
+            ]);
+
+            expect(result.exitCode).toBe(137);
+            expect(result.signal).toBe("SIGKILL");
+        } finally {
+            clearTimeout(deadline);
+        }
+    });
 });

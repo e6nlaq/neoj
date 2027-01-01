@@ -4,6 +4,11 @@ import { createAnsiStyles, supportsColor } from "@/lib/util/ansi";
 import { createOscProgress, type OscSetting } from "@/lib/util/osc";
 import type { ProgressStream } from "@/lib/util/progress";
 
+/** Frames shared by every spinner, including the progress bar's own animation. */
+export const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
+/** Milliseconds between spinner frame advances. */
+export const SPINNER_TICK_MS = 50;
+
 export interface SpinnerOptions {
     /** Message shown next to the animated frame. */
     text: string;
@@ -51,7 +56,7 @@ export function createSpinner(options: SpinnerOptions): Spinner {
             // picospinner types the stream as a Writable; writing is all neoj needs.
             stream: stream as unknown as OutputStream,
         },
-        { colors: false },
+        { colors: false, frames: SPINNER_FRAMES },
     );
     const osc = createOscProgress({
         setting: options.osc ?? false,

@@ -248,7 +248,9 @@ apply, but `test.error` is ignored), and only the cases whose outputs differ are
 written. The run keeps trying candidate after candidate until it saves
 `generate.count` cases or `generate.stress_timeout` seconds pass after the last
 saved case; a discarded candidate is not written but the next candidate still
-takes a new case number, so the saved case numbers can have gaps. A stress
+takes a new case number, so the saved case numbers can have gaps. In parallel
+runs, candidates still in flight are stopped as soon as the requested count is
+saved and are not counted as tried. A stress
 solution that times out, exceeds `generate.output_limit`, or exits with a
 non-zero status counts as differing: the case is kept with the naive output and
 the summary names the failure (`TLE`, `OLE`, or `RE`). A candidate whose naive

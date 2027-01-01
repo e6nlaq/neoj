@@ -1,5 +1,6 @@
 import { createAnsiStyles } from "@/lib/util/ansi";
 import { createOscProgress, type OscSetting } from "@/lib/util/osc";
+import { SPINNER_FRAMES, SPINNER_TICK_MS } from "@/lib/util/spinner";
 
 /** The subset of a writable stream the progress bar needs. */
 export interface ProgressStream {
@@ -69,9 +70,27 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBar {
     const now = options.now ?? (() => performance.now());
     const startedAtMs = now();
     let done = 0;
+    let detail: string | undefined;
     let drawn = false;
+    let frameIndex = 0;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    // Fixed at each progress update so the spinner's redraws count down to it
+    // instead of recomputing a new finish time on every frame.
+    let estimatedFinishAtMs: number | undefined;
 
-    function render(detail: string | undefined): string {
+    function updateEstimate(): void {
+        // The rate estimate needs at least one finished item, and nothing is
+        // left to estimate once every item is done.
+        if (done > 0 && done < total) {
+            const currentMs = now();
+            const elapsedMs = currentMs - startedAtMs;
+            estimatedFinishAtMs = currentMs + (elapsedMs / done) * (total - done);
+        } else {
+            estimatedFinishAtMs = undefined;
+        }
+    }
+
+    function render(): string {
         const columns = stream.columns === undefined ? 80 : Math.max(20, stream.columns);
         const ratio = total === 0 ? 1 : Math.min(1, done / total);
         const counter = `${done}/${total}`;
@@ -79,42 +98,59 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBar {
         if (detail !== undefined && detail !== "") {
             parts.push(detail);
         }
-        // The rate estimate needs at least one finished item, and nothing is
-        // left to estimate once every item is done.
-        if (done > 0 && done < total) {
-            const elapsedMs = now() - startedAtMs;
-            const remainingMs = (elapsedMs / done) * (total - done);
-            parts.push(`eta ${formatEta(remainingMs)}`);
+        if (estimatedFinishAtMs !== undefined) {
+            parts.push(`eta ${formatEta(estimatedFinishAtMs - now())}`);
         }
         const suffix = parts.length === 0 ? "" : ` ${parts.join(" ")}`;
-        const fixedWidth = label.length + counter.length + suffix.length + 6;
+        // The spinner frame and its trailing space occupy two columns.
+        const fixedWidth = 2 + label.length + counter.length + suffix.length + 6;
         const barWidth = Math.max(minimumBarWidth, Math.min(maximumBarWidth, columns - fixedWidth));
         const filled = Math.round(ratio * barWidth);
 
         const bar = `${styles.green("█".repeat(filled))}${styles.dim("░".repeat(barWidth - filled))}`;
-        return `\r${label}[${bar}] ${counter}${suffix}\u001B[K`;
+        const frame = styles.blue(SPINNER_FRAMES[frameIndex]!);
+        return `\r${frame} ${label}[${bar}] ${counter}${suffix}\u001B[K`;
     }
 
-    function redraw(detail?: string): void {
+    function startTimer(): void {
+        if (timer !== undefined) {
+            return;
+        }
+
+        timer = setInterval(() => {
+            frameIndex = (frameIndex + 1) % SPINNER_FRAMES.length;
+            redraw(false);
+        }, SPINNER_TICK_MS);
+        timer.unref?.();
+    }
+
+    function redraw(reportOsc = true): void {
         if (!enabled) {
             return;
         }
 
-        stream.write(render(detail));
-        const ratio = total === 0 ? 1 : Math.min(1, done / total);
-        osc.percent(ratio * 100);
+        stream.write(render());
+        if (reportOsc) {
+            const ratio = total === 0 ? 1 : Math.min(1, done / total);
+            osc.percent(ratio * 100);
+        }
         drawn = true;
+        startTimer();
     }
 
     return {
         enabled,
-        update(nextDone, detail) {
+        update(nextDone, nextDetail) {
             done = Math.max(0, Math.min(total, nextDone));
-            redraw(detail);
+            detail = nextDetail;
+            updateEstimate();
+            redraw();
         },
-        advance(detail) {
+        advance(nextDetail) {
             done = Math.min(total, done + 1);
-            redraw(detail);
+            detail = nextDetail;
+            updateEstimate();
+            redraw();
         },
         line(text) {
             if (!enabled) {
@@ -126,11 +162,16 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBar {
             redraw();
         },
         finish() {
+            if (timer !== undefined) {
+                clearInterval(timer);
+                timer = undefined;
+            }
             if (enabled && drawn) {
                 stream.write("\r\u001B[K");
             }
             osc.clear();
             drawn = false;
+            estimatedFinishAtMs = undefined;
         },
     };
 }
