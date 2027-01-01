@@ -16,6 +16,40 @@ function createStream(options: { isTTY?: boolean; columns?: number } = {}) {
     };
 }
 
+interface MockInterval {
+    callback: () => void;
+    cleared: boolean;
+    unrefed: boolean;
+    unref(): void;
+}
+
+function withMockIntervals(run: (intervals: MockInterval[]) => void): void {
+    const intervals: MockInterval[] = [];
+    const originalSetInterval = globalThis.setInterval;
+    const originalClearInterval = globalThis.clearInterval;
+    globalThis.setInterval = ((callback: () => void) => {
+        const handle: MockInterval = {
+            callback,
+            cleared: false,
+            unrefed: false,
+            unref() {
+                handle.unrefed = true;
+            },
+        };
+        intervals.push(handle);
+        return handle;
+    }) as unknown as typeof setInterval;
+    globalThis.clearInterval = ((handle: MockInterval) => {
+        handle.cleared = true;
+    }) as unknown as typeof clearInterval;
+    try {
+        run(intervals);
+    } finally {
+        globalThis.setInterval = originalSetInterval;
+        globalThis.clearInterval = originalClearInterval;
+    }
+}
+
 describe("createProgressBar", () => {
     it("stays silent on a non-terminal stream", () => {
         const capture = createStream({ isTTY: false });
@@ -94,6 +128,56 @@ describe("createProgressBar", () => {
         hidden.update(2);
         hidden.finish();
         expect(disabled.text()).toBe("");
+    });
+
+    it("shows an animated spinner before the label and stops it on finish", () => {
+        withMockIntervals((intervals) => {
+            const capture = createStream({ isTTY: true, columns: 80 });
+            const bar = createProgressBar({ total: 2, label: "Testing", stream: capture.stream });
+            bar.update(0, "pass 0 fail 0");
+
+            expect(intervals).toHaveLength(1);
+            expect(intervals[0]!.unrefed).toBe(true);
+            const first = capture.text();
+            expect(first.startsWith("\r\u001B[34m⠋\u001B[0m Testing [")).toBe(true);
+            expect(first).toContain("pass 0 fail 0");
+
+            intervals[0]!.callback();
+            const second = capture.text().slice(first.length);
+            expect(second).toContain("⠙");
+            expect(second).toContain("0/2");
+            expect(second).toContain("pass 0 fail 0");
+
+            bar.update(1, "pass 1 fail 0");
+            intervals[0]!.callback();
+            const third = capture.text().slice(first.length + second.length);
+            expect(third).toContain("⠙");
+            expect(third).toContain("⠹");
+            expect(third).toContain("pass 1 fail 0");
+
+            bar.finish();
+            expect(intervals[0]!.cleared).toBe(true);
+        });
+    });
+
+    it("does not animate the spinner when the bar is hidden", () => {
+        withMockIntervals((intervals) => {
+            const pipe = createStream({ isTTY: false, columns: 80 });
+            const piped = createProgressBar({ total: 2, stream: pipe.stream });
+            piped.update(0);
+            piped.finish();
+
+            const capture = createStream({ isTTY: true, columns: 80 });
+            const disabled = createProgressBar({
+                total: 2,
+                stream: capture.stream,
+                enabled: false,
+            });
+            disabled.update(0);
+            disabled.finish();
+
+            expect(intervals).toEqual([]);
+        });
     });
 
     it("does not emit OSC into a pipe", () => {
