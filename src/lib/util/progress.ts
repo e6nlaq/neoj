@@ -74,6 +74,21 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBar {
     let drawn = false;
     let frameIndex = 0;
     let timer: ReturnType<typeof setInterval> | undefined;
+    // Fixed at each progress update so the spinner's redraws count down to it
+    // instead of recomputing a new finish time on every frame.
+    let estimatedFinishAtMs: number | undefined;
+
+    function updateEstimate(): void {
+        // The rate estimate needs at least one finished item, and nothing is
+        // left to estimate once every item is done.
+        if (done > 0 && done < total) {
+            const currentMs = now();
+            const elapsedMs = currentMs - startedAtMs;
+            estimatedFinishAtMs = currentMs + (elapsedMs / done) * (total - done);
+        } else {
+            estimatedFinishAtMs = undefined;
+        }
+    }
 
     function render(): string {
         const columns = stream.columns === undefined ? 80 : Math.max(20, stream.columns);
@@ -83,12 +98,8 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBar {
         if (detail !== undefined && detail !== "") {
             parts.push(detail);
         }
-        // The rate estimate needs at least one finished item, and nothing is
-        // left to estimate once every item is done.
-        if (done > 0 && done < total) {
-            const elapsedMs = now() - startedAtMs;
-            const remainingMs = (elapsedMs / done) * (total - done);
-            parts.push(`eta ${formatEta(remainingMs)}`);
+        if (estimatedFinishAtMs !== undefined) {
+            parts.push(`eta ${formatEta(estimatedFinishAtMs - now())}`);
         }
         const suffix = parts.length === 0 ? "" : ` ${parts.join(" ")}`;
         // The spinner frame and its trailing space occupy two columns.
@@ -132,11 +143,13 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBar {
         update(nextDone, nextDetail) {
             done = Math.max(0, Math.min(total, nextDone));
             detail = nextDetail;
+            updateEstimate();
             redraw();
         },
         advance(nextDetail) {
             done = Math.min(total, done + 1);
             detail = nextDetail;
+            updateEstimate();
             redraw();
         },
         line(text) {
@@ -158,6 +171,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBar {
             }
             osc.clear();
             drawn = false;
+            estimatedFinishAtMs = undefined;
         },
     };
 }

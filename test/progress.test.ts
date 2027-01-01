@@ -214,6 +214,39 @@ describe("createProgressBar", () => {
             expect(capture.text()).toContain("eta 10s");
         });
 
+        it("counts down to the estimated finish and stops at 0s", () => {
+            withMockIntervals((intervals) => {
+                let now = 0;
+                const capture = createStream({ isTTY: true, columns: 80 });
+                const bar = createProgressBar({
+                    total: 4,
+                    stream: capture.stream,
+                    now: () => now,
+                });
+                const lastFrame = () => capture.text().slice(capture.text().lastIndexOf("\r"));
+
+                now = 10_000;
+                bar.update(2);
+                expect(lastFrame()).toContain("eta 10s");
+
+                now = 15_000;
+                intervals[0]!.callback();
+                expect(lastFrame()).toContain("eta 5s");
+
+                now = 25_000;
+                intervals[0]!.callback();
+                expect(lastFrame()).toContain("eta 0s");
+
+                now = 40_000;
+                intervals[0]!.callback();
+                expect(lastFrame()).toContain("eta 0s");
+
+                bar.update(3);
+                expect(lastFrame()).toContain("eta 13s");
+                bar.finish();
+            });
+        });
+
         it("omits the estimate once every item is done", () => {
             let now = 0;
             const capture = createStream({ isTTY: true, columns: 80 });
