@@ -851,6 +851,49 @@ if (input === "seed 1") {
         expect(readdirSyncNames(join(projectRoot, "test"))).toEqual([]);
     });
 
+    it("stops in-flight stress candidates as soon as count cases are saved", async () => {
+        const projectRoot = await createProject();
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await Bun.write(
+            join(projectRoot, "judge", "gen.ts"),
+            `const seed = process.argv[2];
+if (seed === "2") {
+    await Bun.sleep(10_000);
+}
+console.log("seed " + seed);
+`,
+        );
+        await Bun.write(
+            join(projectRoot, "judge", "naive.ts"),
+            "console.log((await Bun.stdin.text()).trim());\n",
+        );
+        await Bun.write(join(projectRoot, "judge", "stress.ts"), 'console.log("different");\n');
+
+        const started = performance.now();
+        const result = await runGenerate({
+            projectRoot,
+            config: createConfig({
+                gen: "judge/gen.ts",
+                naive: "judge/naive.ts",
+                generate: { count: 2, parallel: true },
+            }),
+            jobs: 2,
+            stress: "judge/stress.ts",
+        });
+        const elapsed = performance.now() - started;
+
+        expect(result.cases.map((testCase) => testCase.baseName)).toEqual(["random-1", "random-3"]);
+        expect(result.attempts).toBe(2);
+        expect(result.stressTimedOut).toBe(false);
+        expect(elapsed).toBeLessThan(5000);
+        expect(readdirSyncNames(join(projectRoot, "test")).sort()).toEqual([
+            "random-1.in",
+            "random-1.out",
+            "random-3.in",
+            "random-3.out",
+        ]);
+    });
+
     it("keeps exactly count cases when every candidate differs", async () => {
         const projectRoot = await createProject();
         await writeTools(projectRoot);

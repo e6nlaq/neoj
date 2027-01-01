@@ -88,6 +88,14 @@ export class GenerateInterruptedError extends Error {
     }
 }
 
+/** Internal: a stress run already saved enough cases and stops its candidates. */
+class GenerateStoppedError extends Error {
+    constructor() {
+        super("Generation is already complete.");
+        this.name = "GenerateStoppedError";
+    }
+}
+
 interface GenerateSettings {
     gen: string;
     naive: string | undefined;
@@ -254,7 +262,10 @@ interface ToolContext {
     comparison: ComparisonOptions;
     timeoutSeconds: number;
     outputLimitBytes: number;
-    signal: AbortSignal | undefined;
+    /** Aborts in-flight tools for an interrupt or a completed stress run. */
+    signal: AbortSignal;
+    /** The caller's interrupt signal, which takes priority over completion. */
+    interruptSignal: AbortSignal | undefined;
     /** Files of cases that are not complete yet; removed when the run aborts. */
     pendingFiles: Set<string>;
 }
@@ -295,11 +306,22 @@ async function writeAtomically(
     context.pendingFiles.add(path);
 }
 
+function throwIfStopped(context: ToolContext): void {
+    if (!isAborted(context.signal)) {
+        return;
+    }
+    if (isAborted(context.interruptSignal)) {
+        throw new GenerateInterruptedError();
+    }
+    throw new GenerateStoppedError();
+}
+
 async function executeTool(
     context: ToolContext,
     argv: readonly string[],
     stdinText?: string,
 ): Promise<CommandResult> {
+    throwIfStopped(context);
     const result = await runCommand({
         argv,
         cwd: context.projectRoot,
@@ -308,9 +330,7 @@ async function executeTool(
         outputLimitBytes: context.outputLimitBytes,
         signal: context.signal,
     });
-    if (isAborted(context.signal)) {
-        throw new GenerateInterruptedError();
-    }
+    throwIfStopped(context);
     return result;
 }
 
@@ -492,7 +512,9 @@ async function buildTool(
  *
  * With `stress`, every candidate is also run through the stress solution and
  * only the cases whose output differs are written, until `count` cases exist or
- * `generate.stress_timeout` seconds pass without a new differing case. A stress
+ * `generate.stress_timeout` seconds pass without a new differing case. Once
+ * `count` cases are saved, candidates still running in parallel are stopped
+ * immediately and discarded. A stress
  * solution that times out, exceeds the output limit, or exits non-zero counts as
  * differing and keeps the naive output; a naive solution failure discards the
  * candidate. The generator's failures still stop the run.
@@ -550,6 +572,15 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
     );
     let builtNaive: BuiltInteractor | undefined;
     let builtStress: BuiltInteractor | undefined;
+    const toolAbort = new AbortController();
+    const abortTools = () => toolAbort.abort();
+    if (options.signal !== undefined) {
+        if (options.signal.aborted) {
+            abortTools();
+        } else {
+            options.signal.addEventListener("abort", abortTools, { once: true });
+        }
+    }
     try {
         if (settings.naive !== undefined) {
             builtNaive = await buildTool(
@@ -621,7 +652,8 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
             },
             timeoutSeconds: options.config.generate.timeout,
             outputLimitBytes: options.config.generate.output_limit * 1024 * 1024,
-            signal: options.signal,
+            signal: toolAbort.signal,
+            interruptSignal: options.signal,
             pendingFiles: new Set(),
         };
 
@@ -695,6 +727,9 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
                 state.saved += 1;
                 state.lastKeptAtMs = now();
                 results.push(await writeGeneratedCase(context, candidate));
+                if (state.saved >= count) {
+                    abortTools();
+                }
             }
             progress.update(state.saved, `tried ${state.attempts}`);
         };
@@ -709,6 +744,9 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
                 try {
                     await runCase(spec);
                 } catch (error) {
+                    if (error instanceof GenerateStoppedError) {
+                        return;
+                    }
                     // Stop scheduling work, but let in-flight cases settle so
                     // their files are tracked before the cleanup runs.
                     firstError = error;
@@ -738,6 +776,7 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
             stressTimedOut: stress ? state.deadlineReached && state.saved < count : undefined,
         };
     } finally {
+        options.signal?.removeEventListener("abort", abortTools);
         await cleanupBuild(builtGen);
         if (builtNaive !== undefined) {
             await cleanupBuild(builtNaive);

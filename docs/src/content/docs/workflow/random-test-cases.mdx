@@ -94,8 +94,10 @@ stress outputs.
 
 Matching candidates are discarded, so the kept case numbers can have gaps; the
 next candidate still takes a new number, which keeps every candidate's seed
-different. The search stops after `generate.count` cases are saved. When no new
-differing case appears for `generate.stress_timeout` seconds, the run stops with
+different. The search stops after `generate.count` cases are saved. In parallel
+runs, candidates still in progress are stopped immediately at that point and
+are not counted in `Tried N candidate(s)`. When no new differing case appears
+for `generate.stress_timeout` seconds, the run stops with
 a warning, keeps the cases saved so far, and still exits with `0`. Raise that
 setting to search longer.
 
