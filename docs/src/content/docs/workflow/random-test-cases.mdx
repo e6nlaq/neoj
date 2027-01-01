@@ -98,6 +98,13 @@ differing case appears for `generate.stress_timeout` seconds, the run stops with
 a warning, keeps the cases saved so far, and still exits with `0`. Raise that
 setting to search longer.
 
+A stress solution that times out, exceeds `generate.output_limit`, or exits with
+a non-zero status also counts as differing: the case is kept with the naive
+solution's output, and the summary lists the case and the failure (`TLE`, `OLE`,
+or `RE`). This makes crashes and timeouts easy to capture as test cases. If the
+naive solution fails on a candidate, that candidate is discarded and the search
+continues.
+
 The comparison is exact, apart from `test.ignore_trailing_space` and
 `test.ignore_trailing_newline`: `test.error` does not apply, so a naive solution
 that is off by a rounding error counts as a differing case.
@@ -111,7 +118,7 @@ atomically. This means:
 <Aside type="caution">
 
 - Ctrl-C kills the running programs and removes the cases that were still being written; cases already finished stay on disk.
-- A tool that exits with a non-zero status, times out after `generate.timeout` seconds, or writes more than `generate.output_limit` stops the whole run with an error that names the case and shows the tool's stderr. Completed cases stay on disk. This also applies to the stress solution in a `--stress` run.
+- A tool that exits with a non-zero status, times out after `generate.timeout` seconds, or writes more than `generate.output_limit` stops the whole run with an error that names the case and shows the tool's stderr. Completed cases stay on disk. In a `--stress` run the naive solution's failures discard only that candidate, and the stress solution's failures keep the case as differing instead of stopping the run.
 
 </Aside>
 
