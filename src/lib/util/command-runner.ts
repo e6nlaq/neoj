@@ -84,13 +84,59 @@ interface WritablePipe {
     end(): unknown;
 }
 
-function killQuietly(process_: Bun.Subprocess<"pipe", "pipe", "pipe">): void {
+interface KillableProcess {
+    readonly pid: number;
+    readonly exitCode: number | null;
+    kill(signal?: number): void;
+}
+
+function killDirectly(process_: KillableProcess): void {
     try {
         process_.kill(9);
     } catch {
         // The process already exited.
     }
 }
+
+/**
+ * Kill a process and its descendants.
+ *
+ * On Windows a command can be a launcher (for example a Python wrapper) that
+ * starts the real program as a child. Killing only the launcher can leave the
+ * child behind holding the output pipes open, so the run never finishes.
+ */
+function killProcessTree(process_: KillableProcess): void {
+    if (process_.exitCode !== null) {
+        return;
+    }
+    if (process.platform !== "win32") {
+        killDirectly(process_);
+        return;
+    }
+
+    let taskkill: Bun.Subprocess<"ignore", "ignore", "ignore">;
+    try {
+        taskkill = Bun.spawn(["taskkill", "/PID", String(process_.pid), "/T", "/F"], {
+            stdin: "ignore",
+            stdout: "ignore",
+            stderr: "ignore",
+        });
+    } catch {
+        killDirectly(process_);
+        return;
+    }
+    void taskkill.exited.then(
+        (exitCode) => {
+            if (exitCode !== 0) {
+                killDirectly(process_);
+            }
+        },
+        () => killDirectly(process_),
+    );
+}
+
+/** Exit status Bun reports when it terminates a process with SIGKILL. */
+const sigkillExitCode = 137;
 
 function endQuietly(pipe: WritablePipe | undefined): void {
     if (pipe === undefined) {
@@ -274,7 +320,7 @@ export async function runInteractiveCommand(
     try {
         interactor = spawn(options.interactor.argv, options.interactor.cwd);
     } catch (error) {
-        killQuietly(solution);
+        killProcessTree(solution);
         throw error;
     }
 
@@ -301,9 +347,17 @@ export async function runInteractiveCommand(
         return code;
     });
 
+    let solutionKilled = false;
+    let interactorKilled = false;
     const killBoth = () => {
-        killQuietly(solution);
-        killQuietly(interactor);
+        if (!solutionKilled && !solutionClosed) {
+            solutionKilled = true;
+            killProcessTree(solution);
+        }
+        if (!interactorKilled && !interactorClosed) {
+            interactorKilled = true;
+            killProcessTree(interactor);
+        }
     };
 
     const onAbort = () => killBoth();
@@ -416,8 +470,12 @@ export async function runInteractiveCommand(
 
     return {
         solution: {
-            exitCode: solutionExitCode,
-            signal: solution.signalCode === null ? null : String(solution.signalCode),
+            exitCode: solutionKilled ? sigkillExitCode : solutionExitCode,
+            signal: solutionKilled
+                ? "SIGKILL"
+                : solution.signalCode === null
+                  ? null
+                  : String(solution.signalCode),
             timedOut: solutionTimedOut,
             outputLimitExceeded: solutionOutputLimitExceeded || solutionStderrResult.overflow,
             maxRssBytes,
@@ -425,8 +483,12 @@ export async function runInteractiveCommand(
             stderr: solutionStderrResult.text,
         },
         interactor: {
-            exitCode: interactorExitCode,
-            signal: interactor.signalCode === null ? null : String(interactor.signalCode),
+            exitCode: interactorKilled ? sigkillExitCode : interactorExitCode,
+            signal: interactorKilled
+                ? "SIGKILL"
+                : interactor.signalCode === null
+                  ? null
+                  : String(interactor.signalCode),
             outputLimitExceeded: interactorOutputLimitExceeded || interactorStderrResult.overflow,
             stderr: interactorStderrResult.text,
         },
@@ -522,12 +584,13 @@ export async function runCommand(options: CommandOptions): Promise<CommandResult
         );
     }
 
+    let killedByUs = false;
     const terminate = () => {
-        try {
-            process_.kill(9);
-        } catch {
-            // The process already exited.
+        if (killedByUs || process_.exitCode !== null) {
+            return;
         }
+        killedByUs = true;
+        killProcessTree(process_);
     };
 
     const onAbort = () => terminate();
@@ -580,8 +643,12 @@ export async function runCommand(options: CommandOptions): Promise<CommandResult
 
     return {
         argv: options.argv,
-        exitCode,
-        signal: process_.signalCode === null ? null : String(process_.signalCode),
+        exitCode: killedByUs ? sigkillExitCode : exitCode,
+        signal: killedByUs
+            ? "SIGKILL"
+            : process_.signalCode === null
+              ? null
+              : String(process_.signalCode),
         stdout: stdoutResult.text,
         stderr: stderrResult.text,
         durationMs,
