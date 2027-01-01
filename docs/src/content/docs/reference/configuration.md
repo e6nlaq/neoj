@@ -184,7 +184,9 @@ Number of test cases `neoj generate` creates per run. `--count` overrides it.
 | number | `10`    | global or project |
 
 Time limit in seconds for each run of the generator and of the naive solution,
-including `neoj handmade --naive`. A tool that exceeds it stops the run.
+including `neoj handmade --naive`. A tool that exceeds it stops the run. In a
+`neoj generate --stress` run, a stress solution timeout keeps the case as
+differing and a naive solution timeout discards only the candidate.
 
 ### `generate.stress_timeout`
 

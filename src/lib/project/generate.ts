@@ -31,6 +31,9 @@ export interface GenerateCaseSpec {
     baseName: string;
 }
 
+/** Why the stress solution failed on a kept stress case. */
+export type StressFailure = "TLE" | "RE" | "OLE";
+
 /** A test case whose files were written in full. */
 export interface GeneratedCase {
     number: number;
@@ -38,6 +41,11 @@ export interface GeneratedCase {
     inputPath: string;
     /** Defined unless the run was input-only. */
     outputPath: string | undefined;
+    /**
+     * Stress mode: set when the stress solution failed and the naive output was
+     * kept instead of being compared.
+     */
+    stressFailure?: StressFailure;
 }
 
 export interface RunGenerateOptions {
@@ -259,6 +267,8 @@ interface GeneratedCandidate {
     output: string | undefined;
     /** The stress solution output; only set in stress mode. */
     stressOutput: string | undefined;
+    /** Stress mode: why the stress solution failed, if it did. */
+    stressFailure: StressFailure | undefined;
 }
 
 async function writeAtomically(
@@ -285,14 +295,11 @@ async function writeAtomically(
     context.pendingFiles.add(path);
 }
 
-/** Run one auxiliary tool and return its standard output. */
-async function runTool(
+async function executeTool(
     context: ToolContext,
     argv: readonly string[],
-    noun: string,
-    baseName: string,
     stdinText?: string,
-): Promise<string> {
+): Promise<CommandResult> {
     const result = await runCommand({
         argv,
         cwd: context.projectRoot,
@@ -304,6 +311,18 @@ async function runTool(
     if (isAborted(context.signal)) {
         throw new GenerateInterruptedError();
     }
+    return result;
+}
+
+/** Run one auxiliary tool and return its standard output. */
+async function runTool(
+    context: ToolContext,
+    argv: readonly string[],
+    noun: string,
+    baseName: string,
+    stdinText?: string,
+): Promise<string> {
+    const result = await executeTool(context, argv, stdinText);
     if (result.timedOut || result.outputLimitExceeded || result.exitCode !== 0) {
         throw formatToolFailure(
             noun,
@@ -317,10 +336,41 @@ async function runTool(
     return result.stdout;
 }
 
+function classifyToolFailure(result: CommandResult): StressFailure | undefined {
+    if (result.timedOut) {
+        return "TLE";
+    }
+    if (result.outputLimitExceeded) {
+        return "OLE";
+    }
+    if (result.exitCode !== 0) {
+        return "RE";
+    }
+    return undefined;
+}
+
+/**
+ * Run a stress-mode tool whose failure is tolerated: the stress solution's
+ * failures keep the case as differing, and the naive solution's failures
+ * discard the candidate.
+ */
+async function runToolAllowingFailure(
+    context: ToolContext,
+    argv: readonly string[],
+    stdinText?: string,
+): Promise<{ ok: true; stdout: string } | { ok: false; failure: StressFailure }> {
+    const result = await executeTool(context, argv, stdinText);
+    const failure = classifyToolFailure(result);
+    if (failure !== undefined) {
+        return { ok: false, failure };
+    }
+    return { ok: true, stdout: result.stdout };
+}
+
 async function generateCandidate(
     context: ToolContext,
     spec: GenerateCaseSpec,
-): Promise<GeneratedCandidate> {
+): Promise<GeneratedCandidate | undefined> {
     const input = await runTool(
         context,
         [...context.genArgv, String(spec.number)],
@@ -328,23 +378,46 @@ async function generateCandidate(
         spec.baseName,
     );
 
+    const stressMode = context.stressArgv !== undefined;
     let output: string | undefined;
     if (context.naiveArgv !== undefined) {
-        output = await runTool(context, context.naiveArgv, "Naive solution", spec.baseName, input);
+        if (!stressMode) {
+            output = await runTool(
+                context,
+                context.naiveArgv,
+                "Naive solution",
+                spec.baseName,
+                input,
+            );
+        } else {
+            const naive = await runToolAllowingFailure(context, context.naiveArgv, input);
+            if (!naive.ok) {
+                // Without a reference output the candidate cannot be kept.
+                return undefined;
+            }
+            output = naive.stdout;
+        }
     }
 
     let stressOutput: string | undefined;
+    let stressFailure: StressFailure | undefined;
     if (context.stressArgv !== undefined) {
-        stressOutput = await runTool(
-            context,
-            context.stressArgv,
-            "Stress solution",
-            spec.baseName,
-            input,
-        );
+        const stress = await runToolAllowingFailure(context, context.stressArgv, input);
+        if (stress.ok) {
+            stressOutput = stress.stdout;
+        } else {
+            stressFailure = stress.failure;
+        }
     }
 
-    return { number: spec.number, baseName: spec.baseName, input, output, stressOutput };
+    return {
+        number: spec.number,
+        baseName: spec.baseName,
+        input,
+        output,
+        stressOutput,
+        stressFailure,
+    };
 }
 
 async function writeGeneratedCase(
@@ -366,7 +439,15 @@ async function writeGeneratedCase(
         context.pendingFiles.delete(outputPath);
     }
 
-    return { number: candidate.number, baseName: candidate.baseName, inputPath, outputPath };
+    return {
+        number: candidate.number,
+        baseName: candidate.baseName,
+        inputPath,
+        outputPath,
+        ...(candidate.stressFailure === undefined
+            ? {}
+            : { stressFailure: candidate.stressFailure }),
+    };
 }
 
 async function buildTool(
@@ -411,7 +492,10 @@ async function buildTool(
  *
  * With `stress`, every candidate is also run through the stress solution and
  * only the cases whose output differs are written, until `count` cases exist or
- * `generate.stress_timeout` seconds pass without a new differing case.
+ * `generate.stress_timeout` seconds pass without a new differing case. A stress
+ * solution that times out, exceeds the output limit, or exits non-zero counts as
+ * differing and keeps the naive output; a naive solution failure discards the
+ * candidate. The generator's failures still stop the run.
  *
  * Throws for configuration, compile, and tool problems; an aborted run throws
  * `GenerateInterruptedError` after removing the files of incomplete cases.
@@ -586,17 +670,27 @@ export async function runGenerate(options: RunGenerateOptions): Promise<RunGener
         const runCase = async (spec: GenerateCaseSpec): Promise<void> => {
             const candidate = await generateCandidate(context, spec);
             if (!stress) {
+                if (candidate === undefined) {
+                    return;
+                }
                 results.push(await writeGeneratedCase(context, candidate));
                 progress.advance();
                 return;
             }
 
             state.attempts += 1;
-            const matched = compareOutput(
-                candidate.output ?? "",
-                candidate.stressOutput ?? "",
-                context.comparison,
-            ).matched;
+            if (candidate === undefined) {
+                // The naive solution failed, so the candidate was discarded.
+                progress.update(state.saved, `tried ${state.attempts}`);
+                return;
+            }
+            const matched =
+                candidate.stressFailure === undefined &&
+                compareOutput(
+                    candidate.output ?? "",
+                    candidate.stressOutput ?? "",
+                    context.comparison,
+                ).matched;
             if (!matched && state.saved < count) {
                 state.saved += 1;
                 state.lastKeptAtMs = now();

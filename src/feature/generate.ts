@@ -8,6 +8,7 @@ import {
     runGenerate,
     type GeneratedCase,
     type RunGenerateResult,
+    type StressFailure,
 } from "@/lib/project/generate";
 import { requireInitializedProject } from "@/lib/project/project";
 
@@ -19,23 +20,47 @@ export interface FormatGeneratedCasesOptions {
     attempts?: number;
 }
 
+/** Which kept cases the stress solution failed on, and how. */
+function formatStressFailures(
+    cases: readonly Pick<GeneratedCase, "baseName" | "stressFailure">[],
+    listLimit: number,
+): string {
+    const failed = cases.filter(
+        (
+            testCase,
+        ): testCase is Pick<GeneratedCase, "baseName"> & { stressFailure: StressFailure } =>
+            testCase.stressFailure !== undefined,
+    );
+    if (failed.length === 0) {
+        return "";
+    }
+    if (failed.length > listLimit) {
+        return ` Kept ${failed.length} case(s) where the stress solution failed.`;
+    }
+    const details = failed
+        .map((testCase) => `${testCase.baseName} (${testCase.stressFailure})`)
+        .join(", ");
+    return ` Kept ${failed.length} case(s) where the stress solution failed: ${details}.`;
+}
+
 /** The success message for a finished run. */
 export function formatGeneratedCases(
-    cases: readonly Pick<GeneratedCase, "baseName">[],
+    cases: readonly Pick<GeneratedCase, "baseName" | "stressFailure">[],
     options: FormatGeneratedCasesOptions,
 ): string {
     const listLimit = options.listLimit ?? 10;
     const noun = options.inputOnly ? "input file(s)" : "test case(s)";
     const tried = options.attempts === undefined ? "" : ` Tried ${options.attempts} candidate(s).`;
+    const failures = formatStressFailures(cases, listLimit);
     if (cases.length === 0) {
-        return `Created no ${noun}.${tried}`;
+        return `Created no ${noun}.${tried}${failures}`;
     }
     if (cases.length <= listLimit) {
         const names = cases.map((testCase) => testCase.baseName).join(", ");
-        return `Created ${cases.length} ${noun}: ${names}.${tried}`;
+        return `Created ${cases.length} ${noun}: ${names}.${tried}${failures}`;
     }
 
-    return `Created ${cases.length} ${noun}.${tried}`;
+    return `Created ${cases.length} ${noun}.${tried}${failures}`;
 }
 
 export interface FormatStressStoppedOptions {
@@ -57,8 +82,9 @@ export function formatStressStopped(
               ? `kept ${count} test case(s): ${result.cases.map((testCase) => testCase.baseName).join(", ")}`
               : `kept ${count} test case(s)`;
     const tried = result.attempts ?? 0;
+    const failures = formatStressFailures(result.cases, listLimit);
 
-    return `Stopped after ${options.timeoutSeconds} s without a new differing case: ${kept}. Tried ${tried} candidate(s). Raise generate.stress_timeout to search longer.`;
+    return `Stopped after ${options.timeoutSeconds} s without a new differing case: ${kept}. Tried ${tried} candidate(s).${failures} Raise generate.stress_timeout to search longer.`;
 }
 
 export function createGenerateCommand(): Command {

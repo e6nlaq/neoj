@@ -706,20 +706,105 @@ if (input === "seed 2" || input === "seed 4") {
         );
     });
 
-    it("stops when the stress solution fails and keeps completed cases", async () => {
+    it("keeps cases where the stress solution fails and continues searching", async () => {
         const projectRoot = await createProject();
         await writeTools(projectRoot);
         const directory = join(projectRoot, "test");
         await Bun.write(
             join(projectRoot, "judge", "stress.ts"),
             `const input = (await Bun.stdin.text()).trim();
-if (input === "seed 2") {
+if (input === "seed 1") {
+    console.log("answer " + input);
+} else if (input === "seed 2") {
     console.error("boom");
     process.exit(1);
+} else {
+    console.log("wrong");
 }
-console.log(input === "seed 1" ? "wrong" : "answer " + input);
 `,
         );
+
+        const result = await runGenerate({
+            projectRoot,
+            config: createConfig({
+                gen: "judge/gen.ts",
+                naive: "judge/naive.ts",
+                generate: { count: 2, parallel: false },
+            }),
+            stress: "judge/stress.ts",
+        });
+
+        expect(result.cases.map((testCase) => testCase.baseName)).toEqual(["random-2", "random-3"]);
+        expect(result.cases[0]?.stressFailure).toBe("RE");
+        expect(result.cases[1]?.stressFailure).toBeUndefined();
+        expect(result.attempts).toBe(3);
+        expect(result.stressTimedOut).toBe(false);
+        expect(await readFile(join(directory, "random-2.in"), "utf8")).toBe("seed 2\n");
+        expect(await readFile(join(directory, "random-2.out"), "utf8")).toBe("answer seed 2\n");
+        expect(readdirSyncNames(directory).sort()).toEqual([
+            "random-2.in",
+            "random-2.out",
+            "random-3.in",
+            "random-3.out",
+        ]);
+    });
+
+    it("keeps a case where the stress solution times out", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot);
+        const directory = join(projectRoot, "test");
+        await Bun.write(
+            join(projectRoot, "judge", "stress.ts"),
+            'const input = await Bun.stdin.text();\nif (input.trim() === "seed 1") {\n    setInterval(() => {}, 1000);\n}\nconsole.log("wrong");\n',
+        );
+
+        const result = await runGenerate({
+            projectRoot,
+            config: createConfig({
+                gen: "judge/gen.ts",
+                naive: "judge/naive.ts",
+                generate: { count: 1, parallel: false, timeout: 0.2 },
+            }),
+            stress: "judge/stress.ts",
+        });
+
+        expect(result.cases.map((testCase) => testCase.baseName)).toEqual(["random-1"]);
+        expect(result.cases[0]?.stressFailure).toBe("TLE");
+        expect(await readFile(join(directory, "random-1.out"), "utf8")).toBe("answer seed 1\n");
+    });
+
+    it("discards candidates whose naive solution fails in stress mode", async () => {
+        const projectRoot = await createProject();
+        await mkdir(join(projectRoot, "judge"), { recursive: true });
+        await Bun.write(join(projectRoot, "judge", "gen.ts"), "console.log(process.argv[2]);\n");
+        await Bun.write(
+            join(projectRoot, "judge", "naive.ts"),
+            'const input = await Bun.stdin.text();\nif (input.trim() === "1") {\n    process.exit(1);\n}\nconsole.log("answer " + input.trim());\n',
+        );
+        await Bun.write(join(projectRoot, "judge", "stress.ts"), 'console.log("different");\n');
+
+        const result = await runGenerate({
+            projectRoot,
+            config: createConfig({
+                gen: "judge/gen.ts",
+                naive: "judge/naive.ts",
+                generate: { count: 1, parallel: false },
+            }),
+            stress: "judge/stress.ts",
+        });
+
+        expect(result.cases.map((testCase) => testCase.baseName)).toEqual(["random-2"]);
+        expect(result.attempts).toBe(2);
+        expect(readdirSyncNames(join(projectRoot, "test")).sort()).toEqual([
+            "random-2.in",
+            "random-2.out",
+        ]);
+    });
+
+    it("still stops when the generator fails in stress mode", async () => {
+        const projectRoot = await createProject();
+        await writeTools(projectRoot, { genExit: 1 });
+        await Bun.write(join(projectRoot, "judge", "stress.ts"), 'console.log("different");\n');
 
         await expect(
             runGenerate({
@@ -727,13 +812,11 @@ console.log(input === "seed 1" ? "wrong" : "answer " + input);
                 config: createConfig({
                     gen: "judge/gen.ts",
                     naive: "judge/naive.ts",
-                    generate: { count: 5, parallel: false },
+                    generate: { count: 1, parallel: false },
                 }),
                 stress: "judge/stress.ts",
             }),
-        ).rejects.toThrow('Stress solution failed on "random-2" (exit code 1).\n\nboom');
-
-        expect(readdirSyncNames(directory).sort()).toEqual(["random-1.in", "random-1.out"]);
+        ).rejects.toThrow('Generator failed on "random-1" (exit code 1).');
     });
 
     it("stops when no differing case appears within stress_timeout", async () => {
@@ -836,6 +919,30 @@ describe("generate report", () => {
             ),
         ).toBe(
             "Stopped after 10 s without a new differing case: kept 1 test case(s): random-2. Tried 5 candidate(s). Raise generate.stress_timeout to search longer.",
+        );
+    });
+
+    it("reports the cases kept because the stress solution failed", () => {
+        const failed = [
+            ...cases,
+            {
+                number: 3,
+                baseName: "random-3",
+                inputPath: "test/random-3.in",
+                outputPath: "test/random-3.out",
+                stressFailure: "TLE" as const,
+            },
+        ];
+        expect(formatGeneratedCases(failed, { inputOnly: false, attempts: 6 })).toBe(
+            "Created 2 test case(s): random-2, random-3. Tried 6 candidate(s). Kept 1 case(s) where the stress solution failed: random-3 (TLE).",
+        );
+        expect(
+            formatStressStopped(
+                { directory: "test", cases: failed, attempts: 6, stressTimedOut: true },
+                { timeoutSeconds: 10, listLimit: 0 },
+            ),
+        ).toBe(
+            "Stopped after 10 s without a new differing case: kept 2 test case(s). Tried 6 candidate(s). Kept 1 case(s) where the stress solution failed. Raise generate.stress_timeout to search longer.",
         );
     });
 
