@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://npmx.dev/package/@neoj/cli"><img src="https://img.shields.io/npm/v/@neoj/cli?style=flat-square&amp;labelColor=000000&amp;color=ffffff" alt="npm version"></a>
-  <a href="https://e6nlaq.github.io/neoj/start/install/"><img src="https://img.shields.io/badge/platforms-linux%20%7C%20macOS%20%7C%20Windows-ffffff?style=flat-square&amp;labelColor=000000" alt="Supported platforms"></a>
+  <a href="https://e6nlaq.github.io/neoj/start/install/"><img src="https://img.shields.io/badge/platforms-Linux%20%7C%20macOS%20%7C%20Windows-ffffff?style=flat-square&amp;labelColor=000000" alt="Supported platforms"></a>
   <a href="https://github.com/e6nlaq/neoj/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-ffffff?style=flat-square&amp;labelColor=000000" alt="MIT license"></a>
 </p>
 
