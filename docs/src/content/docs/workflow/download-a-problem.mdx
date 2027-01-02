@@ -101,6 +101,28 @@ Contests that have not started, are private, or expose no problems report an
 error. Codeforces gym and group contests, AOJ, and ShareOJ standalone problems
 are not supported.
 
+## Move to the next or previous problem
+
+```console
+neoj next
+neoj n 2                    # two problems ahead
+neoj prev                   # one problem before
+neoj prev --refresh
+```
+
+`neoj next` (`neoj n`) and `neoj prev` (`neoj p`) download the problem after or
+before the current one in the same contest, following the contest's problem
+order. They resolve the contest like `neoj contest` (the recorded contest URL,
+or the current problem's contest), reuse the cached problem list, and accept
+`--refresh` to fetch it again. Pass an optional `count` to move several
+problems at once.
+
+Moving before the first problem or past the last problem reports an error
+without downloading anything, and so does a workspace whose current problem is
+not in the contest list (such as a blank workspace or a problem without a
+contest). The target problem is downloaded with the same steps as
+`neoj contest`, and the contest URL stays recorded.
+
 ## Start without a problem
 
 ```console
@@ -158,7 +180,7 @@ warning when it reapplies the template to an unchanged problem. The stash is not
 
 </Aside>
 
-The summary reports how many samples were written. Set
+The summary reports the problem name and how many samples were written. Set
 `download.show_sample = true` to print each sample's full input and output:
 
 ```text

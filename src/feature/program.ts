@@ -10,6 +10,7 @@ import { createInitCommand } from "@/feature/init";
 import { createLanguagesCommand } from "@/feature/languages";
 import { createLoginCommand } from "@/feature/login";
 import { createLogoutCommand } from "@/feature/logout";
+import { createNextCommand, createPrevCommand } from "@/feature/neighbor";
 import { createOpenCommand } from "@/feature/open";
 import { createPruneCommand } from "@/feature/prune";
 import { createPwdCommand } from "@/feature/pwd";
@@ -36,6 +37,8 @@ export function createProgram(): Command {
     program.addCommand(createInitCommand());
     program.addCommand(createDownloadCommand());
     program.addCommand(createContestCommand());
+    program.addCommand(createNextCommand());
+    program.addCommand(createPrevCommand());
     program.addCommand(createOpenCommand());
     program.addCommand(createPwdCommand());
     program.addCommand(createHandmadeCommand());

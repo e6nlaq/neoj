@@ -10,6 +10,8 @@ description: "Every command, alias, option, and argument in the neoj CLI."
 | `neoj init [--force]`                                      | Copy the bundled templates into the current project.                                                                                            |
 | `neoj download <url\|blank[/id]>` (alias: `neoj d`)        | Download a problem's sample tests, or create an empty workspace with `blank` or `blank/<id>`.                                                   |
 | `neoj contest [url]` (alias: `neoj c`)                     | Choose a problem from a contest's problem list and download it.                                                                                 |
+| `neoj next [count]` (alias: `neoj n`)                      | Download the next problem in the current contest.                                                                                               |
+| `neoj prev [count]` (alias: `neoj p`)                      | Download the previous problem in the current contest.                                                                                           |
 | `neoj open [options]` (alias: `neoj o`)                    | Open the current problem in the browser.                                                                                                        |
 | `neoj pwd [--offline]`                                     | Print the current problem and its contest with their URLs.                                                                                      |
 | `neoj handmade` (alias: `neoj h`)                          | Create a handmade test case from interactive input.                                                                                             |
@@ -87,6 +89,30 @@ reports its start time instead.
 Contests that are unavailable, have not started, or expose no problems report
 an actionable error instead of an empty list. Codeforces gym and group
 contests are not supported.
+
+### `next` / `prev`
+
+| Argument  | Description                                                                                |
+| --------- | ------------------------------------------------------------------------------------------ |
+| `[count]` | How many problems to move in the contest order (default: `1`). Must be a positive integer. |
+
+| Option      | Description                                                      |
+| ----------- | ---------------------------------------------------------------- |
+| `--refresh` | Fetch the contest problem list again and update the cached copy. |
+
+`neoj next` (alias `neoj n`) downloads the problem after the current one in the
+same contest, and `neoj prev` (alias `neoj p`) downloads the problem before it,
+following the contest's problem order. The contest is resolved like
+`neoj contest`: the recorded contest URL is used, or the contest is derived
+from the current problem URL. The current problem must appear in the contest's
+problem list; blank workspaces and problems without a contest report an error.
+
+Pass `count` to move several problems at once (for example `neoj next 2`).
+Moving before the first problem or past the last problem reports an error
+without downloading anything. The contest problem list is cached the same way
+as `neoj contest`; pass `--refresh` to fetch the latest list. The target
+problem is downloaded exactly like `neoj contest`, including automatic stashing
+and template handling, and the contest URL and name stay recorded.
 
 ### `open`
 

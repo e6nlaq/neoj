@@ -66,9 +66,9 @@ This documentation uses the word **platform**, while some CLI flags and outputs 
 
 ## Contest list caching
 
-Problem lists fetched by `neoj contest` are cached for 24 hours, so reopening the same contest does not make repeated network requests.
+Problem lists fetched by `neoj contest`, `neoj next`, and `neoj prev` are cached for 24 hours, so reopening the same contest or moving between its problems does not make repeated network requests.
 
-- Use `neoj contest --refresh` to fetch the latest list and update the cache.
+- Use `neoj contest --refresh`, `neoj next --refresh`, or `neoj prev --refresh` to fetch the latest list and update the cache.
 - Empty lists (such as contests that have not started yet) are never cached, so newly started contests appear on the next run.
 - If refreshing fails due to a network error, `neoj` warns you and falls back to the cached list.
 
