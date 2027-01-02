@@ -10,6 +10,7 @@ import {
     downloadProblem,
     formatDownloadSummary,
     formatNoSamplesSummary,
+    formatProblemLimits,
     formatSamples,
     getProblemWithLoginHint,
 } from "@/feature/download";
@@ -138,6 +139,24 @@ describe("download summaries", () => {
     it("includes the problem name when there are no samples", () => {
         expect(formatNoSamplesSummary("No.480 合計", "test")).toBe(
             'No samples found for "No.480 合計". Recreated "test" as an empty directory.',
+        );
+    });
+
+    it("includes the time and memory limits when known", () => {
+        expect(formatDownloadSummary("A - Example", 3, "test", "TL 2s / ML 1024 MiB")).toBe(
+            'Downloaded "A - Example" (3 sample(s), TL 2s / ML 1024 MiB) to "test".',
+        );
+        expect(formatNoSamplesSummary("No.480 合計", "test", "TL 5s / ML 512 MiB")).toBe(
+            'No samples found for "No.480 合計" (TL 5s / ML 512 MiB). Recreated "test" as an empty directory.',
+        );
+    });
+
+    it("formats only the limits that are available", () => {
+        expect(formatProblemLimits({})).toBeUndefined();
+        expect(formatProblemLimits({ timeLimitSeconds: 2 })).toBe("TL 2s");
+        expect(formatProblemLimits({ memoryLimitMiB: 1024 })).toBe("ML 1024 MiB");
+        expect(formatProblemLimits({ timeLimitSeconds: 1.5, memoryLimitMiB: 512 })).toBe(
+            "TL 1.5s / ML 512 MiB",
         );
     });
 });
@@ -511,6 +530,12 @@ describe("downloadProblem", () => {
             value: async (input: string | URL | Request, init?: RequestInit) => {
                 const url = String(input);
                 authorizations.push(new Headers(init?.headers).get("Authorization"));
+                if (url === "https://yukicoder.me/problems/no/480") {
+                    return new Response(
+                        '<div class="problem-header-main">実行時間制限 : 1ケース 5.000秒 / メモリ制限 : 1024 MB</div>',
+                        { status: 200, headers: { "Content-Type": "text/html" } },
+                    );
+                }
                 if (url.endsWith("/samples")) {
                     return new Response(
                         JSON.stringify({
@@ -544,7 +569,7 @@ describe("downloadProblem", () => {
             });
             setAuthStoreForTesting(undefined);
         }
-        expect(authorizations).toEqual(["Bearer ysb_secret", "Bearer ysb_secret"]);
+        expect(authorizations).toEqual(["Bearer ysb_secret", "Bearer ysb_secret", null]);
 
         await expect(
             readdir(join(projectRoot, "test")).then((entries) => entries.sort()),
@@ -558,6 +583,8 @@ describe("downloadProblem", () => {
         await expect(Bun.file(join(projectRoot, ".neoj", "problem.json")).json()).resolves.toEqual({
             url: "https://yukicoder.me/problems/no/480",
             title: "No.480 合計",
+            timeLimitSeconds: 5,
+            memoryLimitMiB: 1024,
         });
     });
 

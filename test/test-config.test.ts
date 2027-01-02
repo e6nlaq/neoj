@@ -13,8 +13,8 @@ describe("test configuration", () => {
         const config = parse({});
 
         expect(config.test).toEqual({
-            timeout: 10,
-            memory: 1024,
+            timeout: 0,
+            memory: 0,
             output_limit: 64,
             parallel: true,
             cache: false,
@@ -186,9 +186,26 @@ describe("test configuration", () => {
         ).toBe(false);
     });
 
-    it("rejects empty runs, zero limits, and unknown keys", () => {
-        expect(v.safeParse(configSchema, { test: { timeout: 0 } }).success).toBe(false);
-        expect(v.safeParse(configSchema, { test: { memory: 0 } }).success).toBe(false);
+    it("treats zero test limits as auto and rejects invalid limits", () => {
+        expect(v.safeParse(configSchema, { test: { timeout: 0 } }).success).toBe(true);
+        expect(v.safeParse(configSchema, { test: { memory: 0 } }).success).toBe(true);
+        expect(v.safeParse(configSchema, { test: { timeout: -1 } }).success).toBe(false);
+        expect(v.safeParse(configSchema, { test: { timeout: 0.0005 } }).success).toBe(false);
+        expect(v.safeParse(configSchema, { test: { memory: -1 } }).success).toBe(false);
+        expect(v.safeParse(configSchema, { test: { memory: 1.5 } }).success).toBe(false);
+        expect(
+            v.safeParse(configSchema, {
+                languages: { cpp: { source: "*.cpp", run: ["x"], timeout: 0 } },
+            }).success,
+        ).toBe(false);
+        expect(
+            v.safeParse(configSchema, {
+                languages: { cpp: { source: "*.cpp", run: ["x"], memory: 0 } },
+            }).success,
+        ).toBe(false);
+    });
+
+    it("rejects empty runs, and unknown keys", () => {
         expect(v.safeParse(configSchema, { test: { parallel: "yes" } }).success).toBe(false);
         expect(v.safeParse(configSchema, { test: { unknown: true } }).success).toBe(false);
         expect(

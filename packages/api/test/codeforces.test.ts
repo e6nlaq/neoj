@@ -38,6 +38,8 @@ function createProblemHtml(options: {
     inputPre?: string;
     outputPre?: string;
     samplePairs?: number;
+    timeLimit?: string;
+    memoryLimit?: string;
 }): string {
     const pairs = options.samplePairs ?? 1;
     const blocks: string[] = [];
@@ -46,6 +48,14 @@ function createProblemHtml(options: {
         <div class="input"><div class="title">Input</div><pre>${options.inputPre ?? "2\n1 2\n"}</pre></div>
         <div class="output"><div class="title">Output</div><pre>${options.outputPre ?? "3\n"}</pre></div>`);
     }
+    const timeLimit =
+        options.timeLimit === undefined
+            ? ""
+            : `<div class="time-limit"><div class="property-title">time limit per test</div>${options.timeLimit}</div>`;
+    const memoryLimit =
+        options.memoryLimit === undefined
+            ? ""
+            : `<div class="memory-limit"><div class="property-title">memory limit per test</div>${options.memoryLimit}</div>`;
 
     return `
         <html>
@@ -54,6 +64,7 @@ function createProblemHtml(options: {
                 <div class="problem-statement">
                     <div class="header">
                         <div class="title">${options.title ?? "B. Laura and Operations"}</div>
+                        ${timeLimit}${memoryLimit}
                     </div>
                     <div class="input-specification"><p>input</p></div>
                     <div class="sample-tests"><div class="section-title">Example</div><div class="sample-test">${blocks.join("\n")}</div></div>
@@ -186,6 +197,40 @@ describe("parseCodeforcesProblem", () => {
         );
 
         expect(problem.samples[0]?.output).toBe("1\n2\n3");
+    });
+
+    it("parses time and memory limits", () => {
+        const problem = parseCodeforcesProblem(
+            createProblemHtml({
+                timeLimit: "2 seconds",
+                memoryLimit: "256 megabytes",
+            }),
+            "https://codeforces.com/contest/1900/problem/B",
+        );
+
+        expect(problem.timeLimitSeconds).toBe(2);
+        expect(problem.memoryLimitMiB).toBe(256);
+
+        const milliseconds = parseCodeforcesProblem(
+            createProblemHtml({
+                timeLimit: "500 milliseconds",
+                memoryLimit: "512 MB",
+            }),
+            "https://codeforces.com/contest/1900/problem/B",
+        );
+
+        expect(milliseconds.timeLimitSeconds).toBe(0.5);
+        expect(milliseconds.memoryLimitMiB).toBe(512);
+    });
+
+    it("omits limits when the page has no limit blocks", () => {
+        const problem = parseCodeforcesProblem(
+            createProblemHtml({}),
+            "https://codeforces.com/contest/1900/problem/B",
+        );
+
+        expect(problem.timeLimitSeconds).toBeUndefined();
+        expect(problem.memoryLimitMiB).toBeUndefined();
     });
 
     it("throws when a sample pre or the title is missing", () => {

@@ -433,10 +433,25 @@ function parseMofeTaskDetail(body: unknown, route: MofeProblemRoute): MofeProble
         });
     }
 
+    const timeLimitMs =
+        typeof body.execution_time_limit === "number" &&
+        Number.isFinite(body.execution_time_limit) &&
+        body.execution_time_limit > 0
+            ? body.execution_time_limit
+            : undefined;
+    const memoryLimitMiB =
+        typeof body.execution_memory_limit === "number" &&
+        Number.isFinite(body.execution_memory_limit) &&
+        body.execution_memory_limit > 0
+            ? body.execution_memory_limit
+            : undefined;
+
     return {
         url: buildMofeProblemUrl(route.contestSlug, route.taskSlug).href,
         title,
         samples,
+        ...(timeLimitMs === undefined ? {} : { timeLimitSeconds: timeLimitMs / 1000 }),
+        ...(memoryLimitMiB === undefined ? {} : { memoryLimitMiB }),
         key: {
             platform: "mofe",
             slug: deriveMofeProblemSlug(route.contestSlug, route.taskSlug),

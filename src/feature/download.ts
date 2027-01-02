@@ -1,6 +1,6 @@
 import { Command } from "@commander-js/extra-typings";
 import { deriveProblemKey } from "@neoj/api";
-import type { ProblemKey, ProblemSample } from "@neoj/api/problem";
+import type { Problem, ProblemKey, ProblemSample } from "@neoj/api/problem";
 import { consola } from "consola";
 
 import { findProblemSource } from "@/feature/problem-sources";
@@ -160,14 +160,35 @@ export interface DownloadProblemOptions {
     projectRoot?: string;
 }
 
+/** Format the problem's time and memory limits for display, or undefined when neither is known. */
+export function formatProblemLimits(
+    problem: Pick<Problem, "timeLimitSeconds" | "memoryLimitMiB">,
+): string | undefined {
+    const parts: string[] = [];
+    if (problem.timeLimitSeconds !== undefined) {
+        parts.push(`TL ${String(problem.timeLimitSeconds)}s`);
+    }
+    if (problem.memoryLimitMiB !== undefined) {
+        parts.push(`ML ${String(problem.memoryLimitMiB)} MiB`);
+    }
+    return parts.length === 0 ? undefined : parts.join(" / ");
+}
+
 /** Format the completion message shown after a download, including the problem name. */
-export function formatDownloadSummary(title: string, count: number, directory: string): string {
-    return `Downloaded "${normalizeProblemTitle(title)}" (${count} sample(s)) to "${directory}".`;
+export function formatDownloadSummary(
+    title: string,
+    count: number,
+    directory: string,
+    limits?: string,
+): string {
+    const details = [`${count} sample(s)`, ...(limits === undefined ? [] : [limits])].join(", ");
+    return `Downloaded "${normalizeProblemTitle(title)}" (${details}) to "${directory}".`;
 }
 
 /** Format the message shown when a problem has no samples. */
-export function formatNoSamplesSummary(title: string, directory: string): string {
-    return `No samples found for "${normalizeProblemTitle(title)}". Recreated "${directory}" as an empty directory.`;
+export function formatNoSamplesSummary(title: string, directory: string, limits?: string): string {
+    const limitsSuffix = limits === undefined ? "" : ` (${limits})`;
+    return `No samples found for "${normalizeProblemTitle(title)}"${limitsSuffix}. Recreated "${directory}" as an empty directory.`;
 }
 
 /** The problem written by `downloadProblem`, for callers that display it. */
@@ -325,8 +346,9 @@ export async function downloadProblem(
         count: result.count,
         directory: result.directory,
     };
+    const limits = formatProblemLimits(result.problem);
     if (result.count === 0) {
-        consola.info(formatNoSamplesSummary(result.problem.title, result.directory));
+        consola.info(formatNoSamplesSummary(result.problem.title, result.directory, limits));
         return summary;
     }
 
@@ -340,7 +362,9 @@ export async function downloadProblem(
         consola.log(`\n${blocks.join("\n\n")}\n`);
     }
 
-    consola.success(formatDownloadSummary(result.problem.title, result.count, result.directory));
+    consola.success(
+        formatDownloadSummary(result.problem.title, result.count, result.directory, limits),
+    );
     return summary;
 }
 

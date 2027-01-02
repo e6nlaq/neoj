@@ -64,6 +64,8 @@ interface Problem {
     url: string;
     title: string;
     samples: ProblemSample[];
+    timeLimitSeconds?: number;
+    memoryLimitMiB?: number;
     key?: ProblemKey;
     startTime?: Temporal.Instant;
     endTime?: Temporal.Instant;
@@ -77,6 +79,7 @@ interface ProblemClient {
 `Problem` は全クライアント共通の結果型です。どのクライアントも渡された `url` をそのまま保持するため、呼び出し側はユーザーがダウンロードした正確な URL を記録できます。
 
 - `samples` は問題文の記載順です。改行コードは `\n` に正規化され、プラットフォームが付与する末尾改行は取り除かれます。
+- `timeLimitSeconds` と `memoryLimitMiB` は、プラットフォームが制限値を返した場合に設定されます（単位はそれぞれ秒と MiB）。AOJ と yukicoder はサンプルとは別に制限値を取得し、取得に失敗したり不正な値だったりしてもダウンロードは失敗させず、これらを省略します。
 - `key` はクライアント側で安定したキーが確定できる場合（すべての MOFE・ShareOJ 問題を含む）に設定されます。ShareOJ のコンテスト問題 URL のように API 経由で問題 ID を解決する必要がある場合に必須です。
 - `startTime` と `endTime` は AtCoder でのみ記録されます（`AtCoderProblem` では両方必須）。
 

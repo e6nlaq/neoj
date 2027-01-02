@@ -164,7 +164,7 @@ current directory and its ancestors up to the repository root for the nearest
 3. Replaces the test-case folder (`test/` by default) with `sample-*.in` and `sample-*.out` files. Existing files, including handmade cases, are removed.
 4. Applies the project template to `src/` when `template.enable = true`, even when the problem has not changed.
 5. Restores the downloaded problem's `default` stash when `stash.auto_apply = true`, the problem changed, and that stash exists.
-6. Records the current problem (and the contest URL when downloaded via `neoj contest`).
+6. Records the current problem, its time and memory limits when the platform reports them, and the contest URL when downloaded via `neoj contest`.
 
 </Steps>
 
@@ -180,8 +180,11 @@ warning when it reapplies the template to an unchanged problem. The stash is not
 
 </Aside>
 
-The summary reports the problem name and how many samples were written. Set
-`download.show_sample = true` to print each sample's full input and output:
+The summary reports the problem name and how many samples were written, and
+shows the time and memory limits (such as `TL 2s / ML 1024 MiB`) when the
+platform provides them. `neoj test` uses these recorded limits when
+`test.timeout` or `test.memory` is `0`. Set `download.show_sample = true` to
+print each sample's full input and output:
 
 ```text
 Sample 1  test/sample-1.in

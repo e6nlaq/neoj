@@ -133,6 +133,8 @@ describe("MofeClient", () => {
                     { input: "1 2\r\n", output: "3\r\n", explanation: "sum" },
                     { input: "4\n5\n", output: "9" },
                 ],
+                execution_time_limit: 2000,
+                execution_memory_limit: 1536,
                 tle_knockout: true,
             });
         });
@@ -156,6 +158,8 @@ describe("MofeClient", () => {
                 { input: "1 2", output: "3" },
                 { input: "4\n5", output: "9" },
             ],
+            timeLimitSeconds: 2,
+            memoryLimitMiB: 1536,
             key: { platform: "mofe", slug: "abc123_task_a" },
         });
     });

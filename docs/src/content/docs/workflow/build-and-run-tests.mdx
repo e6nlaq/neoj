@@ -476,15 +476,20 @@ both blocks are complete. `neoj handmade --input` writes only the `.in` file. Se
 
 ## Limits
 
-- `test.timeout` defaults to 10 seconds. `neoj test -t 2` or
-  `languages.<key>.timeout` changes it. In interactive mode it limits the
-  solution process, while `test.interactor.timeout` (default 15 seconds) limits
-  the whole session. In judge mode it limits the solution, and
-  `test.judge.timeout` (default 10 seconds) limits the checker.
-- `test.memory` defaults to 1024 MiB. The limit is judged from the peak resident
-  memory of the program process after it exits; a program that spawns children
-  is measured for the direct child only. Interactive and judge modes apply it to
-  the solution only, never to the interactor or checker.
+- `test.timeout` defaults to `0`, which uses the time limit recorded for the
+  downloaded problem and falls back to 10 seconds when none is available. Set a
+  non-zero value, `languages.<key>.timeout`, or `neoj test -t 2` to override it.
+  In interactive mode it limits the solution process, while
+  `test.interactor.timeout` (default 15 seconds) limits the whole session. In
+  judge mode it limits the solution, and `test.judge.timeout` (default 10
+  seconds) limits the checker.
+- `test.memory` defaults to `0`, which uses the memory limit recorded for the
+  downloaded problem and falls back to 1024 MiB when none is available. Set a
+  non-zero value, `languages.<key>.memory`, or `--memory` to override it. The
+  limit is judged from the peak resident memory of the program process after it
+  exits; a program that spawns children is measured for the direct child only.
+  Interactive and judge modes apply it to the solution only, never to the
+  interactor or checker.
 - Standard output and standard error are each capped at `test.output_limit`
   (default 64 MiB, in MiB). A solution that exceeds the cap is stopped and
   reported as `OLE`; an interactor or checker that exceeds it is reported as

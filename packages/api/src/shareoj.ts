@@ -281,8 +281,10 @@ export function extractShareOjShortId(value: string | URL): string {
 }
 
 interface ShareOjProblemDetail {
-    title?: string;
-    markdown?: string;
+    title?: unknown;
+    markdown?: unknown;
+    timeLimitMs?: unknown;
+    memoryLimitMb?: unknown;
 }
 
 /** One sample, with the inline input/output text resolved. */
@@ -1225,6 +1227,8 @@ interface ResolvedProblem {
      * while the contest is running.
      */
     markdown?: string;
+    timeLimitSeconds?: number;
+    memoryLimitMiB?: number;
 }
 
 /** ShareOJ API requests: problems, authentication, runtimes, and submissions. */
@@ -1251,7 +1255,16 @@ export class ShareOjClient {
             // Not a contest problem URL; fall back to a direct problem.
             const uuid = parseShareOjProblemId(url);
             const detail = await this.fetchProblemDetail(`/problems/${uuid}`);
-            return { problemId: uuid, title: detail.title };
+            return {
+                problemId: uuid,
+                title: detail.title,
+                ...(detail.timeLimitSeconds === undefined
+                    ? {}
+                    : { timeLimitSeconds: detail.timeLimitSeconds }),
+                ...(detail.memoryLimitMiB === undefined
+                    ? {}
+                    : { memoryLimitMiB: detail.memoryLimitMiB }),
+            };
         }
 
         const contestId = decodeShareOjShortId(contestRoute.contestShortId);
@@ -1285,12 +1298,25 @@ export class ShareOjClient {
         const detail = await this.fetchProblemDetail(
             `/contests/${contestId}/problems/${problemId}`,
         );
-        return { problemId, title: detail.title, markdown: detail.markdown };
+        return {
+            problemId,
+            title: detail.title,
+            markdown: detail.markdown,
+            ...(detail.timeLimitSeconds === undefined
+                ? {}
+                : { timeLimitSeconds: detail.timeLimitSeconds }),
+            ...(detail.memoryLimitMiB === undefined
+                ? {}
+                : { memoryLimitMiB: detail.memoryLimitMiB }),
+        };
     }
 
-    private async fetchProblemDetail(
-        apiPath: string,
-    ): Promise<{ title: string; markdown?: string }> {
+    private async fetchProblemDetail(apiPath: string): Promise<{
+        title: string;
+        markdown?: string;
+        timeLimitSeconds?: number;
+        memoryLimitMiB?: number;
+    }> {
         const detail = await requestJson<ShareOjProblemDetail>(
             new URL(apiPath, API_ORIGIN),
             "ShareOJ problem response was malformed.",
@@ -1300,9 +1326,24 @@ export class ShareOjClient {
             throw new Error("ShareOJ problem title was not found in the response.");
         }
 
+        const timeLimitMs =
+            typeof detail.timeLimitMs === "number" &&
+            Number.isFinite(detail.timeLimitMs) &&
+            detail.timeLimitMs > 0
+                ? detail.timeLimitMs
+                : undefined;
+        const memoryLimitMiB =
+            typeof detail.memoryLimitMb === "number" &&
+            Number.isFinite(detail.memoryLimitMb) &&
+            detail.memoryLimitMb > 0
+                ? detail.memoryLimitMb
+                : undefined;
+
         return {
             title,
             markdown: typeof detail.markdown === "string" ? detail.markdown : undefined,
+            ...(timeLimitMs === undefined ? {} : { timeLimitSeconds: timeLimitMs / 1000 }),
+            ...(memoryLimitMiB === undefined ? {} : { memoryLimitMiB }),
         };
     }
 
@@ -1315,7 +1356,8 @@ export class ShareOjClient {
      * synchronously.
      */
     async getProblem(url: string): Promise<ShareOjProblem> {
-        const { problemId, title, markdown } = await this.resolveProblem(url);
+        const { problemId, title, markdown, timeLimitSeconds, memoryLimitMiB } =
+            await this.resolveProblem(url);
 
         let samples: ShareOjResolvedSample[];
         try {
@@ -1384,6 +1426,8 @@ export class ShareOjClient {
             url,
             title,
             samples,
+            ...(timeLimitSeconds === undefined ? {} : { timeLimitSeconds }),
+            ...(memoryLimitMiB === undefined ? {} : { memoryLimitMiB }),
             key: { platform: "shareoj", slug: encodeShareOjShortId(problemId) },
         };
     }

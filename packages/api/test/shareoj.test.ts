@@ -163,6 +163,8 @@ describe("ShareOjClient", () => {
                 return jsonResponse({
                     id: "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
                     title: "Many Digit Sum Problems",
+                    timeLimitMs: 3000,
+                    memoryLimitMb: 512,
                 });
             }
             if (
@@ -186,6 +188,8 @@ describe("ShareOjClient", () => {
             { input: "2 3\n12", output: "3" },
             { input: "30 5", output: "686449235" },
         ]);
+        expect(problem.timeLimitSeconds).toBe(3);
+        expect(problem.memoryLimitMiB).toBe(512);
     });
 
     it("downloads file-backed samples and verifies their hashes", async () => {

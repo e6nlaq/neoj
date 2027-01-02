@@ -417,19 +417,29 @@ export const configSchema = v.pipe(
                     timeout: v.optional(
                         v.pipe(
                             v.number(),
-                            v.minValue(0.001),
-                            v.description("Default time limit per test case in seconds."),
+                            v.check(
+                                (value) => value === 0 || value >= 0.001,
+                                "Time limit must be 0 or at least 0.001 seconds.",
+                            ),
+                            v.description(
+                                "Default time limit per test case in seconds. Set to 0 to use the limit recorded by neoj download (falls back to 10 when unavailable).",
+                            ),
                         ),
-                        10,
+                        0,
                     ),
                     memory: v.optional(
                         v.pipe(
                             v.number(),
                             v.integer(),
-                            v.minValue(1),
-                            v.description("Default memory limit per test case in MiB."),
+                            v.check(
+                                (value) => value === 0 || value >= 1,
+                                "Memory limit must be 0 or at least 1 MiB.",
+                            ),
+                            v.description(
+                                "Default memory limit per test case in MiB. Set to 0 to use the limit recorded by neoj download (falls back to 1024 when unavailable).",
+                            ),
                         ),
-                        1024,
+                        0,
                     ),
                     output_limit: v.optional(
                         v.pipe(
@@ -530,8 +540,8 @@ export const configSchema = v.pipe(
                 v.description("How neoj builds and runs test cases."),
             ),
             {
-                timeout: 10,
-                memory: 1024,
+                timeout: 0,
+                memory: 0,
                 output_limit: 64,
                 parallel: true,
                 cache: false,

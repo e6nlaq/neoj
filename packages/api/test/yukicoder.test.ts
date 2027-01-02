@@ -6,6 +6,7 @@ import {
     isYukicoderJudgingStatus,
     normalizeYukicoderCredential,
     parseYukicoderContestPage,
+    parseYukicoderProblemLimits,
     parseYukicoderProblemRoute,
     parseYukicoderProblemUrl,
     YukicoderClient,
@@ -115,9 +116,26 @@ describe("normalizeYukicoderCredential", () => {
     });
 });
 
+describe("parseYukicoderProblemLimits", () => {
+    it("reads the time and memory limits from the problem header", () => {
+        expect(
+            parseYukicoderProblemLimits(
+                '<div class="problem-header-main">実行時間制限 : 1ケース 5.000秒 / メモリ制限 : 1024 MB</div>',
+            ),
+        ).toEqual({ timeLimitSeconds: 5, memoryLimitMiB: 1024 });
+    });
+
+    it("returns no limits when the header is missing or malformed", () => {
+        expect(parseYukicoderProblemLimits("<html><body>No header</body></html>")).toEqual({});
+        expect(
+            parseYukicoderProblemLimits('<div class="problem-header-main">No limits</div>'),
+        ).toEqual({});
+    });
+});
+
 describe("YukicoderClient", () => {
     describe("getProblem", () => {
-        it("fetches the title and samples from the public API", async () => {
+        it("fetches the title, samples, and limits", async () => {
             const requests: Array<{ url: string; userAgent: string | null }> = [];
             setFetch(async (input, init) => {
                 const url = String(input);
@@ -125,6 +143,12 @@ describe("YukicoderClient", () => {
                     url,
                     userAgent: new Headers(init?.headers).get("User-Agent"),
                 });
+                if (url === "https://yukicoder.me/problems/no/480") {
+                    return new Response(
+                        '<div class="problem-header-main">実行時間制限 : 1ケース 5.000秒 / メモリ制限 : 1024 MB</div>',
+                        { status: 200, headers: { "Content-Type": "text/html" } },
+                    );
+                }
                 if (url.endsWith("/samples")) {
                     return jsonResponse({
                         samples: [
@@ -147,6 +171,8 @@ describe("YukicoderClient", () => {
                     { input: "3", output: "6" },
                     { input: "1 & 2", output: "3 < 4" },
                 ],
+                timeLimitSeconds: 5,
+                memoryLimitMiB: 1024,
             });
             expect(requests).toEqual([
                 {
@@ -155,6 +181,10 @@ describe("YukicoderClient", () => {
                 },
                 {
                     url: "https://yukicoder.me/api/v1/problems/no/480/samples",
+                    userAgent: USER_AGENT,
+                },
+                {
+                    url: "https://yukicoder.me/problems/no/480",
                     userAgent: USER_AGENT,
                 },
             ]);
@@ -176,7 +206,7 @@ describe("YukicoderClient", () => {
             );
 
             expect(problem.title).toBe("No.480 合計");
-            expect(authorizations).toEqual(["Bearer ysb_key", "Bearer ysb_key"]);
+            expect(authorizations).toEqual(["Bearer ysb_key", "Bearer ysb_key", null]);
         });
 
         it("uses the problem ID in API routes but keeps the number in the title", async () => {
@@ -196,7 +226,32 @@ describe("YukicoderClient", () => {
 
             expect(problem.title).toBe("No.480 合計");
             expect(problem.samples).toEqual([{ input: "1", output: "2" }]);
-            expect(requested).toEqual(["/api/v1/problems/1480", "/api/v1/problems/1480/samples"]);
+            expect(requested).toEqual([
+                "/api/v1/problems/1480",
+                "/api/v1/problems/1480/samples",
+                "/problems/1480",
+            ]);
+        });
+
+        it("ignores a failed problem page when reading limits", async () => {
+            setFetch(async (input) => {
+                const url = String(input);
+                if (url === "https://yukicoder.me/problems/no/480") {
+                    return new Response("server error", { status: 500 });
+                }
+                if (url.endsWith("/samples")) {
+                    return jsonResponse({ samples: [{ input: "1\n", output: "2\n" }] });
+                }
+                return jsonResponse({ No: 480, Title: "合計" });
+            });
+
+            const problem = await new YukicoderClient().getProblem(
+                "https://yukicoder.me/problems/no/480",
+            );
+
+            expect(problem.title).toBe("No.480 合計");
+            expect(problem.timeLimitSeconds).toBeUndefined();
+            expect(problem.memoryLimitMiB).toBeUndefined();
         });
 
         it("accepts an unpublished problem without a problem number", async () => {

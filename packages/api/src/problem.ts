@@ -22,6 +22,10 @@ export interface Problem {
     title: string;
     /** The samples in statement order. */
     samples: ProblemSample[];
+    /** Time limit per test case in seconds, when the platform reports one. */
+    timeLimitSeconds?: number;
+    /** Memory limit per test case in MiB, when the platform reports one. */
+    memoryLimitMiB?: number;
     /**
      * The stable problem key for platforms whose URL does not map to one
      * synchronously (a ShareOJ contest problem URL resolves its problem ID
