@@ -74,13 +74,13 @@ PowerShell の補完には、ネイティブコマンドの引数コンプリー
 
 ## 補完される内容
 
-- コマンド、エイリアス（`d`、`c`、`o`、`h`、`langs`、`completion`）、および `login atcoder` や `stash save` などのサブコマンド。
+- コマンド、エイリアス（`d`、`c`、`n`、`p`、`o`、`h`、`langs`、`completion`）、および `login atcoder` や `stash save` などのサブコマンド。
 - `neoj login atcoder` や `neoj stash save` のようなネストしたコマンドのオプション。
 - ログインコマンド、`--service`、`neoj languages` 引数でのプラットフォーム名（`aoj`、`atcoder`、`codeforces`、`mofe`、`shareoj`、`yukicoder`）。
 - `neoj login yukicoder --method` の `token` および `api-key`、`neoj login shareoj --method` の `password`。
 - `neoj completions` のシェル名。
 
-`neoj download` や `neoj contest` の `<url>` 引数には補完候補がなく、`neoj` が引数に対してファイル名補完へフォールバックすることもありません。
+`neoj download` や `neoj contest` の `<url>` 引数、`neoj next` や `neoj prev` の `[count]` 引数には補完候補がなく、`neoj` が引数に対してファイル名補完へフォールバックすることもありません。
 
 ## 次のステップ
 

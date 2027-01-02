@@ -6,7 +6,13 @@ import { join, resolve } from "node:path";
 import type { AtCoderProblem } from "@neoj/api/atcoder";
 import { AtCoderProblemRequestError } from "@neoj/api/atcoder";
 
-import { downloadProblem, formatSamples, getProblemWithLoginHint } from "@/feature/download";
+import {
+    downloadProblem,
+    formatDownloadSummary,
+    formatNoSamplesSummary,
+    formatSamples,
+    getProblemWithLoginHint,
+} from "@/feature/download";
 import { saveAuth, setAuthStoreForTesting } from "@/lib/auth";
 import { loadConfig } from "@/lib/project/config";
 import { readProblemMetadata, saveProblemMetadata } from "@/lib/project/problem-metadata";
@@ -119,6 +125,20 @@ describe("formatSamples", () => {
         ).toEqual([
             "\u001B[1mSample 1\u001B[0m\n  Input   \u001B[2mtest/sample-1.in\u001B[0m\n  \u001B[2m│\u001B[0m x\n  Output  \u001B[2mtest/sample-1.out\u001B[0m\n  \u001B[2m│\u001B[0m y",
         ]);
+    });
+});
+
+describe("download summaries", () => {
+    it("includes the problem name and strips the platform suffix", () => {
+        expect(formatDownloadSummary("A - Example - AtCoder", 3, "test")).toBe(
+            'Downloaded "A - Example" (3 sample(s)) to "test".',
+        );
+    });
+
+    it("includes the problem name when there are no samples", () => {
+        expect(formatNoSamplesSummary("No.480 合計", "test")).toBe(
+            'No samples found for "No.480 合計". Recreated "test" as an empty directory.',
+        );
     });
 });
 

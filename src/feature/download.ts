@@ -10,6 +10,7 @@ import {
     blankWorkspaceDefaultId,
     getProblemKey,
     isStashableProblemKey,
+    normalizeProblemTitle,
     parseBlankWorkspaceArgument,
     readProblemMetadata,
     saveProblemMetadata,
@@ -157,6 +158,16 @@ export interface DownloadProblemOptions {
     problemHtml?: string;
     /** Project directory to modify; defaults to the current initialized project. */
     projectRoot?: string;
+}
+
+/** Format the completion message shown after a download, including the problem name. */
+export function formatDownloadSummary(title: string, count: number, directory: string): string {
+    return `Downloaded "${normalizeProblemTitle(title)}" (${count} sample(s)) to "${directory}".`;
+}
+
+/** Format the message shown when a problem has no samples. */
+export function formatNoSamplesSummary(title: string, directory: string): string {
+    return `No samples found for "${normalizeProblemTitle(title)}". Recreated "${directory}" as an empty directory.`;
 }
 
 /** The problem written by `downloadProblem`, for callers that display it. */
@@ -315,7 +326,7 @@ export async function downloadProblem(
         directory: result.directory,
     };
     if (result.count === 0) {
-        consola.info(`No samples found. Recreated "${result.directory}" as an empty directory.`);
+        consola.info(formatNoSamplesSummary(result.problem.title, result.directory));
         return summary;
     }
 
@@ -329,7 +340,7 @@ export async function downloadProblem(
         consola.log(`\n${blocks.join("\n\n")}\n`);
     }
 
-    consola.success(`Downloaded ${result.count} sample(s) to "${result.directory}".`);
+    consola.success(formatDownloadSummary(result.problem.title, result.count, result.directory));
     return summary;
 }
 

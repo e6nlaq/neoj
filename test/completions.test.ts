@@ -23,6 +23,8 @@ describe("buildCompletionModel", () => {
             "init",
             "download",
             "contest",
+            "next",
+            "prev",
             "open",
             "pwd",
             "handmade",
@@ -45,6 +47,8 @@ describe("buildCompletionModel", () => {
         expect(model.commands.find((command) => command.name === "download")?.aliases).toEqual([
             "d",
         ]);
+        expect(model.commands.find((command) => command.name === "next")?.aliases).toEqual(["n"]);
+        expect(model.commands.find((command) => command.name === "prev")?.aliases).toEqual(["p"]);
         expect(model.commands.find((command) => command.name === "open")?.aliases).toEqual(["o"]);
         expect(model.commands.find((command) => command.name === "handmade")?.aliases).toEqual([
             "h",
@@ -185,7 +189,9 @@ describe("renderCompletion", () => {
         const script = renderCompletion(model, "bash");
 
         expect(script).toContain("complete -F _neoj_completion neoj");
-        expect(script).toContain("d|contest|c|open|o|pwd|handmade|h|generate|g|login");
+        expect(script).toContain(
+            "d|contest|c|next|n|prev|p|open|o|pwd|handmade|h|generate|g|login",
+        );
         expect(script).toContain('"login atcoder"');
         expect(script).toContain('"login yukicoder"');
         expect(script).toContain("token api-key");

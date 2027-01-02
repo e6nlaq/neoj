@@ -54,7 +54,9 @@ standalone-binary instructions that skip the Node.js launcher.
 
 `neoj contest` (alias `neoj c`) lists a contest's problems and downloads the
 chosen one; when no URL is given it reuses the contest recorded by the last
-contest download. AtCoder Problems virtual contests are listed by their
+contest download. `neoj next` (alias `neoj n`) and `neoj prev` (alias `neoj p`)
+download the next or previous problem in the same contest, optionally passing a
+count such as `neoj next 2`, and reuse the cached contest problem list. AtCoder Problems virtual contests are listed by their
 `https://kenkoooo.com/atcoder/#/contest/show/<id>` URL and number their
 problems `1` through `N` in the site's order. AOJ support is download-only
 for now: samples can be fetched, but contest listings, submissions, and sessions
