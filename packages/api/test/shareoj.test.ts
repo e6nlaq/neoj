@@ -163,8 +163,8 @@ describe("ShareOjClient", () => {
                 return jsonResponse({
                     id: "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
                     title: "Many Digit Sum Problems",
-                    timeLimitMs: 3000,
-                    memoryLimitMb: 512,
+                    timeLimitMs: "3000",
+                    memoryLimitMb: "512",
                 });
             }
             if (
@@ -190,6 +190,44 @@ describe("ShareOjClient", () => {
         ]);
         expect(problem.timeLimitSeconds).toBe(3);
         expect(problem.memoryLimitMiB).toBe(512);
+    });
+
+    it("accepts numeric limits and ignores invalid limits", async () => {
+        const cases = [
+            {
+                limits: { timeLimitMs: 2500, memoryLimitMb: 1024 },
+                expected: { timeLimitSeconds: 2.5, memoryLimitMiB: 1024 },
+            },
+            {
+                limits: { timeLimitMs: "0", memoryLimitMb: "invalid" },
+                expected: { timeLimitSeconds: undefined, memoryLimitMiB: undefined },
+            },
+        ];
+        for (const { limits, expected } of cases) {
+            setFetch(async (input) => {
+                const url = String(input);
+                if (
+                    url === "https://api.share-oj.net/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13"
+                ) {
+                    return jsonResponse({
+                        id: "02515831-bafa-45f1-8ab7-ff8ffd7b5c13",
+                        title: "Many Digit Sum Problems",
+                        ...limits,
+                    });
+                }
+                if (
+                    url ===
+                    "https://api.share-oj.net/problems/02515831-bafa-45f1-8ab7-ff8ffd7b5c13/samples"
+                ) {
+                    return jsonResponse({ items: [] });
+                }
+                throw new Error(`Unexpected fetch: ${url}`);
+            });
+
+            const problem = await new ShareOjClient().getProblem(problemUrl);
+            expect(problem.timeLimitSeconds).toBe(expected.timeLimitSeconds);
+            expect(problem.memoryLimitMiB).toBe(expected.memoryLimitMiB);
+        }
     });
 
     it("downloads file-backed samples and verifies their hashes", async () => {
@@ -987,7 +1025,12 @@ describe("ShareOjClient contest problems", () => {
                 });
             }
             if (url === `https://api.share-oj.net/contests/${contestId}/problems/${problemId}`) {
-                return jsonResponse({ id: problemId, title: "Welcome to ShareOJ!" });
+                return jsonResponse({
+                    id: problemId,
+                    title: "Welcome to ShareOJ!",
+                    timeLimitMs: "2000",
+                    memoryLimitMb: "1024",
+                });
             }
             if (url === `https://api.share-oj.net/problems/${problemId}/samples`) {
                 return jsonResponse({
@@ -1006,6 +1049,8 @@ describe("ShareOjClient contest problems", () => {
         expect(problem.url).toBe(contestUrl);
         expect(problem.key).toEqual({ platform: "shareoj", slug: encodeShareOjShortId(problemId) });
         expect(problem.samples).toEqual([{ input: "5", output: "" }]);
+        expect(problem.timeLimitSeconds).toBe(2);
+        expect(problem.memoryLimitMiB).toBe(1024);
     });
 
     it("reports an unresolvable problem when the contest hides the problem ID", async () => {

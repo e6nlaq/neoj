@@ -433,18 +433,8 @@ function parseMofeTaskDetail(body: unknown, route: MofeProblemRoute): MofeProble
         });
     }
 
-    const timeLimitMs =
-        typeof body.execution_time_limit === "number" &&
-        Number.isFinite(body.execution_time_limit) &&
-        body.execution_time_limit > 0
-            ? body.execution_time_limit
-            : undefined;
-    const memoryLimitMiB =
-        typeof body.execution_memory_limit === "number" &&
-        Number.isFinite(body.execution_memory_limit) &&
-        body.execution_memory_limit > 0
-            ? body.execution_memory_limit
-            : undefined;
+    const timeLimitMs = parsePositiveNumber(body.execution_time_limit);
+    const memoryLimitMiB = parsePositiveNumber(body.execution_memory_limit);
 
     return {
         url: buildMofeProblemUrl(route.contestSlug, route.taskSlug).href,
@@ -556,6 +546,17 @@ function parseNonNegativeNumber(value: unknown): number | undefined {
     return typeof value === "number" && Number.isFinite(value) && value >= 0
         ? Math.round(value)
         : undefined;
+}
+
+function parsePositiveNumber(value: unknown): number | undefined {
+    if (typeof value !== "number" && typeof value !== "string") {
+        return undefined;
+    }
+    if (typeof value === "string" && value.trim() === "") {
+        return undefined;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 function parseMofeSubmissionInfo(body: unknown, contestSlug: string): MofeSubmissionInfo {

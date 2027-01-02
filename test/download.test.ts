@@ -387,7 +387,12 @@ describe("downloadProblem", () => {
                     url ===
                     "https://api.share-oj.net/contests/dc6fc9dd-4019-463a-a486-12c3fc10af59/problems/7f4a5126-a79a-47a0-a523-4f476156ba7e"
                 ) {
-                    return Response.json({ id: "x", title: "Welcome to ShareOJ!" });
+                    return Response.json({
+                        id: "x",
+                        title: "Welcome to ShareOJ!",
+                        timeLimitMs: "2500",
+                        memoryLimitMb: "512",
+                    });
                 }
                 if (
                     url ===
@@ -414,6 +419,55 @@ describe("downloadProblem", () => {
             url: "https://www.share-oj.net/contests/6hxOlRWKFEHO8PdlMXxVPN/A",
             key: { platform: "shareoj", slug: "3sBzHki3excsv1h6ecBczO" },
             title: "Welcome to ShareOJ!",
+            timeLimitSeconds: 2.5,
+            memoryLimitMiB: 512,
+        });
+    });
+
+    it("records MOFE time and memory limits", async () => {
+        const projectRoot = await createProject();
+        const homeDirectory = join(projectRoot, "home");
+        await mkdir(homeDirectory);
+        await Bun.write(join(projectRoot, "neoj.toml"), "");
+        process.env.USERPROFILE = homeDirectory;
+        process.env.HOME = homeDirectory;
+        process.env.LOCALAPPDATA = join(projectRoot, "local-app-data");
+        process.chdir(projectRoot);
+
+        const originalFetch = globalThis.fetch;
+        Object.defineProperty(globalThis, "fetch", {
+            configurable: true,
+            writable: true,
+            value: async (input: Parameters<typeof fetch>[0]) => {
+                const url = String(input);
+                if (url === "https://api.mofecoder.com/api/contests/abc123/tasks/task_a") {
+                    return Response.json({
+                        slug: "abc123_a",
+                        name: "A + B",
+                        samples: [{ input: "1 2\n", output: "3\n" }],
+                        execution_time_limit: "2000",
+                        execution_memory_limit: "1536",
+                    });
+                }
+                throw new Error(`Unexpected fetch: ${url}`);
+            },
+        });
+        try {
+            await downloadProblem("https://www.mofecoder.com/contests/abc123/tasks/task_a");
+        } finally {
+            Object.defineProperty(globalThis, "fetch", {
+                configurable: true,
+                writable: true,
+                value: originalFetch,
+            });
+        }
+
+        await expect(readProblemMetadata(projectRoot)).resolves.toEqual({
+            url: "https://mofecoder.com/contests/abc123/tasks/task_a",
+            key: { platform: "mofe", slug: "abc123_task_a" },
+            title: "A + B",
+            timeLimitSeconds: 2,
+            memoryLimitMiB: 1536,
         });
     });
 

@@ -1141,6 +1141,17 @@ function parseShareOjNonNegativeNumber(value: unknown): number | undefined {
     return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
+function parseShareOjPositiveNumber(value: unknown): number | undefined {
+    if (typeof value !== "number" && typeof value !== "string") {
+        return undefined;
+    }
+    if (typeof value === "string" && value.trim() === "") {
+        return undefined;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 /**
  * Parse one submission object returned by `/my/submissions` or
  * `/my/submissions/{id}` into a normalized submission record.
@@ -1326,18 +1337,8 @@ export class ShareOjClient {
             throw new Error("ShareOJ problem title was not found in the response.");
         }
 
-        const timeLimitMs =
-            typeof detail.timeLimitMs === "number" &&
-            Number.isFinite(detail.timeLimitMs) &&
-            detail.timeLimitMs > 0
-                ? detail.timeLimitMs
-                : undefined;
-        const memoryLimitMiB =
-            typeof detail.memoryLimitMb === "number" &&
-            Number.isFinite(detail.memoryLimitMb) &&
-            detail.memoryLimitMb > 0
-                ? detail.memoryLimitMb
-                : undefined;
+        const timeLimitMs = parseShareOjPositiveNumber(detail.timeLimitMs);
+        const memoryLimitMiB = parseShareOjPositiveNumber(detail.memoryLimitMb);
 
         return {
             title,
