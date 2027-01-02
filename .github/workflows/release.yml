@@ -153,7 +153,7 @@ jobs:
                           --windows-publisher=e6nlaq
                           --windows-version="$VERSION.0"
                           --windows-description="A CLI for competitive programming workflows"
-                          --windows-copyright="Copyright (c) 2026 e6nlaq"
+                          --windows-copyright="Copyright (c) 2026-2027 e6nlaq"
                       )
                   fi
                   bun build ./src/index.ts --compile --target="${{ matrix.target }}" \
