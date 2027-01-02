@@ -332,22 +332,27 @@ limit.
 
 | Type             | Default | Scope             |
 | ---------------- | ------- | ----------------- |
-| number (seconds) | `10`    | global or project |
+| number (seconds) | `0`     | global or project |
 
-Wall-clock limit for each test case, measured from process start to exit. The
-value may be fractional. `languages.<key>.timeout` overrides it per language and
-`--timeout` overrides both.
+Wall-clock limit for each test case, measured from process start to exit. `0`
+uses the time limit recorded for the problem by `neoj download`, falling back to
+10 seconds when the problem has none. A non-zero value may be fractional and
+must be at least `0.001`. `languages.<key>.timeout` overrides it per language,
+and `--timeout` overrides both.
 
 ### `test.memory`
 
 | Type             | Default | Scope             |
 | ---------------- | ------- | ----------------- |
-| number (integer) | `1024`  | global or project |
+| number (integer) | `0`     | global or project |
 
-Memory limit in MiB. The limit is checked after the program exits, using the peak
-resident set size of the direct child process, so a program is not stopped while
-it runs. Grandchildren, such as the interpreter started by a script, are not
-counted.
+Memory limit in MiB. `0` uses the memory limit recorded for the problem by
+`neoj download`, falling back to 1024 MiB when the problem has none. A non-zero
+value must be a positive integer. `languages.<key>.memory` overrides it per
+language, and `--memory` overrides both. The limit is checked after the program
+exits, using the peak resident set size of the direct child process, so a
+program is not stopped while it runs. Grandchildren, such as the interpreter
+started by a script, are not counted.
 
 ### `test.output_limit`
 
@@ -646,7 +651,8 @@ standard input.
 | ---------------- | -------------- | ----------------- |
 | number (seconds) | `test.timeout` | global or project |
 
-Time limit for this language.
+Time limit for this language. When unset, `test.timeout` applies; if
+`test.timeout` is `0`, the limit recorded for the downloaded problem is used.
 
 ### `languages.<key>.memory`
 
@@ -654,7 +660,8 @@ Time limit for this language.
 | ---------------- | ------------- | ----------------- |
 | number (integer) | `test.memory` | global or project |
 
-Memory limit for this language, in MiB.
+Memory limit for this language, in MiB. When unset, `test.memory` applies; if
+`test.memory` is `0`, the limit recorded for the downloaded problem is used.
 
 ### `languages.<key>.cache_files`
 
@@ -941,8 +948,8 @@ output_limit = 64
 parallel = true
 
 [test]
-timeout = 10
-memory = 1024
+timeout = 0
+memory = 0
 output_limit = 64
 parallel = true
 cache = false

@@ -433,6 +433,48 @@ function normalizeSample(value: string): string {
     return value.trim().replaceAll("\r\n", "\n");
 }
 
+/** Read the time and memory limits written in a yukicoder problem page header. */
+export function parseYukicoderProblemLimits(
+    html: string,
+): Pick<Problem, "timeLimitSeconds" | "memoryLimitMiB"> {
+    const document = parse(html);
+    const text = (document.querySelector(".problem-header-main")?.textContent ?? "").replace(
+        /\s+/gu,
+        " ",
+    );
+    const timeMatch = /実行時間制限\s*:\s*(?:\d+ケース\s*)?([\d.]+)\s*秒/u.exec(text);
+    const memoryMatch = /メモリ制限\s*:\s*([\d.]+)\s*MB/u.exec(text);
+
+    const timeLimitSeconds = timeMatch === null ? undefined : Number(timeMatch[1]);
+    const memoryLimitMiB = memoryMatch === null ? undefined : Number(memoryMatch[1]);
+    return {
+        ...(timeLimitSeconds !== undefined &&
+        Number.isFinite(timeLimitSeconds) &&
+        timeLimitSeconds > 0
+            ? { timeLimitSeconds }
+            : {}),
+        ...(memoryLimitMiB !== undefined && Number.isFinite(memoryLimitMiB) && memoryLimitMiB > 0
+            ? { memoryLimitMiB }
+            : {}),
+    };
+}
+
+async function fetchYukicoderProblemLimits(
+    problemUrl: string,
+): Promise<Pick<Problem, "timeLimitSeconds" | "memoryLimitMiB">> {
+    try {
+        const response = await request(problemUrl, {
+            headers: { "User-Agent": USER_AGENT },
+        });
+        if (!response.ok) {
+            return {};
+        }
+        return parseYukicoderProblemLimits(await response.text());
+    } catch {
+        return {};
+    }
+}
+
 async function fetchProblemSamples(
     route: YukicoderProblemRoute,
     credential?: string,
@@ -629,9 +671,10 @@ export class YukicoderClient {
     async getProblem(url: string, credential?: string): Promise<YukicoderProblem> {
         const problemUrl = parseYukicoderProblemUrl(url);
         const route = parseYukicoderProblemRoute(problemUrl.href);
-        const [summary, samples] = await Promise.all([
+        const [summary, samples, limits] = await Promise.all([
             fetchProblemSummary(route, credential),
             fetchProblemSamples(route, credential),
+            fetchYukicoderProblemLimits(problemUrl.href),
         ]);
         const title = summary.Title?.trim();
         if (title === undefined || title === "") {
@@ -642,6 +685,7 @@ export class YukicoderClient {
             url: problemUrl.href,
             title: summary.No == null ? title : `No.${summary.No} ${title}`,
             samples,
+            ...limits,
         };
     }
 

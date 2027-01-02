@@ -212,6 +212,72 @@ async function request(url: URL, init: RequestInit): Promise<Response> {
     }
 }
 
+function parseAojProblemLimits(
+    body: unknown,
+): Pick<Problem, "timeLimitSeconds" | "memoryLimitMiB"> {
+    if (typeof body !== "object" || body === null || Array.isArray(body)) {
+        return {};
+    }
+    const problems = (body as Record<string, unknown>).problems;
+    if (!Array.isArray(problems) || problems.length === 0) {
+        return {};
+    }
+    const first = problems[0];
+    if (typeof first !== "object" || first === null || Array.isArray(first)) {
+        return {};
+    }
+    const record = first as Record<string, unknown>;
+    const timeLimitSeconds =
+        typeof record.problemTimeLimit === "number" &&
+        Number.isFinite(record.problemTimeLimit) &&
+        record.problemTimeLimit > 0
+            ? record.problemTimeLimit
+            : undefined;
+    const memoryKb =
+        typeof record.problemMemoryLimit === "number" &&
+        Number.isFinite(record.problemMemoryLimit) &&
+        record.problemMemoryLimit > 0
+            ? record.problemMemoryLimit
+            : undefined;
+    const memoryLimitMiB = memoryKb === undefined ? undefined : memoryKb / 1024;
+
+    return {
+        ...(timeLimitSeconds === undefined ? {} : { timeLimitSeconds }),
+        ...(memoryLimitMiB === undefined ? {} : { memoryLimitMiB }),
+    };
+}
+
+/**
+ * Fetch a problem's time and memory limits from the problem info API.
+ *
+ * The v1 statement page leaves the limit labels empty and fills them from this
+ * endpoint in the browser. A failed or malformed response yields no limits so
+ * that downloading samples does not depend on the info endpoint.
+ */
+export async function fetchAojProblemLimits(
+    problemId: string,
+): Promise<Pick<Problem, "timeLimitSeconds" | "memoryLimitMiB">> {
+    const infoUrl = new URL(
+        `/api/problems/ids/${encodeURIComponent(parseAojProblemId(problemId))}`,
+        AOJ_V2_ORIGIN,
+    );
+    try {
+        const response = await request(infoUrl, {
+            headers: { "User-Agent": USER_AGENT },
+            redirect: "manual",
+        });
+        if (response.status >= 300 && response.status < 400) {
+            return {};
+        }
+        if (!response.ok) {
+            return {};
+        }
+        return parseAojProblemLimits(await response.json());
+    } catch {
+        return {};
+    }
+}
+
 /** Fetch AOJ problems through the v1 statement page, which serves the samples. */
 export class AojClient {
     /**
@@ -223,15 +289,19 @@ export class AojClient {
      */
     async getProblem(url: string): Promise<AojProblem> {
         const problemUrl = parseAojProblemUrl(url);
+        const problemId = extractAojProblemId(problemUrl);
         const descriptionUrl = buildAojDescriptionUrl(
-            extractAojProblemId(problemUrl),
+            problemId,
             resolveAojPageLanguage(problemUrl),
         );
 
-        const response = await request(descriptionUrl, {
-            headers: { "User-Agent": USER_AGENT },
-            redirect: "manual",
-        });
+        const [response, limits] = await Promise.all([
+            request(descriptionUrl, {
+                headers: { "User-Agent": USER_AGENT },
+                redirect: "manual",
+            }),
+            fetchAojProblemLimits(problemId),
+        ]);
         if (response.status >= 300 && response.status < 400) {
             throw new Error(`AOJ redirected the problem request (${response.status}).`);
         }
@@ -239,6 +309,9 @@ export class AojClient {
             throw new AojProblemRequestError(response.status);
         }
 
-        return parseAojProblem(await response.text(), problemUrl.href);
+        return {
+            ...parseAojProblem(await response.text(), problemUrl.href),
+            ...limits,
+        };
     }
 }

@@ -27,6 +27,13 @@ function htmlResponse(html: string, status = 200): Response {
     });
 }
 
+function jsonResponse(body: unknown, status = 200): Response {
+    return new Response(JSON.stringify(body), {
+        status,
+        headers: { "Content-Type": "application/json" },
+    });
+}
+
 function createProblemHtml(options: {
     title?: string;
     samples?: Array<{ number: number; input: string; output: string }>;
@@ -262,13 +269,21 @@ describe("parseAojProblem", () => {
 
 describe("AojClient", () => {
     describe("getProblem", () => {
-        it("parses the v1 problem page fixture", async () => {
+        it("parses the v1 problem page fixture and its limits", async () => {
             const html = await Bun.file(
                 join(import.meta.dir, "fixtures", "aoj-problem.html"),
             ).text();
-            let requestedUrl: URL | undefined;
+            const requestedUrls: string[] = [];
             setFetch((input) => {
-                requestedUrl = new URL(input.toString());
+                const url = input.toString();
+                requestedUrls.push(url);
+                if (url === "https://onlinejudge.u-aizu.ac.jp/api/problems/ids/ALDS1_1_A") {
+                    return Promise.resolve(
+                        jsonResponse({
+                            problems: [{ problemTimeLimit: 2, problemMemoryLimit: 131072 }],
+                        }),
+                    );
+                }
                 return Promise.resolve(htmlResponse(html));
             });
 
@@ -276,33 +291,67 @@ describe("AojClient", () => {
                 "https://onlinejudge.u-aizu.ac.jp/courses/lesson/1/ALDS1/1/ALDS1_1_A",
             );
 
-            expect(requestedUrl?.href).toBe(
+            expect(requestedUrls.sort()).toEqual([
                 "https://judge.u-aizu.ac.jp/onlinejudge/description.jsp?id=ALDS1_1_A&lang=en",
-            );
-            expect(requestedUrl?.origin).toBe("https://judge.u-aizu.ac.jp");
+                "https://onlinejudge.u-aizu.ac.jp/api/problems/ids/ALDS1_1_A",
+            ]);
             expect(problem.title).toBe("Example Problem");
             expect(problem.samples).toEqual([
                 { input: "1", output: "2" },
                 { input: "3", output: "6" },
             ]);
+            expect(problem.timeLimitSeconds).toBe(2);
+            expect(problem.memoryLimitMiB).toBe(128);
             expect(problem.url).toBe(
                 "https://onlinejudge.u-aizu.ac.jp/courses/lesson/1/ALDS1/1/ALDS1_1_A",
             );
         });
 
         it("keeps the lang parameter of a v1 URL", async () => {
-            let requestedUrl: URL | undefined;
+            let descriptionUrl: URL | undefined;
             setFetch((input) => {
-                requestedUrl = new URL(input.toString());
-                return Promise.resolve(htmlResponse(createProblemHtml({ title: "x の 3 乗" })));
+                const url = new URL(input.toString());
+                if (url.origin === "https://judge.u-aizu.ac.jp") {
+                    descriptionUrl = url;
+                    return Promise.resolve(htmlResponse(createProblemHtml({ title: "x の 3 乗" })));
+                }
+                return Promise.resolve(jsonResponse({}));
             });
 
             const problem = await new AojClient().getProblem(
                 "https://judge.u-aizu.ac.jp/onlinejudge/description.jsp?id=ITP1_1_B&lang=ja",
             );
 
-            expect(requestedUrl?.searchParams.get("lang")).toBe("ja");
+            expect(descriptionUrl?.searchParams.get("lang")).toBe("ja");
             expect(problem.title).toBe("x の 3 乗");
+            expect(problem.timeLimitSeconds).toBeUndefined();
+            expect(problem.memoryLimitMiB).toBeUndefined();
+        });
+
+        it("omits limits when the problem info response is unavailable or malformed", async () => {
+            for (const infoResponse of [
+                () => htmlResponse("not found", 404),
+                () => new Response("not json", { status: 200 }),
+                () =>
+                    jsonResponse({
+                        problems: [{ problemTimeLimit: 0, problemMemoryLimit: -1 }],
+                    }),
+            ]) {
+                setFetch((input) => {
+                    if (input.toString().includes("onlinejudge.u-aizu.ac.jp/api/")) {
+                        return Promise.resolve(infoResponse());
+                    }
+                    return Promise.resolve(htmlResponse(createProblemHtml({ title: "Example" })));
+                });
+
+                const problem = await new AojClient().getProblem(
+                    "https://judge.u-aizu.ac.jp/onlinejudge/description.jsp?id=ITP1_1_B",
+                );
+
+                expect(problem.title).toBe("Example");
+                expect(problem.timeLimitSeconds).toBeUndefined();
+                expect(problem.memoryLimitMiB).toBeUndefined();
+            }
         });
 
         it("rejects unsupported URLs without fetching", async () => {

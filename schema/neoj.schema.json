@@ -238,15 +238,13 @@
                 },
                 "timeout": {
                     "type": "number",
-                    "minimum": 0.001,
-                    "description": "Default time limit per test case in seconds.",
-                    "default": 10
+                    "description": "Default time limit per test case in seconds. Set to 0 to use the limit recorded by neoj download (falls back to 10 when unavailable).",
+                    "default": 0
                 },
                 "memory": {
                     "type": "integer",
-                    "minimum": 1,
-                    "description": "Default memory limit per test case in MiB.",
-                    "default": 1024
+                    "description": "Default memory limit per test case in MiB. Set to 0 to use the limit recorded by neoj download (falls back to 1024 when unavailable).",
+                    "default": 0
                 },
                 "output_limit": {
                     "type": "integer",
@@ -307,8 +305,8 @@
             "additionalProperties": false,
             "description": "How neoj builds and runs test cases.",
             "default": {
-                "timeout": 10,
-                "memory": 1024,
+                "timeout": 0,
+                "memory": 0,
                 "output_limit": 64,
                 "parallel": true,
                 "cache": false,

@@ -283,6 +283,35 @@ describe("AtCoderClient", () => {
             });
         });
 
+        it("reads the time and memory limits in English and Japanese", async () => {
+            const english = problemHtml.replace(
+                '<div id="task-statement">',
+                '<p>Time Limit: 2 sec / Memory Limit: 1024 MiB</p><div id="task-statement">',
+            );
+            setFetch(async () => new Response(english, { status: 200 }));
+            const englishProblem = await new AtCoderClient().getProblem(problemUrl);
+            expect(englishProblem.timeLimitSeconds).toBe(2);
+            expect(englishProblem.memoryLimitMiB).toBe(1024);
+
+            const japanese = problemHtml.replace(
+                '<div id="task-statement">',
+                '<p>実行時間制限: 1.5 sec / メモリ制限: 512 MiB</p><div id="task-statement">',
+            );
+            setFetch(async () => new Response(japanese, { status: 200 }));
+            const japaneseProblem = await new AtCoderClient().getProblem(problemUrl);
+            expect(japaneseProblem.timeLimitSeconds).toBe(1.5);
+            expect(japaneseProblem.memoryLimitMiB).toBe(512);
+        });
+
+        it("omits limits when the page has no limit line", async () => {
+            setFetch(async () => new Response(problemHtml, { status: 200 }));
+
+            const problem = await new AtCoderClient().getProblem(problemUrl);
+
+            expect(problem.timeLimitSeconds).toBeUndefined();
+            expect(problem.memoryLimitMiB).toBeUndefined();
+        });
+
         it("returns contest times in the year 3000 or later", async () => {
             const startTime = formatContestTime(new Date(Date.now() - 60_000));
             const endTime = "3000-01-01 00:00:00+0000";

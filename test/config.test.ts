@@ -104,8 +104,8 @@ describe("loadConfig", () => {
                 parallel: true,
             },
             test: {
-                timeout: 10,
-                memory: 1024,
+                timeout: 0,
+                memory: 0,
                 output_limit: 64,
                 parallel: true,
                 cache: false,
@@ -302,8 +302,8 @@ describe("loadConfig", () => {
                 parallel: true,
             },
             test: {
-                timeout: 10,
-                memory: 1024,
+                timeout: 0,
+                memory: 0,
                 output_limit: 64,
                 parallel: true,
                 cache: false,

@@ -46,6 +46,10 @@ export interface ProblemMetadata {
     contestUrl?: string;
     /** The contest name recorded with `contestUrl` by `neoj contest`. */
     contestName?: string;
+    /** Time limit per test case in seconds recorded at download time, when available. */
+    timeLimitSeconds?: number;
+    /** Memory limit per test case in MiB recorded at download time, when available. */
+    memoryLimitMiB?: number;
     contestrange?: { start: string; end: string };
 }
 
@@ -160,10 +164,16 @@ export function parseProblemMetadata(value: unknown, path: string): ProblemMetad
         throw new Error(`Problem metadata "${path}" must contain a JSON object.`);
     }
 
-    const { url, key, title, contestUrl, contestName, contestrange } = value as Record<
-        string,
-        unknown
-    >;
+    const {
+        url,
+        key,
+        title,
+        contestUrl,
+        contestName,
+        timeLimitSeconds,
+        memoryLimitMiB,
+        contestrange,
+    } = value as Record<string, unknown>;
     if (url !== undefined && (typeof url !== "string" || url.length === 0)) {
         throw new Error(`Problem metadata "${path}" must contain a problem URL.`);
     }
@@ -236,6 +246,40 @@ export function parseProblemMetadata(value: unknown, path: string): ProblemMetad
         storedContestName = contestName;
     }
 
+    let storedTimeLimitSeconds: number | undefined;
+    if (timeLimitSeconds !== undefined) {
+        if (
+            typeof timeLimitSeconds !== "number" ||
+            !Number.isFinite(timeLimitSeconds) ||
+            timeLimitSeconds <= 0
+        ) {
+            throw new Error(`Problem metadata "${path}" has an invalid time limit.`);
+        }
+        if (url === undefined) {
+            throw new Error(
+                `Problem metadata "${path}" cannot record a time limit without a problem URL.`,
+            );
+        }
+        storedTimeLimitSeconds = timeLimitSeconds;
+    }
+
+    let storedMemoryLimitMiB: number | undefined;
+    if (memoryLimitMiB !== undefined) {
+        if (
+            typeof memoryLimitMiB !== "number" ||
+            !Number.isFinite(memoryLimitMiB) ||
+            memoryLimitMiB <= 0
+        ) {
+            throw new Error(`Problem metadata "${path}" has an invalid memory limit.`);
+        }
+        if (url === undefined) {
+            throw new Error(
+                `Problem metadata "${path}" cannot record a memory limit without a problem URL.`,
+            );
+        }
+        storedMemoryLimitMiB = memoryLimitMiB;
+    }
+
     let range: { start: string; end: string } | undefined;
     if (contestrange !== undefined) {
         if (
@@ -273,6 +317,12 @@ export function parseProblemMetadata(value: unknown, path: string): ProblemMetad
     }
     if (storedContestName !== undefined) {
         metadata.contestName = storedContestName;
+    }
+    if (storedTimeLimitSeconds !== undefined) {
+        metadata.timeLimitSeconds = storedTimeLimitSeconds;
+    }
+    if (storedMemoryLimitMiB !== undefined) {
+        metadata.memoryLimitMiB = storedMemoryLimitMiB;
     }
     if (range !== undefined) {
         metadata.contestrange = range;
@@ -328,6 +378,10 @@ export interface ProblemMetadataInput {
     contestUrl?: string;
     /** The contest name recorded with `contestUrl`. */
     contestName?: string;
+    /** Time limit per test case in seconds, when the platform reports one. */
+    timeLimitSeconds?: number;
+    /** Memory limit per test case in MiB, when the platform reports one. */
+    memoryLimitMiB?: number;
     startTime?: Temporal.Instant;
     endTime?: Temporal.Instant;
 }
@@ -377,6 +431,28 @@ export async function saveProblemMetadata(
         contestName = problem.contestName;
     }
 
+    let timeLimitSeconds: number | undefined;
+    if (problem.timeLimitSeconds !== undefined) {
+        if (problem.url === undefined) {
+            throw new Error("A blank workspace cannot record a time limit.");
+        }
+        if (!Number.isFinite(problem.timeLimitSeconds) || problem.timeLimitSeconds <= 0) {
+            throw new Error(`Invalid time limit "${problem.timeLimitSeconds}".`);
+        }
+        timeLimitSeconds = problem.timeLimitSeconds;
+    }
+
+    let memoryLimitMiB: number | undefined;
+    if (problem.memoryLimitMiB !== undefined) {
+        if (problem.url === undefined) {
+            throw new Error("A blank workspace cannot record a memory limit.");
+        }
+        if (!Number.isFinite(problem.memoryLimitMiB) || problem.memoryLimitMiB <= 0) {
+            throw new Error(`Invalid memory limit "${problem.memoryLimitMiB}".`);
+        }
+        memoryLimitMiB = problem.memoryLimitMiB;
+    }
+
     const metadataDirectory = getMetadataDirectory(projectRoot);
 
     try {
@@ -417,6 +493,12 @@ export async function saveProblemMetadata(
     }
     if (contestName !== undefined) {
         metadata.contestName = contestName;
+    }
+    if (timeLimitSeconds !== undefined) {
+        metadata.timeLimitSeconds = timeLimitSeconds;
+    }
+    if (memoryLimitMiB !== undefined) {
+        metadata.memoryLimitMiB = memoryLimitMiB;
     }
     if ((problem.startTime === undefined) !== (problem.endTime === undefined)) {
         throw new Error("Problem contest range requires both a start and an end time.");

@@ -200,6 +200,108 @@ describe("saveProblemMetadata", () => {
             "is not a regular file",
         );
     });
+
+    it("writes and reads the time and memory limits", async () => {
+        const projectRoot = await createProject();
+
+        await saveProblemMetadata(projectRoot, {
+            url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            timeLimitSeconds: 2,
+            memoryLimitMiB: 1024,
+        });
+
+        await expect(Bun.file(join(projectRoot, ".neoj", "problem.json")).json()).resolves.toEqual({
+            url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            timeLimitSeconds: 2,
+            memoryLimitMiB: 1024,
+        });
+        await expect(readProblemMetadata(projectRoot)).resolves.toEqual({
+            url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+            timeLimitSeconds: 2,
+            memoryLimitMiB: 1024,
+        });
+    });
+
+    it("omits limits that are undefined", async () => {
+        const projectRoot = await createProject();
+
+        await saveProblemMetadata(projectRoot, {
+            url: "https://yukicoder.me/problems/no/480",
+            timeLimitSeconds: undefined,
+            memoryLimitMiB: undefined,
+        });
+
+        await expect(Bun.file(join(projectRoot, ".neoj", "problem.json")).json()).resolves.toEqual({
+            url: "https://yukicoder.me/problems/no/480",
+        });
+    });
+
+    it("rejects invalid limits when saving or parsing", async () => {
+        const projectRoot = await createProject();
+        for (const timeLimitSeconds of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+            await expect(
+                saveProblemMetadata(projectRoot, {
+                    url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+                    timeLimitSeconds,
+                }),
+            ).rejects.toThrow("Invalid time limit");
+        }
+        for (const memoryLimitMiB of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+            await expect(
+                saveProblemMetadata(projectRoot, {
+                    url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+                    memoryLimitMiB,
+                }),
+            ).rejects.toThrow("Invalid memory limit");
+        }
+
+        expect(() =>
+            parseProblemMetadata(
+                {
+                    url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+                    timeLimitSeconds: "2",
+                },
+                "problem.json",
+            ),
+        ).toThrow("invalid time limit");
+        expect(() =>
+            parseProblemMetadata(
+                {
+                    url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+                    memoryLimitMiB: 0,
+                },
+                "problem.json",
+            ),
+        ).toThrow("invalid memory limit");
+    });
+
+    it("rejects limits in a blank workspace", async () => {
+        const projectRoot = await createProject();
+        expect(() =>
+            parseProblemMetadata(
+                { key: { platform: "blank", slug: "scratch" }, timeLimitSeconds: 2 },
+                "problem.json",
+            ),
+        ).toThrow("cannot record a time limit without a problem URL");
+        expect(() =>
+            parseProblemMetadata(
+                { key: { platform: "blank", slug: "scratch" }, memoryLimitMiB: 1024 },
+                "problem.json",
+            ),
+        ).toThrow("cannot record a memory limit without a problem URL");
+        await expect(
+            saveProblemMetadata(projectRoot, {
+                key: { platform: "blank", slug: "scratch" },
+                timeLimitSeconds: 2,
+            }),
+        ).rejects.toThrow("A blank workspace cannot record a time limit.");
+        await expect(
+            saveProblemMetadata(projectRoot, {
+                key: { platform: "blank", slug: "scratch" },
+                memoryLimitMiB: 1024,
+            }),
+        ).rejects.toThrow("A blank workspace cannot record a memory limit.");
+    });
 });
 
 describe("readBlankWorkspaceId", () => {

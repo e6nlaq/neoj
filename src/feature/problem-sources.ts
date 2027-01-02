@@ -1,4 +1,10 @@
-import { AojClient, parseAojProblem, parseAojProblemUrl } from "@neoj/api/aoj";
+import {
+    AojClient,
+    extractAojProblemId,
+    fetchAojProblemLimits,
+    parseAojProblem,
+    parseAojProblemUrl,
+} from "@neoj/api/aoj";
 import {
     AtCoderClient,
     AtCoderProblemRequestError,
@@ -95,12 +101,14 @@ function parseAtCoderProblemHtml(url: string, html: string): Problem {
     return parseAtCoderProblem(html, problemUrl.href);
 }
 
-function parseAojProblemHtml(url: string, html: string): Problem | Promise<Problem> {
+async function parseAojProblemHtml(url: string, html: string): Promise<Problem> {
     const problemUrl = parseAojProblemUrl(url);
     // The v2 pages render the statement on the client, so only the v1 page
     // carries samples in its HTML. Fall back to fetching the v1 page for v2.
     if (problemUrl.pathname === "/onlinejudge/description.jsp") {
-        return parseAojProblem(html, problemUrl.href);
+        const problem = parseAojProblem(html, problemUrl.href);
+        const limits = await fetchAojProblemLimits(extractAojProblemId(problemUrl));
+        return { ...problem, ...limits };
     }
     return new AojClient().getProblem(problemUrl.href);
 }

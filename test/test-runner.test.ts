@@ -17,6 +17,7 @@ import {
     naturalCompare,
     readLanguages,
     resolveSourceFile,
+    resolveTestLimits,
     resolveTestSource,
     runTests,
     buildSolution,
@@ -761,6 +762,78 @@ describe("buildSolution", () => {
     });
 });
 
+describe("resolveTestLimits", () => {
+    const noLanguage = { timeoutSeconds: undefined, memoryMiB: undefined };
+
+    it("falls back to the built-in defaults", () => {
+        expect(
+            resolveTestLimits({
+                language: noLanguage,
+                config: { timeout: 0, memory: 0 },
+            }),
+        ).toEqual({ timeoutSeconds: 10, memoryMiB: 1024 });
+    });
+
+    it("uses the problem limits when the config value is 0", () => {
+        expect(
+            resolveTestLimits({
+                language: noLanguage,
+                config: { timeout: 0, memory: 0 },
+                problem: { timeLimitSeconds: 2, memoryLimitMiB: 512 },
+            }),
+        ).toEqual({ timeoutSeconds: 2, memoryMiB: 512 });
+    });
+
+    it("fills each missing problem limit with its own fallback", () => {
+        expect(
+            resolveTestLimits({
+                language: noLanguage,
+                config: { timeout: 0, memory: 0 },
+                problem: { timeLimitSeconds: 2 },
+            }),
+        ).toEqual({ timeoutSeconds: 2, memoryMiB: 1024 });
+        expect(
+            resolveTestLimits({
+                language: noLanguage,
+                config: { timeout: 0, memory: 0 },
+                problem: { memoryLimitMiB: 512 },
+            }),
+        ).toEqual({ timeoutSeconds: 10, memoryMiB: 512 });
+    });
+
+    it("prefers a non-zero config value over the problem limits", () => {
+        expect(
+            resolveTestLimits({
+                language: noLanguage,
+                config: { timeout: 3, memory: 256 },
+                problem: { timeLimitSeconds: 2, memoryLimitMiB: 512 },
+            }),
+        ).toEqual({ timeoutSeconds: 3, memoryMiB: 256 });
+    });
+
+    it("prefers language settings over the config and problem limits", () => {
+        expect(
+            resolveTestLimits({
+                language: { timeoutSeconds: 4, memoryMiB: 128 },
+                config: { timeout: 3, memory: 256 },
+                problem: { timeLimitSeconds: 2, memoryLimitMiB: 512 },
+            }),
+        ).toEqual({ timeoutSeconds: 4, memoryMiB: 128 });
+    });
+
+    it("prefers command-line limits over every other source", () => {
+        expect(
+            resolveTestLimits({
+                timeoutSeconds: 0.5,
+                memoryMiB: 64,
+                language: { timeoutSeconds: 4, memoryMiB: 128 },
+                config: { timeout: 3, memory: 256 },
+                problem: { timeLimitSeconds: 2, memoryLimitMiB: 512 },
+            }),
+        ).toEqual({ timeoutSeconds: 0.5, memoryMiB: 64 });
+    });
+});
+
 describe("runTests", () => {
     async function createRunnerProject(): Promise<string> {
         const projectRoot = await createProject();
@@ -1182,6 +1255,35 @@ describe("runTests", () => {
 
         expect(result.results[0]?.verdict).toBe("TLE");
         expect(result.exitCode).toBe(2);
+    });
+
+    it("uses the recorded problem time limit when test.timeout is 0", async () => {
+        testRoot = await mkdtemp(join(tmpdir(), "neoj-test-runner-"));
+        const projectRoot = testRoot;
+        await writeFile(join(projectRoot, "loop.ts"), "while (true) {}\n");
+        await writeCase(join(projectRoot, "test"), "sample-1", "", "never\n");
+        await mkdir(join(projectRoot, ".neoj"), { recursive: true });
+        await writeFile(
+            join(projectRoot, ".neoj", "problem.json"),
+            JSON.stringify({
+                url: "https://atcoder.jp/contests/abc300/tasks/abc300_a",
+                timeLimitSeconds: 0.3,
+                memoryLimitMiB: 512,
+            }),
+        );
+
+        const result = await runTests({
+            projectRoot,
+            config: createConfig({
+                source: "loop.ts",
+                test: { timeout: 0, memory: 0 },
+                languages: { ts: { source: "loop.ts", run: [process.execPath, "run", "loop.ts"] } },
+            }),
+            stdout: createCapture().stream,
+            stderr: createCapture().stream,
+        });
+
+        expect(result.results[0]?.verdict).toBe("TLE");
     });
 
     it("reuses the cached build and recompiles after a source change", async () => {

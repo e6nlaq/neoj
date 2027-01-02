@@ -73,6 +73,8 @@ interface Problem {
     url: string;
     title: string;
     samples: ProblemSample[];
+    timeLimitSeconds?: number;
+    memoryLimitMiB?: number;
     key?: ProblemKey;
     startTime?: Temporal.Instant;
     endTime?: Temporal.Instant;
@@ -88,6 +90,10 @@ given, so a caller can record the exact URL the user downloaded.
 
 - `samples` are in statement order. Line endings are normalized to `\n`, and a
   trailing newline is removed where the platform would add one.
+- `timeLimitSeconds` and `memoryLimitMiB` are set when the platform reports the
+  limits, in seconds and MiB respectively. AOJ and yukicoder fetch the limits
+  separately from the samples; a failed or malformed limit request omits them
+  instead of failing the download.
 - `key` is set when the client knows the stable key, which includes every
   MOFE and ShareOJ problem. It is required when the URL cannot be mapped to a
   key synchronously; a ShareOJ contest problem URL resolves its problem ID

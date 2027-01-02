@@ -818,6 +818,27 @@ async function request(url: URL | string, init: RequestInit): Promise<Response> 
 }
 
 /** Parse a problem page into a title, samples, and contest window. */
+function parseAtCoderProblemLimits(
+    document: ReturnType<typeof parse>,
+): Pick<Problem, "timeLimitSeconds" | "memoryLimitMiB"> {
+    const text = (document.textContent ?? "").replace(/\s+/gu, " ");
+    const timeMatch = /(?:Time Limit|実行時間制限)\s*:\s*([\d.]+)\s*(?:sec|秒)/u.exec(text);
+    const memoryMatch = /(?:Memory Limit|メモリ制限)\s*:\s*([\d.]+)\s*(?:MiB|MB)/u.exec(text);
+
+    const timeLimitSeconds = timeMatch === null ? undefined : Number(timeMatch[1]);
+    const memoryLimitMiB = memoryMatch === null ? undefined : Number(memoryMatch[1]);
+    return {
+        ...(timeLimitSeconds !== undefined &&
+        Number.isFinite(timeLimitSeconds) &&
+        timeLimitSeconds > 0
+            ? { timeLimitSeconds }
+            : {}),
+        ...(memoryLimitMiB !== undefined && Number.isFinite(memoryLimitMiB) && memoryLimitMiB > 0
+            ? { memoryLimitMiB }
+            : {}),
+    };
+}
+
 export function parseAtCoderProblem(html: string, url: string): AtCoderProblem {
     const document = parse(html);
     if (!document.querySelector("#task-statement")) {
@@ -901,6 +922,7 @@ export function parseAtCoderProblem(html: string, url: string): AtCoderProblem {
         url,
         title,
         samples: resultSamples,
+        ...parseAtCoderProblemLimits(document),
         startTime,
         endTime,
     };

@@ -258,6 +258,33 @@ export function stripCodeforcesTitleIndex(title: string): string {
     return match === null ? title.trim() : (match[1] ?? "").trim();
 }
 
+function parseCodeforcesProblemLimits(
+    statement: HTMLElement,
+): Pick<Problem, "timeLimitSeconds" | "memoryLimitMiB"> {
+    const timeText = statement.querySelector(".time-limit")?.textContent ?? "";
+    const timeMatch = /([\d.]+)\s*(milliseconds?|seconds?)/iu.exec(timeText);
+    const timeValue = timeMatch === null ? undefined : Number(timeMatch[1]);
+    const timeLimitSeconds =
+        timeValue === undefined || !Number.isFinite(timeValue) || timeValue <= 0
+            ? undefined
+            : /^milli/iu.test(timeMatch?.[2] ?? "")
+              ? timeValue / 1000
+              : timeValue;
+
+    const memoryText = statement.querySelector(".memory-limit")?.textContent ?? "";
+    const memoryMatch = /([\d.]+)\s*(?:megabytes?|MB|MiB)/iu.exec(memoryText);
+    const memoryValue = memoryMatch === null ? undefined : Number(memoryMatch[1]);
+    const memoryLimitMiB =
+        memoryValue === undefined || !Number.isFinite(memoryValue) || memoryValue <= 0
+            ? undefined
+            : memoryValue;
+
+    return {
+        ...(timeLimitSeconds === undefined ? {} : { timeLimitSeconds }),
+        ...(memoryLimitMiB === undefined ? {} : { memoryLimitMiB }),
+    };
+}
+
 /** Parse a problem page into a title and its samples. */
 export function parseCodeforcesProblem(html: string, url: string): CodeforcesProblem {
     // Codeforces wraps sample input lines in `div.test-example-line` elements
@@ -306,6 +333,7 @@ export function parseCodeforcesProblem(html: string, url: string): CodeforcesPro
         url,
         title,
         samples,
+        ...parseCodeforcesProblemLimits(statement),
     };
 }
 

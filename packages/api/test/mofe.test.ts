@@ -133,6 +133,8 @@ describe("MofeClient", () => {
                     { input: "1 2\r\n", output: "3\r\n", explanation: "sum" },
                     { input: "4\n5\n", output: "9" },
                 ],
+                execution_time_limit: 2000,
+                execution_memory_limit: 1536,
                 tle_knockout: true,
             });
         });
@@ -156,8 +158,36 @@ describe("MofeClient", () => {
                 { input: "1 2", output: "3" },
                 { input: "4\n5", output: "9" },
             ],
+            timeLimitSeconds: 2,
+            memoryLimitMiB: 1536,
             key: { platform: "mofe", slug: "abc123_task_a" },
         });
+    });
+
+    it("accepts numeric-string limits and ignores invalid limits", async () => {
+        setFetch(async () =>
+            jsonResponse({
+                name: "A + B",
+                samples: [],
+                execution_time_limit: "2500",
+                execution_memory_limit: "512",
+            }),
+        );
+        const problem = await new MofeClient().getProblem(problemUrl);
+        expect(problem.timeLimitSeconds).toBe(2.5);
+        expect(problem.memoryLimitMiB).toBe(512);
+
+        setFetch(async () =>
+            jsonResponse({
+                name: "A + B",
+                samples: [],
+                execution_time_limit: "0",
+                execution_memory_limit: "invalid",
+            }),
+        );
+        const withoutLimits = await new MofeClient().getProblem(problemUrl);
+        expect(withoutLimits.timeLimitSeconds).toBeUndefined();
+        expect(withoutLimits.memoryLimitMiB).toBeUndefined();
     });
 
     it("rejects a malformed task response", async () => {

@@ -433,10 +433,15 @@ function parseMofeTaskDetail(body: unknown, route: MofeProblemRoute): MofeProble
         });
     }
 
+    const timeLimitMs = parsePositiveNumber(body.execution_time_limit);
+    const memoryLimitMiB = parsePositiveNumber(body.execution_memory_limit);
+
     return {
         url: buildMofeProblemUrl(route.contestSlug, route.taskSlug).href,
         title,
         samples,
+        ...(timeLimitMs === undefined ? {} : { timeLimitSeconds: timeLimitMs / 1000 }),
+        ...(memoryLimitMiB === undefined ? {} : { memoryLimitMiB }),
         key: {
             platform: "mofe",
             slug: deriveMofeProblemSlug(route.contestSlug, route.taskSlug),
@@ -541,6 +546,17 @@ function parseNonNegativeNumber(value: unknown): number | undefined {
     return typeof value === "number" && Number.isFinite(value) && value >= 0
         ? Math.round(value)
         : undefined;
+}
+
+function parsePositiveNumber(value: unknown): number | undefined {
+    if (typeof value !== "number" && typeof value !== "string") {
+        return undefined;
+    }
+    if (typeof value === "string" && value.trim() === "") {
+        return undefined;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 function parseMofeSubmissionInfo(body: unknown, contestSlug: string): MofeSubmissionInfo {

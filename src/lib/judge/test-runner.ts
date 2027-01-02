@@ -17,6 +17,7 @@ import {
 } from "@/lib/judge/judge";
 import { getBuildCacheDirectory } from "@/lib/project/build-cache";
 import type { Config, ShowStderrMode } from "@/lib/project/config";
+import { readProblemMetadata, type ProblemMetadata } from "@/lib/project/problem-metadata";
 import { resolveTestcaseDirectory } from "@/lib/project/testcase";
 import { createAnsiStyles, supportsColor, type AnsiStyles } from "@/lib/util/ansi";
 import {
@@ -33,6 +34,8 @@ import { createProgressBar } from "@/lib/util/progress";
 import { createSpinnerSequence } from "@/lib/util/spinner";
 
 const executableBaseName = "a";
+const defaultTestTimeoutSeconds = 10;
+const defaultTestMemoryMiB = 1024;
 const compileTimeoutMs = 10 * 60 * 1000;
 /** Cap for the compiler's own output; diagnostics beyond this are never useful. */
 const compileOutputLimitBytes = 32 * 1024 * 1024;
@@ -145,6 +148,40 @@ export interface RunTestsOptions {
 export interface RunTestsResult {
     results: readonly TestCaseResult[];
     exitCode: 0 | 2;
+}
+
+export interface ResolveTestLimitsInput {
+    timeoutSeconds?: number;
+    memoryMiB?: number;
+    language: Pick<TestLanguage, "timeoutSeconds" | "memoryMiB">;
+    config: Pick<Config["test"], "timeout" | "memory">;
+    problem?: Pick<ProblemMetadata, "timeLimitSeconds" | "memoryLimitMiB">;
+}
+
+/**
+ * Resolve the time and memory limits for a test run.
+ *
+ * Command-line options win over language settings, and a non-zero `test.*`
+ * setting overrides the downloaded problem's limits. A `test.*` value of 0
+ * uses the problem's recorded limit when available, then the built-in default.
+ */
+export function resolveTestLimits(input: ResolveTestLimitsInput): {
+    timeoutSeconds: number;
+    memoryMiB: number;
+} {
+    const timeoutSeconds =
+        input.timeoutSeconds ??
+        input.language.timeoutSeconds ??
+        (input.config.timeout === 0
+            ? (input.problem?.timeLimitSeconds ?? defaultTestTimeoutSeconds)
+            : input.config.timeout);
+    const memoryMiB =
+        input.memoryMiB ??
+        input.language.memoryMiB ??
+        (input.config.memory === 0
+            ? (input.problem?.memoryLimitMiB ?? defaultTestMemoryMiB)
+            : input.config.memory);
+    return { timeoutSeconds, memoryMiB };
 }
 
 /** The run was aborted through the `signal` option. */
@@ -2186,6 +2223,7 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
             : Math.max(40, (stdout as { columns?: number }).columns!);
 
     const projectRoot = await realpath(options.projectRoot);
+    const problemMetadata = await readProblemMetadata(projectRoot);
     const testDirectory = await resolveTestcaseDirectory(
         projectRoot,
         options.config.testcase.folder,
@@ -2239,9 +2277,13 @@ export async function runTests(options: RunTestsOptions): Promise<RunTestsResult
     throwIfAborted(options.signal);
     const language = built.language;
 
-    const timeoutSeconds =
-        options.timeoutSeconds ?? language.timeoutSeconds ?? options.config.test.timeout;
-    const memoryMiB = options.memoryMiB ?? language.memoryMiB ?? options.config.test.memory;
+    const { timeoutSeconds, memoryMiB } = resolveTestLimits({
+        timeoutSeconds: options.timeoutSeconds,
+        memoryMiB: options.memoryMiB,
+        language,
+        config: options.config.test,
+        problem: problemMetadata,
+    });
     const comparison: ComparisonOptions = {
         ignoreTrailingSpace:
             options.ignoreTrailingSpace ?? options.config.test.ignore_trailing_space,
